@@ -1,39 +1,28 @@
 import "server-only";
-import { getDb } from "./db";
+import { asc, eq, inArray } from "drizzle-orm";
+import { db } from "@/db";
+import { products, type Product } from "@/db/schema";
 
-export type Product = {
-  id: number;
-  slug: string;
-  name: string;
-  description: string;
-  category: string;
-  emoji: string;
-  hue: number;
-  price_cents: number;
-  commission_bps: number;
-  stock: number;
-};
+export type { Product };
 
-export function listProducts(category?: string): Product[] {
-  const db = getDb();
+export function listProducts(category?: string): Promise<Product[]> {
   if (category) {
-    return db.prepare("SELECT * FROM products WHERE category = ? ORDER BY name").all(category) as Product[];
+    return db.select().from(products).where(eq(products.category, category)).orderBy(asc(products.name));
   }
-  return db.prepare("SELECT * FROM products ORDER BY category, name").all() as Product[];
+  return db.select().from(products).orderBy(asc(products.category), asc(products.name));
 }
 
-export function listCategories(): string[] {
-  return (getDb().prepare("SELECT DISTINCT category FROM products ORDER BY category").all() as { category: string }[]).map(
-    (r) => r.category,
-  );
+export async function listCategories(): Promise<string[]> {
+  const rows = await db.selectDistinct({ category: products.category }).from(products).orderBy(asc(products.category));
+  return rows.map((r) => r.category);
 }
 
-export function getProductBySlug(slug: string): Product | undefined {
-  return getDb().prepare("SELECT * FROM products WHERE slug = ?").get(slug) as Product | undefined;
+export async function getProductBySlug(slug: string): Promise<Product | undefined> {
+  const [row] = await db.select().from(products).where(eq(products.slug, slug)).limit(1);
+  return row;
 }
 
-export function getProductsByIds(ids: number[]): Product[] {
-  if (ids.length === 0) return [];
-  const placeholders = ids.map(() => "?").join(",");
-  return getDb().prepare(`SELECT * FROM products WHERE id IN (${placeholders})`).all(...ids) as Product[];
+export function getProductsByIds(ids: number[]): Promise<Product[]> {
+  if (ids.length === 0) return Promise.resolve([]);
+  return db.select().from(products).where(inArray(products.id, ids));
 }

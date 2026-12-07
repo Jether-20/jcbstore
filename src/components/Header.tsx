@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ShoppingCart } from "lucide-react";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser } from "@/lib/session";
 import { getCartCount } from "@/lib/cart";
 import { logoutAction } from "@/lib/actions";
 import { Button } from "@/components/ui/button";

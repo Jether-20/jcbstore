@@ -34,7 +34,7 @@ export function ProductCard({ product }: { product: Product }) {
             {product.name}
           </Link>
           <div className="mt-auto flex items-center justify-between pt-2">
-            <span className="font-semibold">{formatMoney(product.price_cents)}</span>
+            <span className="font-semibold">{formatMoney(product.priceCents)}</span>
             <form action={addToCartAction}>
               <input type="hidden" name="productId" value={product.id} />
               <Button variant="outline" size="sm" disabled={product.stock === 0}>

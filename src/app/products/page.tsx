@@ -9,8 +9,8 @@ export const metadata: Metadata = { title: "Shop" };
 export default async function ProductsPage(props: PageProps<"/products">) {
   const { category } = await props.searchParams;
   const active = typeof category === "string" ? category : undefined;
-  const categories = listCategories();
-  const products = listProducts(active && categories.includes(active) ? active : undefined);
+  const categories = await listCategories();
+  const products = await listProducts(active && categories.includes(active) ? active : undefined);
 
   return (
     <div className="space-y-6">

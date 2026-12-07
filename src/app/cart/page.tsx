@@ -3,7 +3,7 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import { CircleAlert, ShoppingCart, Trash2 } from "lucide-react";
 import { getCartDetails } from "@/lib/cart";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser } from "@/lib/session";
 import { AFFILIATE_RULES, getActiveAffiliateByCode } from "@/lib/affiliate";
 import { formatMoney } from "@/lib/format";
 import { checkoutAction, updateCartItemAction } from "@/lib/actions";
@@ -20,7 +20,7 @@ export default async function CartPage(props: PageProps<"/cart">) {
   const { error } = await props.searchParams;
   const [{ items, subtotal }, user, cookieStore] = await Promise.all([getCartDetails(), getCurrentUser(), cookies()]);
   const refCode = cookieStore.get(AFFILIATE_RULES.cookieName)?.value;
-  const referrer = refCode ? getActiveAffiliateByCode(refCode) : undefined;
+  const referrer = refCode ? await getActiveAffiliateByCode(refCode) : undefined;
 
   if (items.length === 0) {
     return (
@@ -55,7 +55,7 @@ export default async function CartPage(props: PageProps<"/cart">) {
                   <Link href={`/products/${product.slug}`} className="font-medium hover:underline">
                     {product.name}
                   </Link>
-                  <p className="text-sm text-muted-foreground">{formatMoney(product.price_cents)} each</p>
+                  <p className="text-sm text-muted-foreground">{formatMoney(product.priceCents)} each</p>
                 </div>
                 <form action={updateCartItemAction} className="flex items-center gap-2">
                   <input type="hidden" name="productId" value={product.id} />

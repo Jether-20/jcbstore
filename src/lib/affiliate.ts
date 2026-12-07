@@ -1,6 +1,10 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
-import { getDb } from "./db";
+import { and, count, desc, eq, sql, sum } from "drizzle-orm";
+import { db } from "@/db";
+import { affiliates, commissions, orders, referralClicks, type Affiliate, type CommissionStatus } from "@/db/schema";
+
+export type { Affiliate, CommissionStatus };
 
 /**
  * Program rules — single tier, NOT multi-level marketing.
@@ -20,33 +24,19 @@ export const AFFILIATE_RULES = {
   minPayoutCents: 2_000,
 } as const;
 
-export type Affiliate = {
-  id: number;
-  user_id: number;
-  code: string;
-  status: "active" | "suspended";
-  created_at: string;
-};
-
-export type CommissionStatus = "pending" | "approved" | "paid" | "void";
-
-export type CommissionRow = {
-  id: number;
-  order_id: number;
-  amount_cents: number;
-  order_total_cents: number;
-  status: CommissionStatus;
-  created_at: string;
-};
-
-export function getAffiliateByUserId(userId: number): Affiliate | undefined {
-  return getDb().prepare("SELECT * FROM affiliates WHERE user_id = ?").get(userId) as Affiliate | undefined;
+export async function getAffiliateByUserId(userId: string): Promise<Affiliate | undefined> {
+  const [row] = await db.select().from(affiliates).where(eq(affiliates.userId, userId)).limit(1);
+  return row;
 }
 
-export function getActiveAffiliateByCode(code: string): Affiliate | undefined {
-  return getDb()
-    .prepare("SELECT * FROM affiliates WHERE code = ? COLLATE NOCASE AND status = 'active'")
-    .get(code) as Affiliate | undefined;
+export async function getActiveAffiliateByCode(code: string): Promise<Affiliate | undefined> {
+  if (!isValidCodeFormat(code)) return undefined;
+  const [row] = await db
+    .select()
+    .from(affiliates)
+    .where(and(sql`upper(${affiliates.code}) = upper(${code})`, eq(affiliates.status, "active")))
+    .limit(1);
+  return row;
 }
 
 export function isValidCodeFormat(code: string) {
@@ -54,54 +44,55 @@ export function isValidCodeFormat(code: string) {
 }
 
 /** Generates a readable unique code like "JCB-7K2QX9". */
-export function generateAffiliateCode(): string {
+export async function generateAffiliateCode(): Promise<string> {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const db = getDb();
   for (;;) {
-    const bytes = randomBytes(6);
-    const code = "JCB-" + Array.from(bytes, (b) => alphabet[b % alphabet.length]).join("");
-    if (!db.prepare("SELECT 1 FROM affiliates WHERE code = ?").get(code)) return code;
+    const code = "JCB-" + Array.from(randomBytes(6), (b) => alphabet[b % alphabet.length]).join("");
+    const [taken] = await db.select({ id: affiliates.id }).from(affiliates).where(eq(affiliates.code, code)).limit(1);
+    if (!taken) return code;
   }
 }
 
-/** Commission for a set of order lines: Σ price × qty × product rate. */
-export function calculateCommission(lines: { unit_price_cents: number; qty: number; commission_bps: number }[]) {
-  return lines.reduce((sum, l) => sum + Math.floor((l.unit_price_cents * l.qty * l.commission_bps) / 10_000), 0);
-}
+export { calculateCommission } from "./commission";
 
-export function getAffiliateStats(affiliateId: number) {
-  const db = getDb();
-  const clicks = (db.prepare("SELECT COUNT(*) AS n FROM referral_clicks WHERE affiliate_id = ?").get(affiliateId) as { n: number }).n;
-  const orders = (
-    db.prepare("SELECT COUNT(*) AS n FROM orders WHERE affiliate_id = ? AND status = 'paid'").get(affiliateId) as { n: number }
-  ).n;
-  const sales = (
-    db.prepare("SELECT COALESCE(SUM(total_cents), 0) AS n FROM orders WHERE affiliate_id = ? AND status = 'paid'").get(affiliateId) as {
-      n: number;
-    }
-  ).n;
-  const byStatus = db
-    .prepare("SELECT status, COALESCE(SUM(amount_cents), 0) AS total FROM commissions WHERE affiliate_id = ? GROUP BY status")
-    .all(affiliateId) as { status: CommissionStatus; total: number }[];
+export async function getAffiliateStats(affiliateId: number) {
+  const [[clicks], [sales], byStatus] = await Promise.all([
+    db.select({ n: count() }).from(referralClicks).where(eq(referralClicks.affiliateId, affiliateId)),
+    db
+      .select({ n: count(), total: sum(orders.totalCents).mapWith(Number) })
+      .from(orders)
+      .where(and(eq(orders.affiliateId, affiliateId), eq(orders.status, "paid"))),
+    db
+      .select({ status: commissions.status, total: sum(commissions.amountCents).mapWith(Number) })
+      .from(commissions)
+      .where(eq(commissions.affiliateId, affiliateId))
+      .groupBy(commissions.status),
+  ]);
+
   const totals: Record<CommissionStatus, number> = { pending: 0, approved: 0, paid: 0, void: 0 };
-  for (const row of byStatus) totals[row.status] = row.total;
+  for (const row of byStatus) totals[row.status] = row.total ?? 0;
 
   return {
-    clicks,
-    orders,
-    sales,
-    conversionRate: clicks > 0 ? orders / clicks : 0,
+    clicks: clicks.n,
+    orders: sales.n,
+    sales: sales.total ?? 0,
+    conversionRate: clicks.n > 0 ? sales.n / clicks.n : 0,
     commissions: totals,
   };
 }
 
-export function listAffiliateCommissions(affiliateId: number): CommissionRow[] {
-  return getDb()
-    .prepare(
-      `SELECT c.id, c.order_id, c.amount_cents, o.total_cents AS order_total_cents, c.status, c.created_at
-         FROM commissions c JOIN orders o ON o.id = c.order_id
-        WHERE c.affiliate_id = ?
-        ORDER BY c.created_at DESC`,
-    )
-    .all(affiliateId) as CommissionRow[];
+export function listAffiliateCommissions(affiliateId: number) {
+  return db
+    .select({
+      id: commissions.id,
+      orderId: commissions.orderId,
+      amountCents: commissions.amountCents,
+      orderTotalCents: orders.totalCents,
+      status: commissions.status,
+      createdAt: commissions.createdAt,
+    })
+    .from(commissions)
+    .innerJoin(orders, eq(orders.id, commissions.orderId))
+    .where(eq(commissions.affiliateId, affiliateId))
+    .orderBy(desc(commissions.createdAt));
 }

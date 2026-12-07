@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getDb } from "@/lib/db";
-import { requireAdmin } from "@/lib/auth";
+import { getAdminTotals, listAffiliatesWithStats, listRecentCommissions, listRecentOrders } from "@/lib/admin";
+import { requireAdmin } from "@/lib/session";
 import { formatDate, formatMoney } from "@/lib/format";
 import {
   approveCommissionAction,
@@ -17,33 +17,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 
 export const metadata: Metadata = { title: "Admin" };
 
-type OrderRow = {
-  id: number;
-  customer: string;
-  total_cents: number;
-  status: string;
-  created_at: string;
-  affiliate_code: string | null;
-};
-type CommissionRow = {
-  id: number;
-  order_id: number;
-  code: string;
-  amount_cents: number;
-  status: string;
-  created_at: string;
-};
-type AffiliateRow = {
-  id: number;
-  code: string;
-  name: string;
-  email: string;
-  status: string;
-  clicks: number;
-  orders: number;
-  earned_cents: number;
-};
-
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="space-y-3">
@@ -55,50 +28,21 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 export default async function AdminPage() {
   await requireAdmin();
-  const db = getDb();
-
-  const orders = db
-    .prepare(
-      `SELECT o.id, u.email AS customer, o.total_cents, o.status, o.created_at, a.code AS affiliate_code
-         FROM orders o JOIN users u ON u.id = o.user_id LEFT JOIN affiliates a ON a.id = o.affiliate_id
-        ORDER BY o.created_at DESC LIMIT 50`,
-    )
-    .all() as OrderRow[];
-
-  const commissions = db
-    .prepare(
-      `SELECT c.id, c.order_id, a.code, c.amount_cents, c.status, c.created_at
-         FROM commissions c JOIN affiliates a ON a.id = c.affiliate_id
-        ORDER BY c.created_at DESC LIMIT 50`,
-    )
-    .all() as CommissionRow[];
-
-  const affiliates = db
-    .prepare(
-      `SELECT a.id, a.code, u.name, u.email, a.status,
-              (SELECT COUNT(*) FROM referral_clicks r WHERE r.affiliate_id = a.id) AS clicks,
-              (SELECT COUNT(*) FROM orders o WHERE o.affiliate_id = a.id AND o.status = 'paid') AS orders,
-              (SELECT COALESCE(SUM(amount_cents), 0) FROM commissions c WHERE c.affiliate_id = a.id AND c.status != 'void') AS earned_cents
-         FROM affiliates a JOIN users u ON u.id = a.user_id
-        ORDER BY a.created_at DESC`,
-    )
-    .all() as AffiliateRow[];
-
-  const revenue = (db.prepare("SELECT COALESCE(SUM(total_cents), 0) AS n FROM orders WHERE status = 'paid'").get() as { n: number }).n;
-  const owed = (
-    db.prepare("SELECT COALESCE(SUM(amount_cents), 0) AS n FROM commissions WHERE status IN ('pending', 'approved')").get() as {
-      n: number;
-    }
-  ).n;
+  const [orders, commissions, affiliates, totals] = await Promise.all([
+    listRecentOrders(),
+    listRecentCommissions(),
+    listAffiliatesWithStats(),
+    getAdminTotals(),
+  ]);
 
   return (
     <div className="space-y-10">
       <h1 className="text-3xl font-bold">Admin</h1>
 
       <section className="grid gap-4 sm:grid-cols-3">
-        <StatCard label="Revenue (paid orders)" value={formatMoney(revenue)} />
-        <StatCard label="Commissions outstanding" value={formatMoney(owed)} />
-        <StatCard label="Affiliates" value={affiliates.length.toString()} />
+        <StatCard label="Revenue (paid orders)" value={formatMoney(totals.revenue)} />
+        <StatCard label="Commissions outstanding" value={formatMoney(totals.owed)} />
+        <StatCard label="Active affiliates" value={totals.activeAffiliates.toString()} />
       </section>
 
       <Section title="Commissions">

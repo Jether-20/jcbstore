@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getDb } from "@/lib/db";
-import { requireUser } from "@/lib/auth";
+import { desc, eq } from "drizzle-orm";
+import { db } from "@/db";
+import { orders as ordersTable } from "@/db/schema";
+import { requireUser } from "@/lib/session";
 import { getAffiliateByUserId } from "@/lib/affiliate";
 import { formatDate, formatMoney } from "@/lib/format";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -13,10 +15,12 @@ export const metadata: Metadata = { title: "My account" };
 
 export default async function AccountPage() {
   const user = await requireUser("/account");
-  const affiliate = getAffiliateByUserId(user.id);
-  const orders = getDb()
-    .prepare("SELECT id, total_cents, status, created_at FROM orders WHERE user_id = ? ORDER BY created_at DESC")
-    .all(user.id) as { id: number; total_cents: number; status: string; created_at: string }[];
+  const affiliate = await getAffiliateByUserId(user.id);
+  const orders = await db
+    .select()
+    .from(ordersTable)
+    .where(eq(ordersTable.userId, user.id))
+    .orderBy(desc(ordersTable.createdAt));
 
   return (
     <div className="space-y-8">
@@ -55,11 +59,11 @@ export default async function AccountPage() {
                         #{o.id}
                       </Link>
                     </TableCell>
-                    <TableCell>{formatDate(o.created_at)}</TableCell>
+                    <TableCell>{formatDate(o.createdAt)}</TableCell>
                     <TableCell>
                       <StatusBadge status={o.status} />
                     </TableCell>
-                    <TableCell className="px-4 text-right">{formatMoney(o.total_cents)}</TableCell>
+                    <TableCell className="px-4 text-right">{formatMoney(o.totalCents)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>

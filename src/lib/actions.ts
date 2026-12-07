@@ -1,13 +1,17 @@
 "use server";
 
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { getDb, transaction } from "./db";
-import { hashPassword, verifyPassword } from "./password";
-import { createSession, destroySession, requireAdmin, requireUser } from "./auth";
+import { and, eq, gte, inArray, sql } from "drizzle-orm";
+import { APIError } from "better-auth/api";
+import { db } from "@/db";
+import { affiliates, commissions, orderItems, orders, products } from "@/db/schema";
+import { auth } from "./auth";
+import { requireAdmin, requireUser } from "./session";
 import { CART_COOKIE, readCart, writeCart } from "./cart";
 import { getProductsByIds } from "./products";
+import { parseId } from "./format";
 import {
   AFFILIATE_RULES,
   calculateCommission,
@@ -24,7 +28,12 @@ function safeNext(value: FormDataEntryValue | null): string {
   return next.startsWith("/") && !next.startsWith("//") ? next : "/";
 }
 
-// ---------------------------------------------------------------- auth
+function authErrorMessage(err: unknown, fallback: string) {
+  if (err instanceof APIError) return err.body?.message ?? err.message ?? fallback;
+  throw err;
+}
+
+// ---------------------------------------------------------------- auth (Better Auth)
 
 export async function registerAction(_prev: FormState, formData: FormData): Promise<FormState> {
   const name = String(formData.get("name") ?? "").trim();
@@ -32,49 +41,39 @@ export async function registerAction(_prev: FormState, formData: FormData): Prom
   const password = String(formData.get("password") ?? "");
 
   if (name.length < 2) return { error: "Please enter your name." };
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "Please enter a valid email." };
   if (password.length < 8) return { error: "Password must be at least 8 characters." };
 
-  const db = getDb();
-  if (db.prepare("SELECT 1 FROM users WHERE email = ?").get(email)) {
-    return { error: "An account with that email already exists." };
+  try {
+    await auth.api.signUpEmail({ body: { name, email, password }, headers: await headers() });
+  } catch (err) {
+    return { error: authErrorMessage(err, "Could not create your account.") };
   }
-  const result = db
-    .prepare("INSERT INTO users (email, name, password_hash) VALUES (?, ?, ?)")
-    .run(email, name, hashPassword(password));
-  await createSession(Number(result.lastInsertRowid));
   redirect(safeNext(formData.get("next")));
 }
 
 export async function loginAction(_prev: FormState, formData: FormData): Promise<FormState> {
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
-  const user = getDb().prepare("SELECT id, password_hash FROM users WHERE email = ?").get(email) as
-    | { id: number; password_hash: string }
-    | undefined;
-  if (!user || !verifyPassword(password, user.password_hash)) {
+  try {
+    await auth.api.signInEmail({ body: { email, password }, headers: await headers() });
+  } catch (err) {
+    authErrorMessage(err, "");
     return { error: "Incorrect email or password." };
   }
-  await createSession(user.id);
   redirect(safeNext(formData.get("next")));
 }
 
 export async function logoutAction() {
-  await destroySession();
+  await auth.api.signOut({ headers: await headers() });
   redirect("/");
 }
 
 // ---------------------------------------------------------------- cart
 
-function parseId(value: FormDataEntryValue | null) {
-  const n = Number(value);
-  return Number.isInteger(n) && n > 0 ? n : null;
-}
-
 export async function addToCartAction(formData: FormData) {
   const productId = parseId(formData.get("productId"));
-  const qty = Math.max(1, Number(formData.get("qty")) || 1);
-  if (!productId || getProductsByIds([productId]).length === 0) return;
+  const qty = Math.max(1, Math.floor(Number(formData.get("qty")) || 1));
+  if (!productId || (await getProductsByIds([productId])).length === 0) return;
 
   const cart = await readCart();
   const line = cart.find((l) => l.productId === productId);
@@ -104,55 +103,54 @@ export async function checkoutAction() {
 
   const cookieStore = await cookies();
   const refCode = cookieStore.get(AFFILIATE_RULES.cookieName)?.value;
-  const referrer = refCode ? getActiveAffiliateByCode(refCode) : undefined;
+  const referrer = refCode ? await getActiveAffiliateByCode(refCode) : undefined;
   // Self-referrals never earn a commission.
-  const affiliate = referrer && referrer.user_id !== user.id ? referrer : undefined;
+  const affiliate = referrer && referrer.userId !== user.id ? referrer : undefined;
 
   let orderId: number;
   try {
-    orderId = transaction((db) => {
-      const products = new Map(getProductsByIds(lines.map((l) => l.productId)).map((p) => [p.id, p]));
+    orderId = await db.transaction(async (tx) => {
+      const found = await tx
+        .select()
+        .from(products)
+        .where(
+          inArray(
+            products.id,
+            lines.map((l) => l.productId),
+          ),
+        );
+      const byId = new Map(found.map((p) => [p.id, p]));
       const items = lines.map((l) => {
-        const p = products.get(l.productId);
+        const p = byId.get(l.productId);
         if (!p) throw new CheckoutError("A product in your cart is no longer available.");
         if (p.stock < l.qty) throw new CheckoutError(`Only ${p.stock} left of ${p.name}.`);
-        return {
-          product_id: p.id,
-          name: p.name,
-          unit_price_cents: p.price_cents,
-          qty: l.qty,
-          commission_bps: p.commission_bps,
-        };
+        return { productId: p.id, name: p.name, unitPriceCents: p.priceCents, qty: l.qty, commissionBps: p.commissionBps };
       });
-      const total = items.reduce((s, i) => s + i.unit_price_cents * i.qty, 0);
+      const totalCents = items.reduce((s, i) => s + i.unitPriceCents * i.qty, 0);
 
-      const order = db
-        .prepare("INSERT INTO orders (user_id, affiliate_id, total_cents) VALUES (?, ?, ?)")
-        .run(user.id, affiliate?.id ?? null, total);
-      const id = Number(order.lastInsertRowid);
+      const [order] = await tx
+        .insert(orders)
+        .values({ userId: user.id, affiliateId: affiliate?.id ?? null, totalCents })
+        .returning({ id: orders.id });
 
-      const insertItem = db.prepare(
-        "INSERT INTO order_items (order_id, product_id, name, unit_price_cents, qty, commission_bps) VALUES (?, ?, ?, ?, ?, ?)",
-      );
-      const decrement = db.prepare("UPDATE products SET stock = stock - ? WHERE id = ? AND stock >= ?");
+      await tx.insert(orderItems).values(items.map((i) => ({ ...i, orderId: order.id })));
+
       for (const i of items) {
-        insertItem.run(id, i.product_id, i.name, i.unit_price_cents, i.qty, i.commission_bps);
-        if (decrement.run(i.qty, i.product_id, i.qty).changes !== 1) {
-          throw new CheckoutError(`${i.name} just sold out.`);
-        }
+        const updated = await tx
+          .update(products)
+          .set({ stock: sql`${products.stock} - ${i.qty}` })
+          .where(and(eq(products.id, i.productId), gte(products.stock, i.qty)))
+          .returning({ id: products.id });
+        if (updated.length !== 1) throw new CheckoutError(`${i.name} just sold out.`);
       }
 
       if (affiliate) {
-        const amount = calculateCommission(items);
-        if (amount > 0) {
-          db.prepare("INSERT INTO commissions (affiliate_id, order_id, amount_cents) VALUES (?, ?, ?)").run(
-            affiliate.id,
-            id,
-            amount,
-          );
+        const amountCents = calculateCommission(items);
+        if (amountCents > 0) {
+          await tx.insert(commissions).values({ affiliateId: affiliate.id, orderId: order.id, amountCents });
         }
       }
-      return id;
+      return order.id;
     });
   } catch (err) {
     if (err instanceof CheckoutError) redirect(`/cart?error=${encodeURIComponent(err.message)}`);
@@ -168,9 +166,12 @@ export async function checkoutAction() {
 
 export async function joinAffiliateAction() {
   const user = await requireUser("/affiliate");
-  if (!getAffiliateByUserId(user.id)) {
+  if (!(await getAffiliateByUserId(user.id))) {
     // Deliberately no "referred by" field: joining never credits anyone.
-    getDb().prepare("INSERT INTO affiliates (user_id, code) VALUES (?, ?)").run(user.id, generateAffiliateCode());
+    await db
+      .insert(affiliates)
+      .values({ userId: user.id, code: await generateAffiliateCode() })
+      .onConflictDoNothing({ target: affiliates.userId });
   }
   redirect("/affiliate/dashboard");
 }
@@ -181,13 +182,16 @@ export async function approveCommissionAction(formData: FormData) {
   await requireAdmin();
   const id = parseId(formData.get("id"));
   if (!id) return;
-  getDb()
-    .prepare(
-      `UPDATE commissions SET status = 'approved', updated_at = datetime('now')
-        WHERE id = ? AND status = 'pending'
-          AND order_id IN (SELECT id FROM orders WHERE status = 'paid')`,
-    )
-    .run(id);
+  await db
+    .update(commissions)
+    .set({ status: "approved" })
+    .where(
+      and(
+        eq(commissions.id, id),
+        eq(commissions.status, "pending"),
+        inArray(commissions.orderId, db.select({ id: orders.id }).from(orders).where(eq(orders.status, "paid"))),
+      ),
+    );
   revalidatePath("/admin");
 }
 
@@ -195,9 +199,10 @@ export async function markCommissionPaidAction(formData: FormData) {
   await requireAdmin();
   const id = parseId(formData.get("id"));
   if (!id) return;
-  getDb()
-    .prepare("UPDATE commissions SET status = 'paid', updated_at = datetime('now') WHERE id = ? AND status = 'approved'")
-    .run(id);
+  await db
+    .update(commissions)
+    .set({ status: "paid" })
+    .where(and(eq(commissions.id, id), eq(commissions.status, "approved")));
   revalidatePath("/admin");
 }
 
@@ -205,16 +210,25 @@ export async function refundOrderAction(formData: FormData) {
   await requireAdmin();
   const id = parseId(formData.get("id"));
   if (!id) return;
-  transaction((db) => {
-    const changed = db.prepare("UPDATE orders SET status = 'refunded' WHERE id = ? AND status = 'paid'").run(id).changes;
-    if (changed !== 1) return;
-    db.prepare(
-      "UPDATE products SET stock = stock + (SELECT COALESCE(SUM(qty), 0) FROM order_items WHERE order_id = ? AND product_id = products.id) WHERE id IN (SELECT product_id FROM order_items WHERE order_id = ?)",
-    ).run(id, id);
+  await db.transaction(async (tx) => {
+    const changed = await tx
+      .update(orders)
+      .set({ status: "refunded" })
+      .where(and(eq(orders.id, id), eq(orders.status, "paid")))
+      .returning({ id: orders.id });
+    if (changed.length !== 1) return;
+
+    // Put the stock back.
+    await tx.execute(sql`
+      UPDATE ${products} p SET stock = p.stock + oi.qty
+        FROM (SELECT product_id, SUM(qty)::int AS qty FROM ${orderItems} WHERE order_id = ${id} GROUP BY product_id) oi
+       WHERE p.id = oi.product_id`);
+
     // A refunded sale is not a sale: void any commission not yet paid out.
-    db.prepare(
-      "UPDATE commissions SET status = 'void', updated_at = datetime('now') WHERE order_id = ? AND status IN ('pending', 'approved')",
-    ).run(id);
+    await tx
+      .update(commissions)
+      .set({ status: "void" })
+      .where(and(eq(commissions.orderId, id), inArray(commissions.status, ["pending", "approved"])));
   });
   revalidatePath("/admin");
 }
@@ -224,6 +238,6 @@ export async function setAffiliateStatusAction(formData: FormData) {
   const id = parseId(formData.get("id"));
   const status = formData.get("status");
   if (!id || (status !== "active" && status !== "suspended")) return;
-  getDb().prepare("UPDATE affiliates SET status = ? WHERE id = ?").run(status, id);
+  await db.update(affiliates).set({ status }).where(eq(affiliates.id, id));
   revalidatePath("/admin");
 }

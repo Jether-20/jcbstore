@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ShoppingCart } from "lucide-react";
 import { getProductBySlug } from "@/lib/products";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser } from "@/lib/session";
 import { getAffiliateByUserId } from "@/lib/affiliate";
 import { formatMoney, formatPercent } from "@/lib/format";
 import { addToCartAction } from "@/lib/actions";
@@ -16,21 +16,21 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 
 export async function generateMetadata(props: PageProps<"/products/[slug]">): Promise<Metadata> {
   const { slug } = await props.params;
-  const product = getProductBySlug(slug);
+  const product = await getProductBySlug(slug);
   return { title: product?.name ?? "Product not found" };
 }
 
 export default async function ProductPage(props: PageProps<"/products/[slug]">) {
   const { slug } = await props.params;
-  const product = getProductBySlug(slug);
+  const product = await getProductBySlug(slug);
   if (!product) notFound();
 
   const user = await getCurrentUser();
-  const affiliate = user ? getAffiliateByUserId(user.id) : undefined;
+  const affiliate = user ? await getAffiliateByUserId(user.id) : undefined;
   const shareLink = affiliate
     ? `${await getOrigin()}/r/${affiliate.code}?to=${encodeURIComponent(`/products/${product.slug}`)}`
     : null;
-  const earnPerSale = Math.floor((product.price_cents * product.commission_bps) / 10_000);
+  const earnPerSale = Math.floor((product.priceCents * product.commissionBps) / 10_000);
 
   return (
     <div className="grid gap-10 md:grid-cols-2">
@@ -44,7 +44,7 @@ export default async function ProductPage(props: PageProps<"/products/[slug]">) 
             {product.category}
           </Link>
           <h1 className="text-3xl font-bold">{product.name}</h1>
-          <p className="text-2xl font-semibold">{formatMoney(product.price_cents)}</p>
+          <p className="text-2xl font-semibold">{formatMoney(product.priceCents)}</p>
         </div>
         <p className="text-muted-foreground">{product.description}</p>
         <form action={addToCartAction} className="flex items-center gap-3">
@@ -66,7 +66,7 @@ export default async function ProductPage(props: PageProps<"/products/[slug]">) 
         <Card className="bg-brand/5 ring-brand/20">
           <CardContent className="space-y-3">
             <p>
-              <span className="font-semibold">Affiliates earn {formatPercent(product.commission_bps)}</span> on this
+              <span className="font-semibold">Affiliates earn {formatPercent(product.commissionBps)}</span> on this
               product — {formatMoney(earnPerSale)} per unit sold through their link.
             </p>
             {shareLink ? (

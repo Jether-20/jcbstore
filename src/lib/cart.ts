@@ -37,12 +37,12 @@ export async function writeCart(lines: CartLine[]) {
 
 export async function getCartDetails(): Promise<{ items: CartItem[]; subtotal: number; count: number }> {
   const lines = await readCart();
-  const products = new Map(getProductsByIds(lines.map((l) => l.productId)).map((p) => [p.id, p]));
+  const products = new Map((await getProductsByIds(lines.map((l) => l.productId))).map((p) => [p.id, p]));
   const items: CartItem[] = [];
   for (const line of lines) {
     const product = products.get(line.productId);
     if (!product) continue;
-    items.push({ product, qty: line.qty, lineTotal: product.price_cents * line.qty });
+    items.push({ product, qty: line.qty, lineTotal: product.priceCents * line.qty });
   }
   return {
     items,

@@ -7,13 +7,20 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "db:reset": "node -e \"require('fs').rmSync('data',{recursive:true,force:true});require('fs').mkdirSync('data');require('fs').writeFileSync('data/.gitkeep','')\""
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
+    "db:seed": "tsx --env-file=.env scripts/seed.ts",
+    "db:studio": "drizzle-kit studio",
+    "auth:generate": "npx auth@latest generate --config src/lib/auth.ts --output src/db/auth-schema.ts"
   },
   "dependencies": {
+    "better-auth": "^1.7.30",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
+    "drizzle-orm": "^0.45.4",
     "lucide-react": "^1.88.0",
     "next": "16.5.1",
+    "pg": "^8.23.1",
     "radix-ui": "^1.8.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
@@ -24,14 +31,14 @@
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^22.20.7",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "drizzle-kit": "^0.31.11",
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
     "tailwindcss": "4.3.3",
+    "tsx": "^4.23.15",
     "typescript": "^5"
-  },
-  "engines": {
-    "node": ">=22.13"
   }
 }

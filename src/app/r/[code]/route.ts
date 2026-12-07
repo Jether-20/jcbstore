@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { getDb } from "@/lib/db";
-import { AFFILIATE_RULES, getActiveAffiliateByCode, isValidCodeFormat } from "@/lib/affiliate";
+import { db } from "@/db";
+import { referralClicks } from "@/db/schema";
+import { AFFILIATE_RULES, getActiveAffiliateByCode } from "@/lib/affiliate";
 
 /**
  * Affiliate link: /r/CODE?to=/products/some-slug
@@ -12,11 +13,10 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/r/[code]">) 
   const destination = to.startsWith("/") && !to.startsWith("//") ? to : "/";
   const response = NextResponse.redirect(new URL(destination, request.url));
 
-  if (!isValidCodeFormat(code)) return response;
-  const affiliate = getActiveAffiliateByCode(code);
+  const affiliate = await getActiveAffiliateByCode(code);
   if (!affiliate) return response;
 
-  getDb().prepare("INSERT INTO referral_clicks (affiliate_id, landing_path) VALUES (?, ?)").run(affiliate.id, destination);
+  await db.insert(referralClicks).values({ affiliateId: affiliate.id, landingPath: destination });
   response.cookies.set(AFFILIATE_RULES.cookieName, affiliate.code, {
     httpOnly: true,
     sameSite: "lax",

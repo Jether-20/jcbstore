@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CircleCheck, CircleX } from "lucide-react";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser } from "@/lib/session";
 import { AFFILIATE_RULES, getAffiliateByUserId } from "@/lib/affiliate";
 import { listProducts } from "@/lib/products";
 import { formatMoney, formatPercent } from "@/lib/format";
@@ -13,10 +13,10 @@ export const metadata: Metadata = { title: "Affiliate program" };
 
 export default async function AffiliatePage() {
   const user = await getCurrentUser();
-  const affiliate = user ? getAffiliateByUserId(user.id) : undefined;
+  const affiliate = user ? await getAffiliateByUserId(user.id) : undefined;
 
   const rates = new Map<string, number>();
-  for (const p of listProducts()) rates.set(p.category, p.commission_bps);
+  for (const p of await listProducts()) rates.set(p.category, p.commissionBps);
 
   return (
     <div className="mx-auto max-w-3xl space-y-10">

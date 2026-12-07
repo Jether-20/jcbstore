@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, CircleCheck } from "lucide-react";
-import { getDb } from "@/lib/db";
-import { requireUser } from "@/lib/auth";
-import { formatDate, formatMoney } from "@/lib/format";
+import { eq } from "drizzle-orm";
+import { db } from "@/db";
+import { orderItems, orders } from "@/db/schema";
+import { requireUser } from "@/lib/session";
+import { formatDate, formatMoney, parseId } from "@/lib/format";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -18,19 +20,13 @@ export default async function OrderPage(props: PageProps<"/orders/[id]">) {
   const { placed } = await props.searchParams;
   const user = await requireUser(`/orders/${id}`);
 
-  const db = getDb();
-  const order = db.prepare("SELECT * FROM orders WHERE id = ?").get(Number(id)) as
-    | { id: number; user_id: number; total_cents: number; status: string; created_at: string }
-    | undefined;
+  const orderId = parseId(id);
+  if (!orderId) notFound();
+  const [order] = await db.select().from(orders).where(eq(orders.id, orderId)).limit(1);
   // Customers can only see their own orders; admins can see all.
-  if (!order || (order.user_id !== user.id && user.role !== "admin")) notFound();
+  if (!order || (order.userId !== user.id && user.role !== "admin")) notFound();
 
-  const items = db.prepare("SELECT * FROM order_items WHERE order_id = ?").all(order.id) as {
-    id: number;
-    name: string;
-    unit_price_cents: number;
-    qty: number;
-  }[];
+  const items = await db.select().from(orderItems).where(eq(orderItems.orderId, order.id));
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
@@ -44,7 +40,7 @@ export default async function OrderPage(props: PageProps<"/orders/[id]">) {
       <Card>
         <CardHeader>
           <CardTitle className="text-xl">Order #{order.id}</CardTitle>
-          <CardDescription>Placed {formatDate(order.created_at)}</CardDescription>
+          <CardDescription>Placed {formatDate(order.createdAt)}</CardDescription>
           <CardAction>
             <StatusBadge status={order.status} />
           </CardAction>
@@ -56,14 +52,14 @@ export default async function OrderPage(props: PageProps<"/orders/[id]">) {
                 <span>
                   {i.name} × {i.qty}
                 </span>
-                <span>{formatMoney(i.unit_price_cents * i.qty)}</span>
+                <span>{formatMoney(i.unitPriceCents * i.qty)}</span>
               </li>
             ))}
           </ul>
           <Separator />
           <div className="flex justify-between font-semibold">
             <span>Total</span>
-            <span>{formatMoney(order.total_cents)}</span>
+            <span>{formatMoney(order.totalCents)}</span>
           </div>
         </CardContent>
       </Card>

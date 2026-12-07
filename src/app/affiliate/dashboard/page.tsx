@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { CircleAlert } from "lucide-react";
-import { requireUser } from "@/lib/auth";
+import { requireUser } from "@/lib/session";
 import { AFFILIATE_RULES, getAffiliateByUserId, getAffiliateStats, listAffiliateCommissions } from "@/lib/affiliate";
 import { listProducts } from "@/lib/products";
 import { formatDate, formatMoney, formatPercent } from "@/lib/format";
@@ -17,13 +17,13 @@ export const metadata: Metadata = { title: "Affiliate dashboard" };
 
 export default async function AffiliateDashboardPage() {
   const user = await requireUser("/affiliate/dashboard");
-  const affiliate = getAffiliateByUserId(user.id);
+  const affiliate = await getAffiliateByUserId(user.id);
   if (!affiliate) redirect("/affiliate");
 
   const origin = await getOrigin();
-  const stats = getAffiliateStats(affiliate.id);
-  const commissions = listAffiliateCommissions(affiliate.id);
-  const products = listProducts();
+  const stats = await getAffiliateStats(affiliate.id);
+  const commissions = await listAffiliateCommissions(affiliate.id);
+  const products = await listProducts();
   const baseLink = `${origin}/r/${affiliate.code}`;
 
   return (
@@ -74,8 +74,8 @@ export default async function AffiliateDashboardPage() {
               {products.map((p) => (
                 <li key={p.id} className="space-y-1">
                   <p>
-                    {p.emoji} {p.name} — earn {formatPercent(p.commission_bps)} (
-                    {formatMoney(Math.floor((p.price_cents * p.commission_bps) / 10_000))} per unit)
+                    {p.emoji} {p.name} — earn {formatPercent(p.commissionBps)} (
+                    {formatMoney(Math.floor((p.priceCents * p.commissionBps) / 10_000))} per unit)
                   </p>
                   <CopyField value={`${baseLink}?to=${encodeURIComponent(`/products/${p.slug}`)}`} />
                 </li>
@@ -104,10 +104,10 @@ export default async function AffiliateDashboardPage() {
               <TableBody>
                 {commissions.map((c) => (
                   <TableRow key={c.id}>
-                    <TableCell className="px-4">{formatDate(c.created_at)}</TableCell>
-                    <TableCell>#{c.order_id}</TableCell>
-                    <TableCell>{formatMoney(c.order_total_cents)}</TableCell>
-                    <TableCell className="font-medium">{formatMoney(c.amount_cents)}</TableCell>
+                    <TableCell className="px-4">{formatDate(c.createdAt)}</TableCell>
+                    <TableCell>#{c.orderId}</TableCell>
+                    <TableCell>{formatMoney(c.orderTotalCents)}</TableCell>
+                    <TableCell className="font-medium">{formatMoney(c.amountCents)}</TableCell>
                     <TableCell className="px-4">
                       <StatusBadge status={c.status} />
                     </TableCell>

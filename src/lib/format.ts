@@ -4,10 +4,11 @@ export const formatMoney = (cents: number) => currency.format(cents / 100);
 
 export const formatPercent = (bps: number) => `${(bps / 100).toFixed(bps % 100 === 0 ? 0 : 1)}%`;
 
-/** SQLite datetime('now') strings are UTC without a zone marker. */
-export const formatDate = (sqliteDate: string) =>
-  new Date(sqliteDate.replace(" ", "T") + "Z").toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
+export const formatDate = (date: Date) =>
+  date.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
+
+/** Parses a positive integer id from a route param or form value. */
+export function parseId(value: unknown): number | null {
+  const n = Number(value);
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+}

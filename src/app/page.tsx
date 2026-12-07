@@ -5,8 +5,8 @@ import { ProductCard } from "@/components/ProductCard";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 
-export default function HomePage() {
-  const featured = listProducts().slice(0, 4);
+export default async function HomePage() {
+  const featured = (await listProducts()).slice(0, 4);
 
   return (
     <div className="space-y-16">

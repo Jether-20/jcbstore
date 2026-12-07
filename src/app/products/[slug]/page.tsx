@@ -1,0 +1,84 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ShoppingCart } from "lucide-react";
+import { getProductBySlug } from "@/lib/products";
+import { getCurrentUser } from "@/lib/auth";
+import { getAffiliateByUserId } from "@/lib/affiliate";
+import { formatMoney, formatPercent } from "@/lib/format";
+import { addToCartAction } from "@/lib/actions";
+import { getOrigin } from "@/lib/origin";
+import { ProductArt } from "@/components/ProductCard";
+import { CopyField } from "@/components/CopyField";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+
+export async function generateMetadata(props: PageProps<"/products/[slug]">): Promise<Metadata> {
+  const { slug } = await props.params;
+  const product = getProductBySlug(slug);
+  return { title: product?.name ?? "Product not found" };
+}
+
+export default async function ProductPage(props: PageProps<"/products/[slug]">) {
+  const { slug } = await props.params;
+  const product = getProductBySlug(slug);
+  if (!product) notFound();
+
+  const user = await getCurrentUser();
+  const affiliate = user ? getAffiliateByUserId(user.id) : undefined;
+  const shareLink = affiliate
+    ? `${await getOrigin()}/r/${affiliate.code}?to=${encodeURIComponent(`/products/${product.slug}`)}`
+    : null;
+  const earnPerSale = Math.floor((product.price_cents * product.commission_bps) / 10_000);
+
+  return (
+    <div className="grid gap-10 md:grid-cols-2">
+      <ProductArt product={product} className="rounded-2xl [&>span]:text-9xl" />
+      <div className="space-y-6">
+        <div className="space-y-2">
+          <Link
+            href={`/products?category=${encodeURIComponent(product.category)}`}
+            className="text-sm text-muted-foreground hover:underline"
+          >
+            {product.category}
+          </Link>
+          <h1 className="text-3xl font-bold">{product.name}</h1>
+          <p className="text-2xl font-semibold">{formatMoney(product.price_cents)}</p>
+        </div>
+        <p className="text-muted-foreground">{product.description}</p>
+        <form action={addToCartAction} className="flex items-center gap-3">
+          <input type="hidden" name="productId" value={product.id} />
+          <NativeSelect name="qty" defaultValue="1" aria-label="Quantity" className="w-20">
+            {Array.from({ length: Math.min(10, Math.max(product.stock, 1)) }, (_, i) => (
+              <NativeSelectOption key={i + 1} value={i + 1}>
+                {i + 1}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+          <Button size="lg" disabled={product.stock === 0}>
+            <ShoppingCart />
+            {product.stock === 0 ? "Sold out" : "Add to cart"}
+          </Button>
+          <span className="text-sm text-muted-foreground">{product.stock} in stock</span>
+        </form>
+
+        <Card className="bg-brand/5 ring-brand/20">
+          <CardContent className="space-y-3">
+            <p>
+              <span className="font-semibold">Affiliates earn {formatPercent(product.commission_bps)}</span> on this
+              product — {formatMoney(earnPerSale)} per unit sold through their link.
+            </p>
+            {shareLink ? (
+              <CopyField label="Your share link" value={shareLink} />
+            ) : (
+              <Button variant="link" className="px-0 text-brand" asChild>
+                <Link href="/affiliate">Join the affiliate program →</Link>
+              </Button>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}

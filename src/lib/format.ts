@@ -12,3 +12,8 @@ export function parseId(value: unknown): number | null {
   const n = Number(value);
   return Number.isSafeInteger(n) && n > 0 ? n : null;
 }
+
+const peso = new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" });
+
+/** Formats an amount in centavos as Philippine pesos, e.g. 150050 -> "₱1,500.50". */
+export const formatPeso = (centavos: number) => peso.format(centavos / 100);

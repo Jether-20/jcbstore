@@ -1,8 +1,6 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
-import { and, count, desc, eq, sql, sum } from "drizzle-orm";
-import { db } from "@/db";
-import { affiliates, commissions, orders, referralClicks, type Affiliate, type CommissionStatus } from "@/db/schema";
+import { prisma, type Affiliate, type CommissionStatus } from "@/db";
 
 export type { Affiliate, CommissionStatus };
 
@@ -25,18 +23,15 @@ export const AFFILIATE_RULES = {
 } as const;
 
 export async function getAffiliateByUserId(userId: string): Promise<Affiliate | undefined> {
-  const [row] = await db.select().from(affiliates).where(eq(affiliates.userId, userId)).limit(1);
-  return row;
+  return (await prisma.affiliate.findUnique({ where: { userId } })) ?? undefined;
 }
 
 export async function getActiveAffiliateByCode(code: string): Promise<Affiliate | undefined> {
   if (!isValidCodeFormat(code)) return undefined;
-  const [row] = await db
-    .select()
-    .from(affiliates)
-    .where(and(sql`upper(${affiliates.code}) = upper(${code})`, eq(affiliates.status, "active")))
-    .limit(1);
-  return row;
+  const row = await prisma.affiliate.findFirst({
+    where: { code: { equals: code, mode: "insensitive" }, status: "active" },
+  });
+  return row ?? undefined;
 }
 
 export function isValidCodeFormat(code: string) {
@@ -48,7 +43,7 @@ export async function generateAffiliateCode(): Promise<string> {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   for (;;) {
     const code = "JCB-" + Array.from(randomBytes(6), (b) => alphabet[b % alphabet.length]).join("");
-    const [taken] = await db.select({ id: affiliates.id }).from(affiliates).where(eq(affiliates.code, code)).limit(1);
+    const taken = await prisma.affiliate.findUnique({ where: { code }, select: { id: true } });
     if (!taken) return code;
   }
 }
@@ -56,43 +51,45 @@ export async function generateAffiliateCode(): Promise<string> {
 export { calculateCommission } from "./commission";
 
 export async function getAffiliateStats(affiliateId: number) {
-  const [[clicks], [sales], byStatus] = await Promise.all([
-    db.select({ n: count() }).from(referralClicks).where(eq(referralClicks.affiliateId, affiliateId)),
-    db
-      .select({ n: count(), total: sum(orders.totalCents).mapWith(Number) })
-      .from(orders)
-      .where(and(eq(orders.affiliateId, affiliateId), eq(orders.status, "paid"))),
-    db
-      .select({ status: commissions.status, total: sum(commissions.amountCents).mapWith(Number) })
-      .from(commissions)
-      .where(eq(commissions.affiliateId, affiliateId))
-      .groupBy(commissions.status),
+  const [clicks, sales, byStatus] = await Promise.all([
+    prisma.referralClick.count({ where: { affiliateId } }),
+    prisma.order.aggregate({
+      where: { affiliateId, status: "paid" },
+      _count: { _all: true },
+      _sum: { totalCents: true },
+    }),
+    prisma.commission.groupBy({
+      by: ["status"],
+      where: { affiliateId },
+      _sum: { amountCents: true },
+    }),
   ]);
 
   const totals: Record<CommissionStatus, number> = { pending: 0, approved: 0, paid: 0, void: 0 };
-  for (const row of byStatus) totals[row.status] = row.total ?? 0;
+  for (const row of byStatus) totals[row.status] = row._sum.amountCents ?? 0;
 
+  const orders = sales._count._all;
   return {
-    clicks: clicks.n,
-    orders: sales.n,
-    sales: sales.total ?? 0,
-    conversionRate: clicks.n > 0 ? sales.n / clicks.n : 0,
+    clicks,
+    orders,
+    sales: sales._sum.totalCents ?? 0,
+    conversionRate: clicks > 0 ? orders / clicks : 0,
     commissions: totals,
   };
 }
 
-export function listAffiliateCommissions(affiliateId: number) {
-  return db
-    .select({
-      id: commissions.id,
-      orderId: commissions.orderId,
-      amountCents: commissions.amountCents,
-      orderTotalCents: orders.totalCents,
-      status: commissions.status,
-      createdAt: commissions.createdAt,
-    })
-    .from(commissions)
-    .innerJoin(orders, eq(orders.id, commissions.orderId))
-    .where(eq(commissions.affiliateId, affiliateId))
-    .orderBy(desc(commissions.createdAt));
+export async function listAffiliateCommissions(affiliateId: number) {
+  const rows = await prisma.commission.findMany({
+    where: { affiliateId },
+    orderBy: { createdAt: "desc" },
+    select: {
+      id: true,
+      orderId: true,
+      amountCents: true,
+      status: true,
+      createdAt: true,
+      order: { select: { totalCents: true } },
+    },
+  });
+  return rows.map(({ order, ...c }) => ({ ...c, orderTotalCents: order.totalCents }));
 }

@@ -4,9 +4,7 @@
  *
  *   npm run db:seed
  */
-import { eq, sql } from "drizzle-orm";
-import { db } from "@/db";
-import { affiliates, commissions, orderItems, orders, products, referralClicks, user } from "@/db/schema";
+import { prisma } from "@/db";
 import { auth } from "@/lib/auth";
 import { calculateCommission } from "@/lib/commission";
 
@@ -28,24 +26,21 @@ const PRODUCTS = [
 const daysAgo = (n: number) => new Date(Date.now() - n * 24 * 60 * 60 * 1000);
 
 async function createUser(name: string, email: string, password: string) {
-  const [existing] = await db.select().from(user).where(eq(user.email, email)).limit(1);
+  const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) return existing.id;
   const res = await auth.api.signUpEmail({ body: { name, email, password } });
   return res.user.id;
 }
 
 async function main() {
-  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(products);
-  if (n > 0) {
+  if ((await prisma.product.count()) > 0) {
     console.log("Database already seeded — skipping.");
     return;
   }
 
   console.log("Seeding products…");
-  const inserted = await db
-    .insert(products)
-    .values(
-      PRODUCTS.map((p) => ({
+  const inserted = await prisma.product.createManyAndReturn({
+    data: PRODUCTS.map((p) => ({
         slug: p.slug,
         name: p.name,
         description: p.description,
@@ -56,26 +51,25 @@ async function main() {
         commissionBps: p.pct * 100,
         stock: p.stock,
       })),
-    )
-    .returning();
+  });
   const bySlug = new Map(inserted.map((p) => [p.slug, p]));
 
   console.log("Creating demo accounts…");
   const adminId = await createUser("Store Admin", "admin@jcbstore.dev", "admin1234");
-  await db.update(user).set({ role: "admin" }).where(eq(user.id, adminId));
+  await prisma.user.update({ where: { id: adminId }, data: { role: "admin" } });
   const affiliateUserId = await createUser("Demo Affiliate", "affiliate@jcbstore.dev", "demo1234");
   const customerId = await createUser("Demo Customer", "customer@jcbstore.dev", "demo1234");
 
-  const [affiliate] = await db.insert(affiliates).values({ userId: affiliateUserId, code: "DEMO10" }).returning();
+  const affiliate = await prisma.affiliate.create({ data: { userId: affiliateUserId, code: "DEMO10" } });
 
   console.log("Adding referral history…");
-  await db.insert(referralClicks).values(
-    Array.from({ length: 37 }, (_, i) => ({
+  await prisma.referralClick.createMany({
+    data: Array.from({ length: 37 }, (_, i) => ({
       affiliateId: affiliate.id,
       landingPath: i % 3 === 0 ? "/" : "/products/aero-wireless-headphones",
       createdAt: daysAgo(i % 20),
     })),
-  );
+  });
 
   const history: { items: [string, number][]; days: number; status: "pending" | "approved" | "paid" }[] = [
     { items: [["aero-wireless-headphones", 1]], days: 40, status: "paid" },
@@ -88,23 +82,23 @@ async function main() {
       return { productId: p.id, name: p.name, unitPriceCents: p.priceCents, qty, commissionBps: p.commissionBps };
     });
     const createdAt = daysAgo(h.days);
-    const [order] = await db
-      .insert(orders)
-      .values({
+    await prisma.order.create({
+      data: {
         userId: customerId,
         affiliateId: affiliate.id,
         totalCents: lines.reduce((s, l) => s + l.unitPriceCents * l.qty, 0),
         createdAt,
-      })
-      .returning();
-    await db.insert(orderItems).values(lines.map((l) => ({ ...l, orderId: order.id })));
-    await db.insert(commissions).values({
-      affiliateId: affiliate.id,
-      orderId: order.id,
-      amountCents: calculateCommission(lines),
-      status: h.status,
-      createdAt,
-      updatedAt: createdAt,
+        items: { create: lines },
+        commission: {
+          create: {
+            affiliateId: affiliate.id,
+            amountCents: calculateCommission(lines),
+            status: h.status,
+            createdAt,
+            updatedAt: createdAt,
+          },
+        },
+      },
     });
   }
 
@@ -112,7 +106,10 @@ async function main() {
 }
 
 main()
-  .then(() => process.exit(0))
+  .then(async () => {
+    await prisma.$disconnect();
+    process.exit(0);
+  })
   .catch((err) => {
     console.error(err);
     process.exit(1);

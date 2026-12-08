@@ -1,8 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { desc, eq } from "drizzle-orm";
-import { db } from "@/db";
-import { orders as ordersTable } from "@/db/schema";
+import { prisma } from "@/db";
 import { requireUser } from "@/lib/session";
 import { getAffiliateByUserId } from "@/lib/affiliate";
 import { formatDate, formatMoney } from "@/lib/format";
@@ -16,11 +14,7 @@ export const metadata: Metadata = { title: "My account" };
 export default async function AccountPage() {
   const user = await requireUser("/account");
   const affiliate = await getAffiliateByUserId(user.id);
-  const orders = await db
-    .select()
-    .from(ordersTable)
-    .where(eq(ordersTable.userId, user.id))
-    .orderBy(desc(ordersTable.createdAt));
+  const orders = await prisma.order.findMany({ where: { userId: user.id }, orderBy: { createdAt: "desc" } });
 
   return (
     <div className="space-y-8">

@@ -1,21 +1,24 @@
-import { drizzle } from "drizzle-orm/node-postgres";
-import { Pool } from "pg";
-import * as schema from "./schema";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "@/generated/prisma/client";
 
 /**
- * One Postgres pool per server instance (reused across hot reloads in development).
+ * One Prisma client per server instance (reused across hot reloads in development).
  * DATABASE_URL points at the Neon database.
  */
-const globalForDb = globalThis as unknown as { __jcbPool?: Pool };
+const globalForPrisma = globalThis as unknown as { __jcbPrisma?: PrismaClient };
 
-const pool =
-  globalForDb.__jcbPool ??
-  new Pool({
-    connectionString: process.env.DATABASE_URL,
-    max: 5,
-  });
-if (process.env.NODE_ENV !== "production") globalForDb.__jcbPool = pool;
+function createClient() {
+  const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL, max: 5 });
+  return new PrismaClient({ adapter });
+}
 
-export const db = drizzle(pool, { schema });
-export type DB = typeof db;
-export type Tx = Parameters<Parameters<DB["transaction"]>[0]>[0];
+export const prisma = globalForPrisma.__jcbPrisma ?? createClient();
+if (process.env.NODE_ENV !== "production") globalForPrisma.__jcbPrisma = prisma;
+
+export type {
+  Affiliate,
+  Product,
+  AffiliateStatus,
+  CommissionStatus,
+  OrderStatus,
+} from "@/generated/prisma/client";

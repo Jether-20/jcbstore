@@ -1,0 +1,198 @@
+// Prisma schema for jcbstore.
+// After changing this file run `npm run db:migrate -- --name <change>` to create and apply a migration.
+// The database URL lives in prisma.config.ts (Prisma 7 no longer reads it from here).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------------------------------------------------------------- Better Auth
+// Field names must match Better Auth's model. Run `npm run auth:generate` to compare
+// after changing Better Auth config or plugins.
+
+model User {
+  id            String   @id
+  name          String
+  email         String   @unique
+  emailVerified Boolean  @default(false) @map("email_verified")
+  image         String?
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at")
+  /// "customer" | "admin". Set only by the server (Better Auth `input: false`).
+  role          String?  @default("customer")
+
+  sessions   Session[]
+  accounts   Account[]
+  affiliate  Affiliate?
+  orders     Order[]
+
+  @@map("user")
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime @map("expires_at")
+  token     String   @unique
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  ipAddress String?  @map("ip_address")
+  userAgent String?  @map("user_agent")
+  userId    String   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id
+  accountId             String    @map("account_id")
+  providerId            String    @map("provider_id")
+  userId                String    @map("user_id")
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?   @map("access_token")
+  refreshToken          String?   @map("refresh_token")
+  idToken               String?   @map("id_token")
+  accessTokenExpiresAt  DateTime? @map("access_token_expires_at")
+  refreshTokenExpiresAt DateTime? @map("refresh_token_expires_at")
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
+
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime @map("expires_at")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+// ---------------------------------------------------------------- Store
+
+/// Money is stored as integer centavos. Check constraints (price >= 0, stock >= 0,
+/// commission 0–5000 bps) are added in the migration SQL.
+model Product {
+  id            Int         @id @default(autoincrement())
+  slug          String      @unique
+  name          String
+  description   String
+  category      String
+  emoji         String
+  hue           Int
+  priceCents    Int         @map("price_cents")
+  /// Commission rate in basis points: 1000 = 10%.
+  commissionBps Int         @map("commission_bps")
+  stock         Int
+  orderItems    OrderItem[]
+
+  @@map("products")
+}
+
+enum AffiliateStatus {
+  active
+  suspended
+}
+
+/// Single-tier affiliate program.
+/// NOTE: there is intentionally no "referredBy" / "parentId" field.
+/// Affiliates cannot recruit other affiliates and nobody earns from sign-ups.
+model Affiliate {
+  id          Int             @id @default(autoincrement())
+  userId      String          @unique @map("user_id")
+  user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  code        String          @unique
+  status      AffiliateStatus @default(active)
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  clicks      ReferralClick[]
+  orders      Order[]
+  commissions Commission[]
+
+  @@map("affiliates")
+}
+
+model ReferralClick {
+  id          Int       @id @default(autoincrement())
+  affiliateId Int       @map("affiliate_id")
+  affiliate   Affiliate @relation(fields: [affiliateId], references: [id], onDelete: Cascade)
+  landingPath String    @map("landing_path")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([affiliateId])
+  @@map("referral_clicks")
+}
+
+enum OrderStatus {
+  paid
+  refunded
+}
+
+model Order {
+  id          Int         @id @default(autoincrement())
+  userId      String      @map("user_id")
+  user        User        @relation(fields: [userId], references: [id])
+  affiliateId Int?        @map("affiliate_id")
+  affiliate   Affiliate?  @relation(fields: [affiliateId], references: [id])
+  totalCents  Int         @map("total_cents")
+  status      OrderStatus @default(paid)
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz
+  items       OrderItem[]
+  commission  Commission?
+
+  @@index([userId])
+  @@index([affiliateId])
+  @@map("orders")
+}
+
+/// Check constraint (qty > 0) is added in the migration SQL.
+model OrderItem {
+  id             Int     @id @default(autoincrement())
+  orderId        Int     @map("order_id")
+  order          Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId      Int     @map("product_id")
+  product        Product @relation(fields: [productId], references: [id])
+  name           String
+  unitPriceCents Int     @map("unit_price_cents")
+  qty            Int
+  /// Rate locked in at the time of sale.
+  commissionBps  Int     @map("commission_bps")
+
+  @@index([orderId])
+  @@map("order_items")
+}
+
+enum CommissionStatus {
+  pending
+  approved
+  paid
+  void
+}
+
+/// One commission per referred order, computed only from product sales.
+model Commission {
+  id          Int              @id @default(autoincrement())
+  affiliateId Int              @map("affiliate_id")
+  affiliate   Affiliate        @relation(fields: [affiliateId], references: [id])
+  orderId     Int              @unique @map("order_id")
+  order       Order            @relation(fields: [orderId], references: [id])
+  amountCents Int              @map("amount_cents")
+  status      CommissionStatus @default(pending)
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([affiliateId])
+  @@map("commissions")
+}

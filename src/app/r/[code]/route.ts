@@ -1,6 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { db } from "@/db";
-import { referralClicks } from "@/db/schema";
+import { prisma } from "@/db";
 import { AFFILIATE_RULES, getActiveAffiliateByCode } from "@/lib/affiliate";
 
 /**
@@ -16,7 +15,7 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/r/[code]">) 
   const affiliate = await getActiveAffiliateByCode(code);
   if (!affiliate) return response;
 
-  await db.insert(referralClicks).values({ affiliateId: affiliate.id, landingPath: destination });
+  await prisma.referralClick.create({ data: { affiliateId: affiliate.id, landingPath: destination } });
   response.cookies.set(AFFILIATE_RULES.cookieName, affiliate.code, {
     httpOnly: true,
     sameSite: "lax",

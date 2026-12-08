@@ -3,10 +3,8 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { and, eq, gte, inArray, sql } from "drizzle-orm";
 import { APIError } from "better-auth/api";
-import { db } from "@/db";
-import { affiliates, commissions, orderItems, orders, products } from "@/db/schema";
+import { prisma } from "@/db";
 import { auth } from "./auth";
 import { requireAdmin, requireUser } from "./session";
 import { CART_COOKIE, readCart, writeCart } from "./cart";
@@ -109,16 +107,8 @@ export async function checkoutAction() {
 
   let orderId: number;
   try {
-    orderId = await db.transaction(async (tx) => {
-      const found = await tx
-        .select()
-        .from(products)
-        .where(
-          inArray(
-            products.id,
-            lines.map((l) => l.productId),
-          ),
-        );
+    orderId = await prisma.$transaction(async (tx) => {
+      const found = await tx.product.findMany({ where: { id: { in: lines.map((l) => l.productId) } } });
       const byId = new Map(found.map((p) => [p.id, p]));
       const items = lines.map((l) => {
         const p = byId.get(l.productId);
@@ -128,26 +118,24 @@ export async function checkoutAction() {
       });
       const totalCents = items.reduce((s, i) => s + i.unitPriceCents * i.qty, 0);
 
-      const [order] = await tx
-        .insert(orders)
-        .values({ userId: user.id, affiliateId: affiliate?.id ?? null, totalCents })
-        .returning({ id: orders.id });
-
-      await tx.insert(orderItems).values(items.map((i) => ({ ...i, orderId: order.id })));
+      const order = await tx.order.create({
+        data: { userId: user.id, affiliateId: affiliate?.id ?? null, totalCents, items: { create: items } },
+        select: { id: true },
+      });
 
       for (const i of items) {
-        const updated = await tx
-          .update(products)
-          .set({ stock: sql`${products.stock} - ${i.qty}` })
-          .where(and(eq(products.id, i.productId), gte(products.stock, i.qty)))
-          .returning({ id: products.id });
-        if (updated.length !== 1) throw new CheckoutError(`${i.name} just sold out.`);
+        // Only decrements when enough stock is left, so concurrent checkouts can't oversell.
+        const updated = await tx.product.updateMany({
+          where: { id: i.productId, stock: { gte: i.qty } },
+          data: { stock: { decrement: i.qty } },
+        });
+        if (updated.count !== 1) throw new CheckoutError(`${i.name} just sold out.`);
       }
 
       if (affiliate) {
         const amountCents = calculateCommission(items);
         if (amountCents > 0) {
-          await tx.insert(commissions).values({ affiliateId: affiliate.id, orderId: order.id, amountCents });
+          await tx.commission.create({ data: { affiliateId: affiliate.id, orderId: order.id, amountCents } });
         }
       }
       return order.id;
@@ -168,10 +156,10 @@ export async function joinAffiliateAction() {
   const user = await requireUser("/affiliate");
   if (!(await getAffiliateByUserId(user.id))) {
     // Deliberately no "referred by" field: joining never credits anyone.
-    await db
-      .insert(affiliates)
-      .values({ userId: user.id, code: await generateAffiliateCode() })
-      .onConflictDoNothing({ target: affiliates.userId });
+    await prisma.affiliate.createMany({
+      data: [{ userId: user.id, code: await generateAffiliateCode() }],
+      skipDuplicates: true,
+    });
   }
   redirect("/affiliate/dashboard");
 }
@@ -182,16 +170,10 @@ export async function approveCommissionAction(formData: FormData) {
   await requireAdmin();
   const id = parseId(formData.get("id"));
   if (!id) return;
-  await db
-    .update(commissions)
-    .set({ status: "approved" })
-    .where(
-      and(
-        eq(commissions.id, id),
-        eq(commissions.status, "pending"),
-        inArray(commissions.orderId, db.select({ id: orders.id }).from(orders).where(eq(orders.status, "paid"))),
-      ),
-    );
+  await prisma.commission.updateMany({
+    where: { id, status: "pending", order: { status: "paid" } },
+    data: { status: "approved" },
+  });
   revalidatePath("/admin");
 }
 
@@ -199,10 +181,7 @@ export async function markCommissionPaidAction(formData: FormData) {
   await requireAdmin();
   const id = parseId(formData.get("id"));
   if (!id) return;
-  await db
-    .update(commissions)
-    .set({ status: "paid" })
-    .where(and(eq(commissions.id, id), eq(commissions.status, "approved")));
+  await prisma.commission.updateMany({ where: { id, status: "approved" }, data: { status: "paid" } });
   revalidatePath("/admin");
 }
 
@@ -210,25 +189,21 @@ export async function refundOrderAction(formData: FormData) {
   await requireAdmin();
   const id = parseId(formData.get("id"));
   if (!id) return;
-  await db.transaction(async (tx) => {
-    const changed = await tx
-      .update(orders)
-      .set({ status: "refunded" })
-      .where(and(eq(orders.id, id), eq(orders.status, "paid")))
-      .returning({ id: orders.id });
-    if (changed.length !== 1) return;
+  await prisma.$transaction(async (tx) => {
+    const changed = await tx.order.updateMany({ where: { id, status: "paid" }, data: { status: "refunded" } });
+    if (changed.count !== 1) return;
 
     // Put the stock back.
-    await tx.execute(sql`
-      UPDATE ${products} p SET stock = p.stock + oi.qty
-        FROM (SELECT product_id, SUM(qty)::int AS qty FROM ${orderItems} WHERE order_id = ${id} GROUP BY product_id) oi
-       WHERE p.id = oi.product_id`);
+    const lines = await tx.orderItem.groupBy({ by: ["productId"], where: { orderId: id }, _sum: { qty: true } });
+    for (const line of lines) {
+      await tx.product.update({ where: { id: line.productId }, data: { stock: { increment: line._sum.qty ?? 0 } } });
+    }
 
     // A refunded sale is not a sale: void any commission not yet paid out.
-    await tx
-      .update(commissions)
-      .set({ status: "void" })
-      .where(and(eq(commissions.orderId, id), inArray(commissions.status, ["pending", "approved"])));
+    await tx.commission.updateMany({
+      where: { orderId: id, status: { in: ["pending", "approved"] } },
+      data: { status: "void" },
+    });
   });
   revalidatePath("/admin");
 }
@@ -238,6 +213,6 @@ export async function setAffiliateStatusAction(formData: FormData) {
   const id = parseId(formData.get("id"));
   const status = formData.get("status");
   if (!id || (status !== "active" && status !== "suspended")) return;
-  await db.update(affiliates).set({ status }).where(eq(affiliates.id, id));
+  await prisma.affiliate.updateMany({ where: { id }, data: { status } });
   revalidatePath("/admin");
 }

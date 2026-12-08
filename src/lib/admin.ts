@@ -1,71 +1,102 @@
 import "server-only";
-import { count, desc, eq, inArray, ne, sql, sum } from "drizzle-orm";
-import { db } from "@/db";
-import { affiliates, commissions, orders, referralClicks, user } from "@/db/schema";
+import { prisma } from "@/db";
 
-export function listRecentOrders() {
-  return db
-    .select({
-      id: orders.id,
-      customer: user.email,
-      total_cents: orders.totalCents,
-      status: orders.status,
-      created_at: orders.createdAt,
-      affiliate_code: affiliates.code,
-    })
-    .from(orders)
-    .innerJoin(user, eq(user.id, orders.userId))
-    .leftJoin(affiliates, eq(affiliates.id, orders.affiliateId))
-    .orderBy(desc(orders.createdAt))
-    .limit(50);
+export async function listRecentOrders() {
+  const rows = await prisma.order.findMany({
+    orderBy: { createdAt: "desc" },
+    take: 50,
+    select: {
+      id: true,
+      totalCents: true,
+      status: true,
+      createdAt: true,
+      user: { select: { email: true } },
+      affiliate: { select: { code: true } },
+    },
+  });
+  return rows.map((o) => ({
+    id: o.id,
+    customer: o.user.email,
+    total_cents: o.totalCents,
+    status: o.status,
+    created_at: o.createdAt,
+    affiliate_code: o.affiliate?.code ?? null,
+  }));
 }
 
-export function listRecentCommissions() {
-  return db
-    .select({
-      id: commissions.id,
-      order_id: commissions.orderId,
-      code: affiliates.code,
-      amount_cents: commissions.amountCents,
-      status: commissions.status,
-      created_at: commissions.createdAt,
-    })
-    .from(commissions)
-    .innerJoin(affiliates, eq(affiliates.id, commissions.affiliateId))
-    .orderBy(desc(commissions.createdAt))
-    .limit(50);
+export async function listRecentCommissions() {
+  const rows = await prisma.commission.findMany({
+    orderBy: { createdAt: "desc" },
+    take: 50,
+    select: {
+      id: true,
+      orderId: true,
+      amountCents: true,
+      status: true,
+      createdAt: true,
+      affiliate: { select: { code: true } },
+    },
+  });
+  return rows.map((c) => ({
+    id: c.id,
+    order_id: c.orderId,
+    code: c.affiliate.code,
+    amount_cents: c.amountCents,
+    status: c.status,
+    created_at: c.createdAt,
+  }));
 }
 
-export function listAffiliatesWithStats() {
-  return db
-    .select({
-      id: affiliates.id,
-      code: affiliates.code,
-      name: user.name,
-      email: user.email,
-      status: affiliates.status,
-      clicks: sql<number>`(SELECT COUNT(*) FROM ${referralClicks} r WHERE r.affiliate_id = ${affiliates.id})`.mapWith(Number),
-      orders: sql<number>`(SELECT COUNT(*) FROM ${orders} o WHERE o.affiliate_id = ${affiliates.id} AND o.status = 'paid')`.mapWith(
-        Number,
-      ),
-      earned_cents:
-        sql<number>`(SELECT COALESCE(SUM(c.amount_cents), 0) FROM ${commissions} c WHERE c.affiliate_id = ${affiliates.id} AND c.status <> 'void')`.mapWith(
-          Number,
-        ),
-    })
-    .from(affiliates)
-    .innerJoin(user, eq(user.id, affiliates.userId))
-    .orderBy(desc(affiliates.createdAt));
+export async function listAffiliatesWithStats() {
+  const [list, paidOrders, earned] = await Promise.all([
+    prisma.affiliate.findMany({
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        code: true,
+        status: true,
+        user: { select: { name: true, email: true } },
+        _count: { select: { clicks: true } },
+      },
+    }),
+    prisma.order.groupBy({
+      by: ["affiliateId"],
+      where: { status: "paid", affiliateId: { not: null } },
+      _count: { _all: true },
+    }),
+    prisma.commission.groupBy({
+      by: ["affiliateId"],
+      where: { status: { not: "void" } },
+      _sum: { amountCents: true },
+    }),
+  ]);
+  const ordersBy = new Map(paidOrders.map((r) => [r.affiliateId, r._count._all]));
+  const earnedBy = new Map(earned.map((r) => [r.affiliateId, r._sum.amountCents ?? 0]));
+
+  return list.map((a) => ({
+    id: a.id,
+    code: a.code,
+    name: a.user.name,
+    email: a.user.email,
+    status: a.status,
+    clicks: a._count.clicks,
+    orders: ordersBy.get(a.id) ?? 0,
+    earned_cents: earnedBy.get(a.id) ?? 0,
+  }));
 }
 
 export async function getAdminTotals() {
-  const [[revenue], [owed], [affiliateCount]] = await Promise.all([
-    db.select({ n: sum(orders.totalCents).mapWith(Number) }).from(orders).where(eq(orders.status, "paid")),
-    db
-      .select({ n: sum(commissions.amountCents).mapWith(Number) })
-      .from(commissions)
-      .where(inArray(commissions.status, ["pending", "approved"])),
-    db.select({ n: count() }).from(affiliates).where(ne(affiliates.status, "suspended")),
+  const [revenue, owed, activeAffiliates] = await Promise.all([
+    prisma.order.aggregate({ where: { status: "paid" }, _sum: { totalCents: true } }),
+    prisma.commission.aggregate({
+      where: { status: { in: ["pending", "approved"] } },
+      _sum: { amountCents: true },
+    }),
+    prisma.affiliate.count({ where: { status: { not: "suspended" } } }),
   ]);
-  return { revenue: revenue.n ?? 0, owed: owed.n ?? 0, activeAffiliates: affiliateCount.n };
+  return {
+    revenue: revenue._sum.totalCents ?? 0,
+    owed: owed._sum.amountCents ?? 0,
+    activeAffiliates,
+  };
 }

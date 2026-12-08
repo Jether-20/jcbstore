@@ -9,7 +9,7 @@ Built with Next.js 16 (App Router, Server Components, Server Actions), React 19,
 Tailwind CSS 4 and [shadcn/ui](https://ui.shadcn.com) (Radix, Nova preset, Lucide icons). Add more
 components with `npx shadcn@latest add <name>`.
 
-Data lives in **Neon Postgres** (hosted on Vercel) through **Drizzle ORM**, and authentication is
+Data lives in **Neon Postgres** (hosted on Vercel) through **Prisma ORM 7**, and authentication is
 handled by **[Better Auth](https://better-auth.com)** (email and password), with users and sessions
 stored in the same database.
 
@@ -33,11 +33,12 @@ Requires Node.js 22 or newer and a Postgres database (for example Neon).
 
 | Script | What it does |
 | ------ | ------------ |
-| `npm run db:generate` | Create a new SQL migration in `drizzle/` after changing `src/db/*-schema.ts` |
-| `npm run db:migrate` | Apply pending migrations to `DATABASE_URL` |
+| `npm run db:generate` | Regenerate the Prisma Client in `src/generated/prisma` (also runs on `npm install`) |
+| `npm run db:migrate` | Development: apply pending migrations; after editing `prisma/schema.prisma`, add `-- --name <change>` to create a new one |
+| `npm run db:deploy` | Production: apply pending migrations without prompts |
 | `npm run db:seed` | Add demo products, accounts and affiliate history (skips if products exist) |
-| `npm run db:studio` | Browse the database in Drizzle Studio |
-| `npm run auth:generate` | Regenerate `src/db/auth-schema.ts` after changing Better Auth config or plugins |
+| `npm run db:studio` | Browse the database in Prisma Studio |
+| `npm run auth:generate` | Write Better Auth's expected models to `prisma/better-auth-reference.prisma` to compare with `prisma/schema.prisma` after changing Better Auth config or plugins |
 
 ### Demo accounts
 
@@ -75,7 +76,7 @@ then log in as the customer and check out.
 
 | Rule | Where |
 | ---- | ----- |
-| No downlines or recruiting rewards | `affiliates` table has no referrer/parent column (`src/db/app-schema.ts`); `joinAffiliateAction` credits nobody |
+| No downlines or recruiting rewards | `affiliates` table has no referrer/parent column (`prisma/schema.prisma`); `joinAffiliateAction` credits nobody |
 | Commission only on product sales | `calculateCommission` sums `price × qty × product rate` (`src/lib/commission.ts`) |
 | No self-referrals | `checkoutAction` ignores the referral when the affiliate is the buyer (`src/lib/actions.ts`) |
 | Refunds void commissions | `refundOrderAction` |
@@ -99,9 +100,8 @@ src/
     api/auth/[...all]/       Better Auth route handler
   components/                UI components (shadcn/ui in components/ui)
   db/
-    index.ts                 Postgres pool + Drizzle client
-    auth-schema.ts           Better Auth tables (generated)
-    app-schema.ts            Store and affiliate tables
+    index.ts                 Prisma Client (Postgres driver adapter)
+  generated/prisma/          Generated Prisma Client (git-ignored)
   lib/
     auth.ts                  Better Auth server config
     session.ts               getCurrentUser / requireUser / requireAdmin
@@ -110,7 +110,10 @@ src/
     commission.ts            Commission math
     admin.ts                 Admin console queries
     actions.ts               All Server Actions (mutations)
-drizzle/                     SQL migrations
+prisma/
+  schema.prisma              Better Auth, store and affiliate models
+  migrations/                SQL migrations
+prisma.config.ts             Prisma CLI config (schema path, DATABASE_URL, seed)
 scripts/seed.ts              Demo data
 ```
 
@@ -118,5 +121,5 @@ scripts/seed.ts              Demo data
 
 On Vercel, set `DATABASE_URL` and `BETTER_AUTH_SECRET` for every environment. Set `BETTER_AUTH_URL`
 to your production domain in Production only; leave it unset in Preview so Better Auth uses the
-preview URL. Run `npm run db:migrate` against the production database before the first deploy.
+preview URL. Run `npm run db:deploy` against the production database before the first deploy.
 Set `NEXT_PUBLIC_SITE_URL` so affiliate links use your domain.

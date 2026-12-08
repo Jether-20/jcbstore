@@ -2,9 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, CircleCheck } from "lucide-react";
-import { eq } from "drizzle-orm";
-import { db } from "@/db";
-import { orderItems, orders } from "@/db/schema";
+import { prisma } from "@/db";
 import { requireUser } from "@/lib/session";
 import { formatDate, formatMoney, parseId } from "@/lib/format";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -22,11 +20,11 @@ export default async function OrderPage(props: PageProps<"/orders/[id]">) {
 
   const orderId = parseId(id);
   if (!orderId) notFound();
-  const [order] = await db.select().from(orders).where(eq(orders.id, orderId)).limit(1);
+  const order = await prisma.order.findUnique({ where: { id: orderId }, include: { items: true } });
   // Customers can only see their own orders; admins can see all.
   if (!order || (order.userId !== user.id && user.role !== "admin")) notFound();
 
-  const items = await db.select().from(orderItems).where(eq(orderItems.orderId, order.id));
+  const { items } = order;
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">

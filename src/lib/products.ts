@@ -1,28 +1,29 @@
 import "server-only";
-import { asc, eq, inArray } from "drizzle-orm";
-import { db } from "@/db";
-import { products, type Product } from "@/db/schema";
+import { prisma, type Product } from "@/db";
 
 export type { Product };
 
 export function listProducts(category?: string): Promise<Product[]> {
   if (category) {
-    return db.select().from(products).where(eq(products.category, category)).orderBy(asc(products.name));
+    return prisma.product.findMany({ where: { category }, orderBy: { name: "asc" } });
   }
-  return db.select().from(products).orderBy(asc(products.category), asc(products.name));
+  return prisma.product.findMany({ orderBy: [{ category: "asc" }, { name: "asc" }] });
 }
 
 export async function listCategories(): Promise<string[]> {
-  const rows = await db.selectDistinct({ category: products.category }).from(products).orderBy(asc(products.category));
+  const rows = await prisma.product.findMany({
+    distinct: ["category"],
+    select: { category: true },
+    orderBy: { category: "asc" },
+  });
   return rows.map((r) => r.category);
 }
 
 export async function getProductBySlug(slug: string): Promise<Product | undefined> {
-  const [row] = await db.select().from(products).where(eq(products.slug, slug)).limit(1);
-  return row;
+  return (await prisma.product.findUnique({ where: { slug } })) ?? undefined;
 }
 
 export function getProductsByIds(ids: number[]): Promise<Product[]> {
   if (ids.length === 0) return Promise.resolve([]);
-  return db.select().from(products).where(inArray(products.id, ids));
+  return prisma.product.findMany({ where: { id: { in: ids } } });
 }

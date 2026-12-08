@@ -1,0 +1,289 @@
+# Product Backlog: jcbstore
+
+| | |
+|---|---|
+| **Version** | 1.0 |
+| **Date** | December 9, 2026 |
+| **Product Owner** | Jether Bagor |
+| **Related** | `01-project-charter.md` (v1.1), `02-srs.md` (v1.1) |
+
+---
+
+## How to read this backlog
+
+- **ID:** `US-xx` = user story, `TS-xx` = technical story (setup or quality work)
+- **Story:** *As a [role], I want [goal], so that [benefit].*
+- **Refs:** SRS requirement IDs this story covers (traceability)
+- **Pri:** M = Must, S = Should, C = Could
+- **Pts:** effort estimate (1 = tiny, 2 = small, 3 = medium, 5 = large, 8 = very large)
+- **AC:** acceptance criteria. A story is done only when every AC passes and the Definition of Done is met.
+
+### Definition of Done
+- All acceptance criteria pass (tested by Jether as QA)
+- Lint, typecheck, and tests pass
+- Tests written for business logic in the story
+- Responsive (375 / 768 / 1280px) and has loading, empty, and error states (for UI stories)
+- Merged to `master` and deployed on Vercel
+
+### Workflow per story
+1. Move the story to **In Progress** in HumanKa
+2. Give Claude Code the story ID, story, refs, and AC
+3. Review the diff, test against the AC, then commit: `feat(US-xx): short description`
+4. Move to **Done**
+
+---
+
+## Sprint 0 — Setup and Documentation (Dec 8 – Dec 10)
+
+| ID | Story | Refs | Pri | Pts |
+|---|---|---|---|---|
+| TS-01 | Project setup: Next.js 16, TypeScript strict, Tailwind, shadcn/ui, ESLint, Prettier | NFR-MAINT-01 | M | 2 |
+| TS-02 | Neon + Prisma 7 connection, first migration, seed script skeleton | NFR-DATA-03 | M | 2 |
+| TS-03 | Better Auth setup with Prisma | NFR-SEC-01 | M | 2 |
+| TS-04 | Quality tooling: Vitest, Playwright, Husky + lint-staged, GitHub Actions CI | NFR-MAINT-02 | M | 3 |
+| TS-05 | `CLAUDE.md`, `.env.example`, `ui-designer` subagent | — | M | 1 |
+| TS-06 | Docs: charter, SRS, backlog, system design, UI design, Scrum guide | — | M | 5 |
+
+**TS-04 AC**
+- `npm run lint`, `npm run typecheck`, `npm test`, `npm run test:e2e` all exist and pass on an empty project
+- Pre-commit hook runs lint and format on staged files
+- CI runs lint, typecheck, and unit tests on every push to `master` and on pull requests
+
+---
+
+## Sprint 1 — Accounts, Categories, Merchants (Dec 11 – Dec 17)
+
+**Sprint goal:** Users can register and log in, apply as merchant, and approved merchants can manage their products.
+
+| ID | Story | Refs | Pri | Pts |
+|---|---|---|---|---|
+| US-01 | Register with email and password | FR-AUTH-01, 02, 05, 07 | M | 3 |
+| US-02 | Log in and log out | FR-AUTH-04 | M | 2 |
+| US-03 | Edit my name in my profile | FR-AUTH-03 | M | 1 |
+| US-04 | Role and profile-based route protection | FR-AUTH-06, NFR-SEC-02 | M | 3 |
+| US-05 | Admin manages categories | FR-ADM-03 | M | 2 |
+| US-06 | Customer applies as merchant | FR-MER-01, 02 | M | 2 |
+| US-07 | Admin approves, rejects, or suspends merchants | FR-ADM-01 | M | 3 |
+| US-08 | Merchant creates, edits, and deactivates own products | FR-MER-03, 04, 05 | M | 5 |
+| US-09 | Seed data: categories, 3 merchants, 30 products, demo accounts | NFR-DATA-04 | M | 2 |
+
+**US-01** — *As a guest, I want to register with only my email and password, so that signing up is fast.*
+- Form has only email, password, and confirm password
+- Password under 8 characters shows an error; duplicate email shows an error
+- `john.doe@gmail.com` → first name "John", last name "Doe"
+- `johndoe@gmail.com` → first name "Johndoe", last name empty
+- New account has role `CUSTOMER` and is logged in after registering
+- Name-splitting logic has unit tests
+
+**US-02** — *As a user, I want to log in and out, so that I can access my account.*
+- Wrong email or password shows one generic error (does not reveal which is wrong)
+- After login, user returns to the page they came from (or home)
+- Logout ends the session and redirects to home
+
+**US-03** — *As a user, I want to edit my first and last name, so that my profile is correct.*
+- Profile page shows current name and email (email read-only)
+- Saving updates the name; empty first name shows an error
+
+**US-04** — *As the platform, I want protected pages, so that users only see what they are allowed to.*
+- `/account/*` needs login; `/merchant/*` needs an approved merchant profile; `/affiliate/*` needs an approved affiliate profile; `/admin/*` needs `ADMIN`
+- Unauthorized users are redirected (login page or home)
+- Server actions and API routes check permission too, not only pages
+
+**US-05** — *As an admin, I want to manage categories, so that products are organized.*
+- Admin can create, rename, and list categories
+- Category names are unique; a slug is generated
+
+**US-06** — *As a customer, I want to apply as a merchant, so that I can sell on jcbstore.*
+- Form: store name, store description, contact number, GCash payout number
+- After submitting, status shows "Pending review"
+- A user cannot submit a second application while one is pending or approved
+
+**US-07** — *As an admin, I want to review merchant applications, so that only trusted sellers join.*
+- Admin sees a list with filters: pending, approved, rejected, suspended
+- Admin can approve, reject (with reason), or suspend
+- Approved merchant can access `/merchant`; suspended merchant's products are hidden from the store
+
+**US-08** — *As a merchant, I want to manage my products, so that customers can buy them.*
+- Merchant can create a product: name, description, price, stock, category, image URLs, commission rate
+- Commission rate must be within the admin's min/max (default 5–30%)
+- Merchant can edit and deactivate only their own products (checked on the server)
+- Price is entered in pesos and stored in centavos
+
+**US-09** — *As a developer, I want seed data, so that the store looks real and demos are easy.*
+- Seed creates categories, 3 approved merchants, ~30 products, and demo accounts: customer, merchant, affiliate, admin
+- Running the seed twice does not create duplicates
+
+---
+
+## Sprint 2 — Catalog, Cart, GCash Checkout (Dec 18 – Dec 24)
+
+**Sprint goal:** A customer can find products, add from several merchants to one cart, and pay with GCash (test mode).
+
+| ID | Story | Refs | Pri | Pts |
+|---|---|---|---|---|
+| US-10 | Browse product list with category filter and pagination | FR-CAT-01, 03, 05, 08 | M | 3 |
+| US-11 | Search products by name | FR-CAT-04 | M | 2 |
+| US-12 | View product detail page | FR-CAT-02, 07 | M | 2 |
+| US-13 | Cart with items from many merchants | FR-CART-01–04 | M | 5 |
+| US-14 | Checkout creates order and merchant orders | FR-ORD-01–03, 08 | M | 5 |
+| US-15 | Pay with GCash via PayMongo | FR-ORD-04 | M | 5 |
+| US-16 | PayMongo webhook confirms payment | FR-ORD-05–07, BR-06, NFR-SEC-04, 05, NFR-DATA-01, 02 | M | 8 |
+| US-17 | Order history and order detail | FR-ORD-09, 10 | M | 3 |
+| US-18 | Sort products by newest and price | FR-CAT-06 | S | 1 |
+| US-19 | Guest cart moves to account on login | FR-CART-05 | S | 2 |
+
+**US-13** — *As a shopper, I want one cart for products from different merchants, so that I can buy everything at once.*
+- Items are grouped by merchant with a subtotal per merchant and a grand total
+- Quantity cannot go above stock; out-of-stock items cannot be added
+- Totals are recalculated on the server
+
+**US-14** — *As a customer, I want to check out, so that I can place my order.*
+- Requires login; collects shipping name, address, phone (validated)
+- Creates one `PENDING` order and one merchant order per merchant
+- A merchant cannot check out their own products (BR-03)
+
+**US-15** — *As a customer, I want to pay with GCash, so that I can use my usual payment method.*
+- "Pay with GCash" sends the customer to the PayMongo test payment page
+- After paying (or failing), the customer returns to a payment result page
+- The result page shows "Waiting for confirmation" until the webhook updates the order
+
+**US-16** — *As the platform, I want payments confirmed only by PayMongo, so that nobody can fake a paid order.*
+- Webhook signature is verified; invalid calls are rejected and logged
+- On success, in one transaction: order → `PAID`, stock reduced, prices and rates locked, merchant orders → `TO_SHIP`
+- On failure or expiry: order → `CANCELLED`
+- The same webhook event received twice changes nothing the second time
+- Every webhook event is saved with its ID and result
+- Tests cover success, failure, duplicate event, and bad signature
+
+**US-17** — *As a customer, I want to see my orders, so that I can track them.*
+- List of my orders with date, total, and status
+- Order detail shows items grouped by merchant with each merchant order's status
+- A customer cannot open another customer's order
+
+---
+
+## Sprint 3 — Affiliate Program (Dec 25 – Dec 31)
+
+**Sprint goal:** Affiliates can share links, and referred paid orders create correct commissions.
+
+| ID | Story | Refs | Pri | Pts |
+|---|---|---|---|---|
+| US-20 | Customer applies as affiliate | FR-AFF-01, 02 | M | 2 |
+| US-21 | Admin approves, rejects, or suspends affiliates | FR-ADM-02 | M | 2 |
+| US-22 | Affiliate gets a referral code and copyable links | FR-AFF-03 | M | 2 |
+| US-23 | Track referral clicks with a 30-day cookie | FR-AFF-04, BR-04, NFR-SEC-07 | M | 3 |
+| US-24 | Money split and commission on paid orders | FR-AFF-06, FR-PAY-01–05, BR-01, 02, 05, 08, 09, 10 | M | 8 |
+| US-25 | Affiliate dashboard | FR-AFF-07, 08 | M | 5 |
+| US-26 | Count one click per visitor per day | FR-AFF-05 | S | 1 |
+
+**US-23** — *As an affiliate, I want my link visits tracked, so that I get credit for sales I bring.*
+- Any page with `?ref=CODE` of an approved affiliate records a click and sets a 30-day cookie
+- A newer valid code replaces the older one (last click wins)
+- Codes of non-approved affiliates are ignored
+- Clicks are rate-limited; IPs are stored only as a hash
+
+**US-24** — *As the platform, I want each paid order split correctly, so that merchants, affiliates, and the platform get the right amounts.*
+- For each item: platform fee = total × fee rate; commission = total × commission rate (0 if no valid referral); merchant earning = total − fee − commission
+- No commission when the buyer is the referring affiliate
+- All amounts in centavos, rounded down; remainder goes to the merchant
+- Earnings and commissions are created as `PENDING` inside the webhook transaction
+- Unit tests cover: no referral, with referral, self-referral, rounding, multiple merchants in one order
+
+**US-25** — *As an affiliate, I want a dashboard, so that I can see how I am doing.*
+- Shows clicks, referred orders, conversion rate, and earnings by status
+- List of commissions: date, product, amount, status
+- Shows only the logged-in affiliate's data
+
+---
+
+## Sprint 4 — Fulfillment, Earnings, Payouts, Admin (Jan 1 – Jan 7)
+
+**Sprint goal:** Merchants fulfill orders, earnings get approved, and payouts and refunds work.
+
+| ID | Story | Refs | Pri | Pts |
+|---|---|---|---|---|
+| US-27 | Merchant views and updates own merchant orders | FR-MER-06 | M | 3 |
+| US-28 | Merchant dashboard with sales and earnings | FR-MER-07 | M | 3 |
+| US-29 | Earnings and commissions approved after return window | FR-PAY-06, FR-ADM-07 | M | 3 |
+| US-30 | Merchant and affiliate request payouts | FR-MER-08, FR-AFF-09 | M | 3 |
+| US-31 | Admin marks payouts as paid | FR-ADM-08, FR-PAY-08 | M | 3 |
+| US-32 | Admin refunds a full order | FR-ADM-06, FR-PAY-07, BR-11 | M | 3 |
+| US-33 | Admin settings: platform fee and commission rates | FR-ADM-05, BR-12 | M | 2 |
+| US-34 | Admin views and deactivates any product | FR-ADM-04 | M | 2 |
+| US-35 | Minimum payout ₱500 | FR-PAY-09 | S | 1 |
+| US-36 | Admin dashboard totals | FR-ADM-10 | S | 3 |
+| US-37 | Public merchant store page | FR-MER-09 | S | 2 |
+| US-38 | Merchant edits store profile | FR-MER-10 | S | 1 |
+| US-39 | Admin marks a merchant order delivered | FR-ADM-09 | S | 1 |
+
+**US-27** — *As a merchant, I want to manage my orders, so that customers get their products.*
+- List of my merchant orders with customer shipping details and items
+- Status moves only forward: `TO_SHIP` → `SHIPPED` → `DELIVERED`
+- The delivered date is saved (starts the 7-day return window)
+
+**US-29** — *As an admin, I want earnings approved after the return window, so that refunds are handled before money is paid out.*
+- Earnings and commissions of merchant orders delivered 7+ days ago can be approved by admin (single or bulk)
+- Items still in the window cannot be approved
+
+**US-30** — *As a merchant or affiliate, I want to request a payout, so that I receive my money.*
+- Shows approved, unpaid balance and the GCash payout number
+- Request includes all approved, unpaid items; only one open request at a time
+
+**US-32** — *As an admin, I want to refund an order, so that problem orders are handled fairly.*
+- Only `PAID` orders can be refunded; refund covers the full order
+- Order and merchant orders → `REFUNDED`; unpaid earnings and commissions → `REVERSED`
+- Already `PAID` items are not changed (shown as a warning)
+
+---
+
+## Sprint 5 — Testing, Security, Polish (Jan 8 – Jan 14)
+
+**Sprint goal:** The app is tested, secure, fast, and ready to show.
+
+| ID | Story | Refs | Pri | Pts |
+|---|---|---|---|---|
+| TS-07 | E2E test: register → buy from two merchants → GCash test payment | NFR-MAINT-04 | M | 3 |
+| TS-08 | E2E test: referral link → order → commission | NFR-MAINT-04 | M | 3 |
+| TS-09 | Security review: auth checks, ownership checks, webhook, input validation | NFR-SEC-01–08 | M | 3 |
+| TS-10 | Performance and accessibility: Lighthouse 90+ on store pages | NFR-PERF-01–03, NFR-UX-01–05 | M | 3 |
+| TS-11 | README, screenshots, demo accounts, portfolio entry | NFR-MAINT-05 | M | 2 |
+| TS-12 | Bug-fix buffer from Sprint 1–4 reviews | — | M | 5 |
+| US-40 | Affiliate filters stats by date range | FR-AFF-10 | C | 2 |
+| US-41 | Flag paid orders with no stock for refund | FR-ORD-11 | S | 2 |
+
+---
+
+## Summary
+
+| Sprint | Must pts | Should/Could pts |
+|---|---|---|
+| Sprint 0 | 15 | 0 |
+| Sprint 1 | 23 | 0 |
+| Sprint 2 | 33 | 3 |
+| Sprint 3 | 22 | 1 |
+| Sprint 4 | 22 | 8 |
+| Sprint 5 | 19 | 4 |
+
+If a sprint runs late, drop its **Should** and **Could** stories first and move them to the next sprint or to Future.
+
+---
+
+## Future (not in v1.0)
+
+- Credit/debit cards, Maya, and other payment methods
+- Real payouts via GCash disbursement API
+- Email notifications and password reset
+- Product reviews, ratings, wishlists, merchant ratings
+- Shipping rates, couriers, live tracking
+- Partial and per-merchant refunds
+- Discount codes and promotions
+- Buyer–merchant chat
+- Merchant analytics charts
+
+---
+
+## Change Log
+
+| Version | Date | Change | Reason |
+|---|---|---|---|
+| 1.0 | Dec 9, 2026 | Initial backlog | Based on SRS v1.1 |

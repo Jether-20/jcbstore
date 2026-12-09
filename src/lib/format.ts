@@ -7,10 +7,11 @@ export const formatPercent = (bps: number) => `${(bps / 100).toFixed(bps % 100 =
 export const formatDate = (date: Date) =>
   date.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
 
-/** Parses a positive integer id from a route param or form value. */
-export function parseId(value: unknown): number | null {
-  const n = Number(value);
-  return Number.isSafeInteger(n) && n > 0 ? n : null;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/** Parses a UUID id from a route param or form value. */
+export function parseId(value: unknown): string | null {
+  return typeof value === "string" && UUID_RE.test(value) ? value.toLowerCase() : null;
 }
 
 const peso = new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" });

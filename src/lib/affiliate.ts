@@ -50,7 +50,7 @@ export async function generateAffiliateCode(): Promise<string> {
 
 export { calculateCommission } from "./commission";
 
-export async function getAffiliateStats(affiliateId: number) {
+export async function getAffiliateStats(affiliateId: string) {
   const [clicks, sales, byStatus] = await Promise.all([
     prisma.referralClick.count({ where: { affiliateId } }),
     prisma.order.aggregate({
@@ -78,7 +78,7 @@ export async function getAffiliateStats(affiliateId: number) {
   };
 }
 
-export async function listAffiliateCommissions(affiliateId: number) {
+export async function listAffiliateCommissions(affiliateId: string) {
   const rows = await prisma.commission.findMany({
     where: { affiliateId },
     orderBy: { createdAt: "desc" },

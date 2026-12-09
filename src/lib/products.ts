@@ -23,7 +23,7 @@ export async function getProductBySlug(slug: string): Promise<Product | undefine
   return (await prisma.product.findUnique({ where: { slug } })) ?? undefined;
 }
 
-export function getProductsByIds(ids: number[]): Promise<Product[]> {
+export function getProductsByIds(ids: string[]): Promise<Product[]> {
   if (ids.length === 0) return Promise.resolve([]);
   return prisma.product.findMany({ where: { id: { in: ids } } });
 }

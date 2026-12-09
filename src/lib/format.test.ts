@@ -12,14 +12,14 @@ describe("formatPeso", () => {
 });
 
 describe("parseId", () => {
-  it("accepts positive integers", () => {
-    expect(parseId("42")).toBe(42);
+  it("accepts UUIDs", () => {
+    expect(parseId("0193b6f2-7c1a-7d4e-9f00-1a2b3c4d5e6f")).toBe("0193b6f2-7c1a-7d4e-9f00-1a2b3c4d5e6f");
   });
 
-  it("rejects zero, negatives, decimals and junk", () => {
-    expect(parseId("0")).toBeNull();
-    expect(parseId("-1")).toBeNull();
-    expect(parseId("1.5")).toBeNull();
+  it("rejects integers, junk and non-strings", () => {
+    expect(parseId("42")).toBeNull();
     expect(parseId("abc")).toBeNull();
+    expect(parseId("0193b6f2-7c1a-7d4e-9f00-1a2b3c4d5e6")).toBeNull();
+    expect(parseId(null)).toBeNull();
   });
 });

@@ -35,7 +35,9 @@ function authErrorMessage(err: unknown, fallback: string) {
 
 export async function registerAction(_prev: FormState, formData: FormData): Promise<FormState> {
   const name = String(formData.get("name") ?? "").trim();
-  const email = String(formData.get("email") ?? "").trim().toLowerCase();
+  const email = String(formData.get("email") ?? "")
+    .trim()
+    .toLowerCase();
   const password = String(formData.get("password") ?? "");
 
   if (name.length < 2) return { error: "Please enter your name." };
@@ -50,7 +52,9 @@ export async function registerAction(_prev: FormState, formData: FormData): Prom
 }
 
 export async function loginAction(_prev: FormState, formData: FormData): Promise<FormState> {
-  const email = String(formData.get("email") ?? "").trim().toLowerCase();
+  const email = String(formData.get("email") ?? "")
+    .trim()
+    .toLowerCase();
   const password = String(formData.get("password") ?? "");
   try {
     await auth.api.signInEmail({ body: { email, password }, headers: await headers() });
@@ -105,7 +109,7 @@ export async function checkoutAction() {
   // Self-referrals never earn a commission.
   const affiliate = referrer && referrer.userId !== user.id ? referrer : undefined;
 
-  let orderId: number;
+  let orderId: string;
   try {
     orderId = await prisma.$transaction(async (tx) => {
       const found = await tx.product.findMany({ where: { id: { in: lines.map((l) => l.productId) } } });
@@ -114,7 +118,13 @@ export async function checkoutAction() {
         const p = byId.get(l.productId);
         if (!p) throw new CheckoutError("A product in your cart is no longer available.");
         if (p.stock < l.qty) throw new CheckoutError(`Only ${p.stock} left of ${p.name}.`);
-        return { productId: p.id, name: p.name, unitPriceCents: p.priceCents, qty: l.qty, commissionBps: p.commissionBps };
+        return {
+          productId: p.id,
+          name: p.name,
+          unitPriceCents: p.priceCents,
+          qty: l.qty,
+          commissionBps: p.commissionBps,
+        };
       });
       const totalCents = items.reduce((s, i) => s + i.unitPriceCents * i.qty, 0);
 

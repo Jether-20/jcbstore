@@ -1,12 +1,13 @@
 import "server-only";
 import { cookies } from "next/headers";
+import { parseId } from "./format";
 import { getProductsByIds, type Product } from "./products";
 
 export const CART_COOKIE = "jcb_cart";
 const MAX_QTY = 10;
 
 /** The cookie only stores product ids and quantities. Prices always come from the database. */
-export type CartLine = { productId: number; qty: number };
+export type CartLine = { productId: string; qty: number };
 export type CartItem = { product: Product; qty: number; lineTotal: number };
 
 export async function readCart(): Promise<CartLine[]> {
@@ -16,7 +17,7 @@ export async function readCart(): Promise<CartLine[]> {
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
     return parsed
-      .filter((l): l is CartLine => Number.isInteger(l?.productId) && Number.isInteger(l?.qty) && l.qty > 0)
+      .filter((l): l is CartLine => parseId(l?.productId) !== null && Number.isInteger(l?.qty) && l.qty > 0)
       .map((l) => ({ productId: l.productId, qty: Math.min(l.qty, MAX_QTY) }));
   } catch {
     return [];

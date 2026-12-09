@@ -21,6 +21,9 @@ export const auth = betterAuth({
   },
   advanced: {
     cookiePrefix: "jcb",
+    // IDs are UUID v7 (docs/04-system-design.md 3.1). "uuid" makes Better Auth leave the id to the
+    // database layer on Postgres, so Prisma's @default(uuid(7)) generates it.
+    database: { generateId: "uuid" },
   },
   plugins: [nextCookies()], // keep last: lets Server Actions set auth cookies
 });

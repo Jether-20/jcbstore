@@ -13,8 +13,3 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[89ab][0-9a-f]{3}-[0-9a-f]
 export function parseId(value: unknown): string | null {
   return typeof value === "string" && UUID_RE.test(value) ? value.toLowerCase() : null;
 }
-
-const peso = new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" });
-
-/** Formats an amount in centavos as Philippine pesos, e.g. 150050 -> "₱1,500.50". */
-export const formatPeso = (centavos: number) => peso.format(centavos / 100);

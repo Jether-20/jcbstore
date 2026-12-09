@@ -1,15 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatPeso, parseId } from "./format";
-
-describe("formatPeso", () => {
-  it("formats centavos as pesos", () => {
-    expect(formatPeso(150050)).toBe("₱1,500.50");
-  });
-
-  it("formats zero", () => {
-    expect(formatPeso(0)).toBe("₱0.00");
-  });
-});
+import { parseId } from "./format";
 
 describe("parseId", () => {
   it("accepts UUIDs", () => {

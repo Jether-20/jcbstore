@@ -2,7 +2,7 @@
 
 |                      |                                                  |
 | -------------------- | ------------------------------------------------ |
-| **Version**          | 1.0                                              |
+| **Version**          | 1.1                                              |
 | **Date**             | December 9, 2026                                 |
 | **Author**           | Jether Bagor                                     |
 | **Design approach**  | Refactoring UI principles                        |
@@ -253,7 +253,8 @@ Sizes: `sm` (32px), `md` (40px, default), `lg` (48px, checkout). Loading state s
 
 - **Source:** Unsplash or Pexels (free for commercial and portfolio use). Pinterest only for inspiration.
 - **Product images:** 1:1 square, min 800×800, consistent bright natural lighting, plain or soft backgrounds
-- **Hero:** one warm, appetizing wide photo (coffee and pastries), 16:9 desktop / 4:3 mobile, with a neutral 900 overlay at 40% for text contrast
+- **Hero:** `public/images/hero.webp` — portrait 2:3 (terracotta mug and plate, croissant, rattan, linen, candle). **Split layout:** text left, image right on desktop; image on top (cropped 4:3) on mobile. No text over the image, so no overlay is needed.
+- **Merchant banners:** not in v1.0; merchant identity uses the initials fallback below
 - **Always** `next/image` with proper `sizes`; `alt` = product name
 - **Merchant logos:** optional; fallback is store initials in a primary 100 circle with primary 800 text
 
@@ -267,21 +268,26 @@ Sizes: `sm` (32px), `md` (40px, default), `lg` (48px, checkout). Loading state s
 ┌───────────────────────────────────────────────────────────┐
 │ jcbstore      [ Search products...      ]     🛒 2   👤   │
 ├───────────────────────────────────────────────────────────┤
-│ ┌───────────────────────────────────────────────────────┐ │
-│ │  (warm hero photo)                                    │ │
-│ │  Local cafés and bakeries,                            │ │
-│ │  delivered to you.                                    │ │
-│ │  [ Shop now ]                                         │ │
-│ └───────────────────────────────────────────────────────┘ │
+│ ┌───────────────────────────────┬───────────────────────┐ │
+│ │                               │                       │ │
+│ │  Local finds, from café       │   hero image          │ │
+│ │  treats to everyday           │   (portrait 2:3,      │ │
+│ │  essentials. (Fraunces 5xl)   │    rounded-2xl)       │ │
+│ │                               │                       │ │
+│ │  Short supporting line in     │                       │ │
+│ │  neutral 600.                 │                       │ │
+│ │  [ Shop now ] [ Sell with us ]│                       │ │
+│ └───────────────────────────────┴───────────────────────┘ │
+│  Mobile: image on top (cropped 4:3), text below           │
 │                                                           │
 │  Shop by category                                         │
-│  (Coffee) (Tea) (Cakes) (Pastries) (Kakanin) (Snacks)     │
+│  (Coffee) (Cakes) (Pastries) (Home) (Fashion) (Tech) ...  │
 │                                                           │
 │  Bestsellers                                  See all →   │
 │  [card] [card] [card] [card]                              │
 │                                                           │
 │  Featured merchants                                       │
-│  [ Brew Haven ] [ Sweet Crumbs ] [ Lola Nena's ]          │
+│  [ Brew Haven ] [ Sweet Crumbs ] [ Habi ] [ Lakad ] ...   │
 │                                                           │
 │  ┌──────────────────────┐ ┌─────────────────────────┐     │
 │  │ Sell on jcbstore     │ │ Earn as an affiliate    │     │
@@ -443,6 +449,7 @@ Checkout                                Payment result
 
 ## 11. Change Log
 
-| Version | Date        | Change                                                                                  | Reason   |
-| ------- | ----------- | --------------------------------------------------------------------------------------- | -------- |
-| 1.0     | Dec 9, 2026 | Initial UI design: Refactoring UI principles, warm café palette, components, wireframes | Sprint 0 |
+| Version | Date        | Change                                                                                                                    | Reason                                                     |
+| ------- | ----------- | ------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| 1.0     | Dec 9, 2026 | Initial UI design: Refactoring UI principles, warm café palette, components, wireframes                                   | Sprint 0                                                   |
+| 1.1     | Dec 9, 2026 | Home hero changed to split layout with portrait image; hero copy updated for a general store (food + home, fashion, tech) | Final hero image is portrait; store is no longer food-only |

@@ -1,0 +1,450 @@
+# System Design: jcbstore
+
+|             |                                                    |
+| ----------- | -------------------------------------------------- |
+| **Version** | 1.1                                                |
+| **Date**    | December 9, 2026                                   |
+| **Author**  | Jether Bagor                                       |
+| **Related** | `02-srs.md` (v1.1), `03-product-backlog.md` (v1.0) |
+
+---
+
+## 1. Architecture Overview
+
+```mermaid
+flowchart LR
+    B[Browser] -->|pages, server actions| N[Next.js 16 app on Vercel]
+    N -->|Prisma + Neon adapter| D[(Neon PostgreSQL)]
+    N -->|create GCash checkout| P[PayMongo API - test mode]
+    P -->|redirect back| B
+    P -->|webhook: payment result| N
+```
+
+| Layer              | Choice                     | Notes                                                                                                                             |
+| ------------------ | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Rendering          | React Server Components    | Pages read data on the server; little client JS                                                                                   |
+| Mutations          | Server Actions             | Forms (register, products, checkout, admin actions)                                                                               |
+| External endpoints | Route Handlers             | `/api/auth/[...all]` (Better Auth), `/api/webhooks/paymongo`, `/api/referrals/click`                                              |
+| Route guard        | `proxy.ts`                 | Fast redirect for logged-out users. **Real permission checks are always repeated on the server** in each page, action, and route. |
+| Database           | Neon PostgreSQL + Prisma 7 | Pooled URL for the app, unpooled URL for migrations                                                                               |
+| Auth               | Better Auth                | Email + password, database sessions                                                                                               |
+| Payments           | PayMongo test mode         | GCash only; payment confirmed only by verified webhook                                                                            |
+
+---
+
+## 2. Folder Structure
+
+```
+src/
+  app/
+    (store)/              # public: home, products, product/[slug], store/[slug], cart
+    (auth)/               # login, register
+    account/              # profile, orders, become-merchant, become-affiliate
+    checkout/             # checkout, payment result
+    merchant/             # dashboard, products, orders, earnings, profile
+    affiliate/            # dashboard, links, commissions, payouts
+    admin/                # dashboard, merchants, affiliates, categories, products,
+                          # orders, earnings, payouts, settings
+    api/
+      auth/[...all]/      # Better Auth handler
+      webhooks/paymongo/  # payment webhook
+      referrals/click/    # records referral clicks, sets cookie
+  components/
+    ui/                   # shadcn/ui
+    store/ merchant/ affiliate/ admin/ shared/
+  server/
+    domain/               # PURE business logic, no database (fully unit-tested)
+      money.ts            #   peso/centavo conversion, rate math, rounding
+      split.ts            #   platform fee, commission, merchant earning
+      names.ts            #   first/last name from email
+      referral.ts         #   attribution rules (self-referral, last click)
+    services/             # business operations that use the database
+      orders.ts  payments.ts  referrals.ts  earnings.ts  payouts.ts
+    auth/                 # getSession, requireRole, requireMerchant, requireAffiliate
+  lib/
+    db.ts                 # Prisma client (Neon adapter)
+    auth.ts               # Better Auth config
+    paymongo.ts           # PayMongo client + webhook signature check
+    validation/           # Zod schemas
+  proxy.ts
+prisma/
+  schema.prisma
+  migrations/
+  seed.ts
+tests/
+  unit/                   # Vitest
+  e2e/                    # Playwright
+```
+
+**Rule:** Money and business rules live in `server/domain/` as pure functions. Pages and actions never calculate money themselves.
+
+---
+
+## 3. Data Model
+
+### 3.1 Conventions
+
+- **Money:** integer centavos, field names end in `Centavos` (₱1,299.00 = `129900`)
+- **Rates:** integer **basis points**, field names end in `Bps` (10% = `1000`, 5% = `500`). No floats anywhere in money math.
+- **IDs:** **UUID v7** stored as native PostgreSQL `uuid` (Prisma: `@id @default(uuid(7)) @db.Uuid`). Time-ordered for better index performance. Better Auth is configured to generate UUIDs too, so every table uses the same ID type. Exception: `WebhookEvent.id` uses PayMongo's event ID.
+- **Timestamps:** `createdAt`, `updatedAt` on every main table
+- **Better Auth tables** (`user`, `session`, `account`, `verification`) are generated by the Better Auth CLI. The `user` table is extended with `firstName`, `lastName`, and `role`.
+
+### 3.2 ERD
+
+```mermaid
+erDiagram
+    User ||--o| MerchantProfile : "may have"
+    User ||--o| AffiliateProfile : "may have"
+    User ||--o{ CartItem : has
+    User ||--o{ Order : places
+    MerchantProfile ||--o{ Product : sells
+    Category ||--o{ Product : groups
+    Product ||--o{ CartItem : "in"
+    Order ||--|{ MerchantOrder : "split into"
+    MerchantProfile ||--o{ MerchantOrder : fulfills
+    MerchantOrder ||--|{ OrderItem : contains
+    Product ||--o{ OrderItem : "sold as"
+    AffiliateProfile ||--o{ Order : "referred"
+    AffiliateProfile ||--o{ ReferralClick : gets
+    MerchantOrder ||--|| MerchantEarning : creates
+    MerchantOrder ||--o| Commission : "may create"
+    AffiliateProfile ||--o{ Commission : earns
+    MerchantProfile ||--o{ MerchantEarning : earns
+    Payout ||--o{ MerchantEarning : pays
+    Payout ||--o{ Commission : pays
+```
+
+### 3.3 Tables
+
+**User** (Better Auth + extra fields)
+
+| Field                                 | Type                     | Notes                 |
+| ------------------------------------- | ------------------------ | --------------------- |
+| id, email, emailVerified, name, image | Better Auth              | `name` = "First Last" |
+| firstName                             | String                   | Suggested from email  |
+| lastName                              | String?                  | Empty if no separator |
+| role                                  | Enum `CUSTOMER`, `ADMIN` | Default `CUSTOMER`    |
+
+**MerchantProfile**
+
+| Field           | Type                                                | Notes                                          |
+| --------------- | --------------------------------------------------- | ---------------------------------------------- |
+| id              | String                                              |                                                |
+| userId          | String, unique                                      | One per user                                   |
+| storeName       | String                                              |                                                |
+| slug            | String, unique                                      | For `/store/[slug]`                            |
+| description     | String                                              |                                                |
+| contactNumber   | String                                              |                                                |
+| gcashNumber     | String                                              | Payout number; visible to owner and admin only |
+| status          | Enum `PENDING`, `APPROVED`, `REJECTED`, `SUSPENDED` |                                                |
+| rejectionReason | String?                                             |                                                |
+| approvedAt      | DateTime?                                           |                                                |
+
+**AffiliateProfile**
+
+| Field           | Type                    | Notes                                 |
+| --------------- | ----------------------- | ------------------------------------- |
+| id              | String                  |                                       |
+| userId          | String, unique          |                                       |
+| code            | String, unique          | e.g. `MARIA01`, generated on approval |
+| promotionNote   | String                  | How they will promote                 |
+| gcashNumber     | String                  |                                       |
+| status          | Enum (same as merchant) |                                       |
+| rejectionReason | String?                 |                                       |
+| approvedAt      | DateTime?               |                                       |
+
+**Category**: `id`, `name` (unique), `slug` (unique)
+
+**Product**
+
+| Field                            | Type              | Notes                            |
+| -------------------------------- | ----------------- | -------------------------------- |
+| id                               | String            |                                  |
+| merchantId                       | → MerchantProfile |                                  |
+| categoryId                       | → Category        |                                  |
+| name, slug (unique), description | String            |                                  |
+| priceCentavos                    | Int               | > 0                              |
+| stock                            | Int               | ≥ 0                              |
+| imageUrls                        | String[]          |                                  |
+| commissionRateBps                | Int               | Within settings min/max          |
+| isActive                         | Boolean           | Merchant or admin can deactivate |
+
+**CartItem**: `id`, `userId`, `productId`, `quantity` — unique (`userId`, `productId`). Guest carts live in browser storage until login.
+
+**Order**
+
+| Field                                        | Type                                            | Notes                                                       |
+| -------------------------------------------- | ----------------------------------------------- | ----------------------------------------------------------- |
+| id                                           | String                                          |                                                             |
+| orderNumber                                  | String, unique                                  | e.g. `JCB-20261218-0001`                                    |
+| customerId                                   | → User                                          |                                                             |
+| status                                       | Enum `PENDING`, `PAID`, `CANCELLED`, `REFUNDED` |                                                             |
+| totalCentavos                                | Int                                             | Calculated on the server                                    |
+| affiliateId                                  | → AffiliateProfile?                             | Set from referral cookie at checkout; re-checked at payment |
+| shippingName, shippingAddress, shippingPhone | String                                          |                                                             |
+| paymongoCheckoutId                           | String?, unique                                 |                                                             |
+| paidAt, cancelledAt, refundedAt              | DateTime?                                       |                                                             |
+
+**MerchantOrder**
+
+| Field                  | Type                                                                                | Notes                                  |
+| ---------------------- | ----------------------------------------------------------------------------------- | -------------------------------------- |
+| id                     | String                                                                              |                                        |
+| orderId                | → Order                                                                             |                                        |
+| merchantId             | → MerchantProfile                                                                   |                                        |
+| status                 | Enum `AWAITING_PAYMENT`, `TO_SHIP`, `SHIPPED`, `DELIVERED`, `REFUNDED`, `CANCELLED` |                                        |
+| subtotalCentavos       | Int                                                                                 |                                        |
+| shippedAt, deliveredAt | DateTime?                                                                           | `deliveredAt` starts the return window |
+
+**OrderItem** (values locked at payment, BR-09)
+
+| Field                                                            | Type              |
+| ---------------------------------------------------------------- | ----------------- |
+| id, merchantOrderId, productId                                   | String            |
+| productName                                                      | String (snapshot) |
+| unitPriceCentavos, quantity, lineTotalCentavos                   | Int               |
+| platformFeeBps, commissionRateBps                                | Int               |
+| platformFeeCentavos, commissionCentavos, merchantEarningCentavos | Int               |
+
+**MerchantEarning** (one per merchant order)
+
+| Field           | Type                                           | Notes                         |
+| --------------- | ---------------------------------------------- | ----------------------------- |
+| id              | String                                         |                               |
+| merchantId      | → MerchantProfile                              |                               |
+| merchantOrderId | → MerchantOrder, unique                        |                               |
+| amountCentavos  | Int                                            | Sum of item merchant earnings |
+| status          | Enum `PENDING`, `APPROVED`, `REVERSED`, `PAID` |                               |
+| approvedAt      | DateTime?                                      |                               |
+| payoutId        | → Payout?                                      |                               |
+
+**Commission** (one per merchant order with a valid referral)
+
+| Field           | Type                    | Notes                                           |
+| --------------- | ----------------------- | ----------------------------------------------- |
+| id              | String                  |                                                 |
+| affiliateId     | → AffiliateProfile      |                                                 |
+| merchantOrderId | → MerchantOrder, unique | Approval follows that merchant order's delivery |
+| amountCentavos  | Int                     |                                                 |
+| status          | Enum (same as earnings) |                                                 |
+| approvedAt      | DateTime?               |                                                 |
+| payoutId        | → Payout?               |                                                 |
+
+**Payout**
+
+| Field                    | Type                         | Notes                          |
+| ------------------------ | ---------------------------- | ------------------------------ |
+| id                       | String                       |                                |
+| payeeType                | Enum `MERCHANT`, `AFFILIATE` |                                |
+| merchantId / affiliateId | String?                      | Exactly one is set             |
+| amountCentavos           | Int                          |                                |
+| gcashNumber              | String                       | Snapshot at request time       |
+| status                   | Enum `REQUESTED`, `PAID`     |                                |
+| reference                | String?                      | Admin's GCash reference number |
+| requestedAt, paidAt      | DateTime                     |                                |
+
+**ReferralClick**: `id`, `affiliateId`, `visitorHash` (hashed IP + user agent), `landingPath`, `createdAt`
+
+**WebhookEvent** (audit + idempotency)
+
+| Field      | Type                                  | Notes                                                                        |
+| ---------- | ------------------------------------- | ---------------------------------------------------------------------------- |
+| id         | String, PK                            | PayMongo event ID — a duplicate insert fails, so the event is processed once |
+| type       | String                                |                                                                              |
+| payload    | Json                                  |                                                                              |
+| status     | Enum `PROCESSED`, `IGNORED`, `FAILED` |                                                                              |
+| error      | String?                               |                                                                              |
+| receivedAt | DateTime                              |                                                                              |
+
+**Setting** (single row)
+
+| Field                               | Default      |
+| ----------------------------------- | ------------ |
+| platformFeeBps                      | 500 (5%)     |
+| defaultCommissionBps                | 1000 (10%)   |
+| minCommissionBps / maxCommissionBps | 500 / 3000   |
+| attributionDays                     | 30           |
+| returnWindowDays                    | 7            |
+| minPayoutCentavos                   | 50000 (₱500) |
+
+### 3.4 Key indexes
+
+- `Product (isActive, categoryId)`, `Product (merchantId)`, `Product (name)` for search
+- `Order (customerId, createdAt)`, `MerchantOrder (merchantId, status)`
+- `Commission (affiliateId, status)`, `MerchantEarning (merchantId, status)`
+- `ReferralClick (affiliateId, createdAt)`, `ReferralClick (visitorHash, affiliateId, createdAt)`
+
+---
+
+## 4. Key Flows
+
+### 4.1 Checkout and GCash payment
+
+```mermaid
+sequenceDiagram
+    actor C as Customer
+    participant A as jcbstore
+    participant DB as Database
+    participant P as PayMongo
+
+    C->>A: Checkout (shipping details)
+    A->>DB: Read cart, prices, stock (server side)
+    A->>DB: Create Order PENDING + MerchantOrders + OrderItems
+    A->>P: Create checkout session (GCash, orderId in metadata)
+    P-->>A: checkout URL
+    A-->>C: Redirect to PayMongo
+    C->>P: Pay with GCash (test page)
+    P-->>C: Redirect to /checkout/result
+    C->>A: View result page ("Waiting for confirmation")
+    P->>A: Webhook: payment paid
+    A->>A: Verify signature
+    A->>DB: Insert WebhookEvent (stop if duplicate)
+    A->>DB: Transaction: stock, PAID, locked values, earnings, commissions
+    C->>A: Result page refreshes → "Paid"
+```
+
+**Payment confirmation transaction** (all or nothing):
+
+1. Load the order; continue only if status is `PENDING`
+2. For each item, reduce stock only if `stock >= quantity` (conditional update). If any item fails, flag the order for refund (FR-ORD-11) and stop
+3. Read current settings; compute the split for every item (section 4.3) and save locked values on `OrderItem`
+4. Order → `PAID`; merchant orders → `TO_SHIP`
+5. Create one `MerchantEarning` per merchant order (`PENDING`)
+6. If the order has a valid affiliate, create one `Commission` per merchant order (`PENDING`)
+7. Clear the customer's cart
+
+Failed or expired payment → order `CANCELLED`, merchant orders `CANCELLED`. Stock is never reduced before payment.
+
+> Check the exact PayMongo event names and signature format with context7 before implementing US-15 and US-16.
+
+### 4.2 Referral tracking and attribution
+
+```mermaid
+sequenceDiagram
+    actor V as Visitor
+    participant A as jcbstore
+    participant DB as Database
+
+    V->>A: Open any page with ?ref=MARIA01
+    A->>A: Client sends code to /api/referrals/click
+    A->>DB: Is MARIA01 an APPROVED affiliate?
+    alt valid and not rate-limited
+        A->>DB: Insert ReferralClick (hashed visitor)
+        A-->>V: Set cookie jcb_ref=MARIA01 (30 days, httpOnly)
+    else invalid
+        A-->>V: Ignore
+    end
+    V->>A: Checkout later
+    A->>A: Read jcb_ref cookie → set Order.affiliateId
+    Note over A: At payment the affiliate is checked again:<br/>still APPROVED and not the buyer
+```
+
+- **Last click wins:** a new valid code overwrites the cookie
+- **Self-referral:** if the affiliate's `userId` equals the buyer, no commission
+- **Rate limit:** max 1 counted click per visitor per affiliate per day; extra clicks are ignored
+
+### 4.3 Money split (per order item)
+
+```
+lineTotal          = unitPrice × quantity
+platformFee        = floor(lineTotal × platformFeeBps / 10000)
+commission         = hasValidReferral ? floor(lineTotal × commissionRateBps / 10000) : 0
+merchantEarning    = lineTotal − platformFee − commission
+```
+
+**Example:** ₱1,000 item, 5% fee, 10% commission, with referral
+
+- lineTotal = 100000 centavos
+- platformFee = 5000 (₱50)
+- commission = 10000 (₱100)
+- merchantEarning = 85000 (₱850)
+
+Rounding always goes **down** for the fee and commission, so the merchant gets any remainder and the three parts always add up exactly to `lineTotal`. This must be a unit-tested property.
+
+### 4.4 Earnings lifecycle
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING: order paid
+    PENDING --> APPROVED: admin approves, 7+ days after DELIVERED
+    PENDING --> REVERSED: order refunded
+    APPROVED --> REVERSED: order refunded before payout
+    APPROVED --> PAID: payout marked paid
+    PAID --> [*]
+    REVERSED --> [*]
+```
+
+### 4.5 Merchant order lifecycle
+
+`AWAITING_PAYMENT` → `TO_SHIP` → `SHIPPED` → `DELIVERED`
+Side exits: `CANCELLED` (payment failed), `REFUNDED` (admin refund).
+Status only moves forward; the merchant cannot skip or go back.
+
+---
+
+## 5. Security Design
+
+| Concern          | Design                                                                                                                                                                               |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Authentication   | Better Auth sessions (httpOnly cookies); passwords hashed                                                                                                                            |
+| Authorization    | Helpers `requireUser`, `requireAdmin`, `requireMerchant`, `requireAffiliate` called at the start of every page, server action, and route handler. `proxy.ts` is only a first filter. |
+| Ownership        | Every merchant/affiliate query filters by the current profile ID (e.g. `where: { id, merchantId }`)                                                                                  |
+| Input            | Zod schema for every form and route; reject unknown fields                                                                                                                           |
+| Money            | Calculated only in `server/domain/`; client sends IDs and quantities only, never prices                                                                                              |
+| Payments         | Webhook signature verified with the PayMongo webhook secret; idempotent through `WebhookEvent.id`; redirect page never changes order status                                          |
+| Referral fraud   | Approved-only codes, self-referral blocked, click rate limit, hashed visitor IDs                                                                                                     |
+| Secrets          | Environment variables only (section 7); `.env*` ignored by git                                                                                                                       |
+| Sensitive fields | `gcashNumber` and shipping details shown only to owner, the related merchant (shipping), and admin                                                                                   |
+
+---
+
+## 6. Pages and Access
+
+| Route                                                          | Access                    |
+| -------------------------------------------------------------- | ------------------------- |
+| `/`, `/products`, `/products/[slug]`, `/store/[slug]`, `/cart` | Public                    |
+| `/login`, `/register`                                          | Logged-out users          |
+| `/account/*`, `/checkout/*`                                    | Logged-in users           |
+| `/merchant/*`                                                  | Approved merchant         |
+| `/affiliate/*`                                                 | Approved affiliate        |
+| `/admin/*`                                                     | `ADMIN`                   |
+| `/api/webhooks/paymongo`                                       | PayMongo only (signature) |
+
+---
+
+## 7. Environment Variables
+
+| Name                      | Used for                            | Where                    |
+| ------------------------- | ----------------------------------- | ------------------------ |
+| `DATABASE_URL`            | Pooled DB connection (app)          | Vercel (Neon)            |
+| `DATABASE_URL_UNPOOLED`   | Direct DB connection (migrations)   | Vercel (Neon)            |
+| `BETTER_AUTH_SECRET`      | Session signing                     | Vercel                   |
+| `BETTER_AUTH_URL`         | App base URL                        | Vercel (per environment) |
+| `PAYMONGO_SECRET_KEY`     | Server API calls (`sk_test_...`)    | Vercel                   |
+| `PAYMONGO_PUBLIC_KEY`     | If needed on client (`pk_test_...`) | Vercel                   |
+| `PAYMONGO_WEBHOOK_SECRET` | Verify webhook signatures           | Vercel                   |
+| `REFERRAL_HASH_SALT`      | Hash visitor IPs                    | Vercel                   |
+
+All names (without values) are listed in `.env.example`.
+
+---
+
+## 8. Testing Strategy
+
+| Level       | Tool                          | What                                                                                  |
+| ----------- | ----------------------------- | ------------------------------------------------------------------------------------- |
+| Unit        | Vitest                        | Everything in `server/domain/`: money math, split, rounding, names, attribution rules |
+| Integration | Vitest + test database branch | Webhook handler (success, failure, duplicate, bad signature), refunds, approvals      |
+| Component   | React Testing Library         | Forms and key UI states                                                               |
+| E2E         | Playwright                    | Register → buy from two merchants → pay; referral → order → commission                |
+| Manual QA   | Jether                        | Acceptance criteria of every story                                                    |
+
+---
+
+## 9. Change Log
+
+| Version | Date        | Change                                                | Reason                                                             |
+| ------- | ----------- | ----------------------------------------------------- | ------------------------------------------------------------------ |
+| 1.0     | Dec 9, 2026 | Initial system design                                 | Based on SRS v1.1                                                  |
+| 1.1     | Dec 9, 2026 | IDs changed from CUID to UUID v7 (native `uuid` type) | Product Owner decision: standard format, better PostgreSQL support |

@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { prisma } from "@/db";
+import { prisma } from "@/lib/db";
 import { AFFILIATE_RULES, getActiveAffiliateByCode } from "@/lib/affiliate";
 
 /**

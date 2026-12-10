@@ -1,12 +1,10 @@
 "use server";
 
-import { cookies, headers } from "next/headers";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { APIError } from "better-auth/api";
-import { prisma } from "@/db";
-import { auth } from "./auth";
-import { requireAdmin, requireUser } from "./session";
+import { prisma } from "@/lib/db";
+import { requireAdmin, requireUser } from "@/server/auth/session";
 import { CART_COOKIE, readCart, writeCart } from "./cart";
 import { getProductsByIds } from "./products";
 import { parseId } from "./format";
@@ -17,58 +15,6 @@ import {
   getActiveAffiliateByCode,
   getAffiliateByUserId,
 } from "./affiliate";
-
-export type FormState = { error?: string } | undefined;
-
-/** Only allow redirects to local paths. */
-function safeNext(value: FormDataEntryValue | null): string {
-  const next = typeof value === "string" ? value : "/";
-  return next.startsWith("/") && !next.startsWith("//") ? next : "/";
-}
-
-function authErrorMessage(err: unknown, fallback: string) {
-  if (err instanceof APIError) return err.body?.message ?? err.message ?? fallback;
-  throw err;
-}
-
-// ---------------------------------------------------------------- auth (Better Auth)
-
-export async function registerAction(_prev: FormState, formData: FormData): Promise<FormState> {
-  const name = String(formData.get("name") ?? "").trim();
-  const email = String(formData.get("email") ?? "")
-    .trim()
-    .toLowerCase();
-  const password = String(formData.get("password") ?? "");
-
-  if (name.length < 2) return { error: "Please enter your name." };
-  if (password.length < 8) return { error: "Password must be at least 8 characters." };
-
-  try {
-    await auth.api.signUpEmail({ body: { name, email, password }, headers: await headers() });
-  } catch (err) {
-    return { error: authErrorMessage(err, "Could not create your account.") };
-  }
-  redirect(safeNext(formData.get("next")));
-}
-
-export async function loginAction(_prev: FormState, formData: FormData): Promise<FormState> {
-  const email = String(formData.get("email") ?? "")
-    .trim()
-    .toLowerCase();
-  const password = String(formData.get("password") ?? "");
-  try {
-    await auth.api.signInEmail({ body: { email, password }, headers: await headers() });
-  } catch (err) {
-    authErrorMessage(err, "");
-    return { error: "Incorrect email or password." };
-  }
-  redirect(safeNext(formData.get("next")));
-}
-
-export async function logoutAction() {
-  await auth.api.signOut({ headers: await headers() });
-  redirect("/");
-}
 
 // ---------------------------------------------------------------- cart
 

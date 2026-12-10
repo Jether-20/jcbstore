@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { CircleAlert } from "lucide-react";
-import { requireUser } from "@/lib/session";
+import { requireUser } from "@/server/auth/session";
 import { AFFILIATE_RULES, getAffiliateByUserId, getAffiliateStats, listAffiliateCommissions } from "@/lib/affiliate";
 import { listProducts } from "@/lib/products";
 import { formatDate, formatMoney, formatPercent } from "@/lib/format";

@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { ShoppingCart } from "lucide-react";
-import { getCurrentUser } from "@/lib/session";
+import { getCurrentUser } from "@/server/auth/session";
 import { getCartCount } from "@/lib/cart";
-import { logoutAction } from "@/lib/actions";
+import { logoutAction } from "@/app/(auth)/actions";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
@@ -22,7 +22,7 @@ export async function Header() {
           <Button variant="ghost" asChild>
             <Link href="/affiliate">Affiliate program</Link>
           </Button>
-          {user?.role === "admin" && (
+          {user?.role === "ADMIN" && (
             <Button variant="ghost" asChild>
               <Link href="/admin">Admin</Link>
             </Button>

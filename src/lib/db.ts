@@ -17,6 +17,7 @@ if (process.env.NODE_ENV !== "production") globalForPrisma.__jcbPrisma = prisma;
 
 export type {
   Affiliate,
+  Role,
   Product,
   AffiliateStatus,
   CommissionStatus,

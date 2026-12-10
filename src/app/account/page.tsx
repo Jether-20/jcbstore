@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { prisma } from "@/db";
-import { requireUser } from "@/lib/session";
+import { prisma } from "@/lib/db";
+import { requireUser } from "@/server/auth/session";
 import { getAffiliateByUserId } from "@/lib/affiliate";
 import { formatDate, formatMoney } from "@/lib/format";
 import { StatusBadge } from "@/components/StatusBadge";

@@ -2,21 +2,31 @@ import "server-only";
 import { cache } from "react";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { auth } from "./auth";
+import { auth } from "@/lib/auth";
+import type { Role } from "@/lib/db";
 
 export type User = {
   id: string;
   email: string;
   name: string;
-  role: "customer" | "admin";
+  firstName: string;
+  lastName: string | null;
+  role: Role;
 };
 
 /** The signed-in user (via Better Auth), or null. Memoised per request. */
 export const getCurrentUser = cache(async (): Promise<User | null> => {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) return null;
-  const { id, email, name, role } = session.user;
-  return { id, email, name, role: role === "admin" ? "admin" : "customer" };
+  const { id, email, name, firstName, lastName, role } = session.user;
+  return {
+    id,
+    email,
+    name,
+    firstName: firstName ?? name,
+    lastName: lastName ?? null,
+    role: role === "ADMIN" ? "ADMIN" : "CUSTOMER",
+  };
 });
 
 export async function requireUser(next = "/"): Promise<User> {
@@ -27,6 +37,6 @@ export async function requireUser(next = "/"): Promise<User> {
 
 export async function requireAdmin(): Promise<User> {
   const user = await requireUser("/admin");
-  if (user.role !== "admin") redirect("/");
+  if (user.role !== "ADMIN") redirect("/");
   return user;
 }

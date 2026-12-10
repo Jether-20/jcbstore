@@ -1,6 +1,6 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
-import { prisma, type Affiliate, type CommissionStatus } from "@/db";
+import { prisma, type Affiliate, type CommissionStatus } from "@/lib/db";
 
 export type { Affiliate, CommissionStatus };
 

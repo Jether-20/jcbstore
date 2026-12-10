@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CircleCheck, CircleX } from "lucide-react";
-import { getCurrentUser } from "@/lib/session";
+import { getCurrentUser } from "@/server/auth/session";
 import { AFFILIATE_RULES, getAffiliateByUserId } from "@/lib/affiliate";
 import { listProducts } from "@/lib/products";
 import { formatMoney, formatPercent } from "@/lib/format";
@@ -24,8 +24,8 @@ export default async function AffiliatePage() {
         <p className="text-sm font-semibold tracking-widest text-brand uppercase">JCBSTORE Affiliates</p>
         <h1 className="text-4xl font-bold">Earn by recommending products you like.</h1>
         <p className="text-muted-foreground">
-          A simple, single-tier program. You share a link, a shopper buys, you earn a percentage of that sale. That&apos;s
-          the whole thing.
+          A simple, single-tier program. You share a link, a shopper buys, you earn a percentage of that sale.
+          That&apos;s the whole thing.
         </p>
         <div className="pt-2">
           {affiliate ? (

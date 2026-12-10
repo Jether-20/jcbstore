@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseId } from "./format";
+import { parseId } from "@/lib/format";
 
 describe("parseId", () => {
   it("accepts UUIDs", () => {

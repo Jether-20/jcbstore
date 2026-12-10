@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getAdminTotals, listAffiliatesWithStats, listRecentCommissions, listRecentOrders } from "@/lib/admin";
-import { requireAdmin } from "@/lib/session";
+import { requireAdmin } from "@/server/auth/session";
 import { formatDate, formatMoney } from "@/lib/format";
 import {
   approveCommissionAction,

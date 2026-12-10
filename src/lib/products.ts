@@ -1,5 +1,5 @@
 import "server-only";
-import { prisma, type Product } from "@/db";
+import { prisma, type Product } from "@/lib/db";
 
 export type { Product };
 

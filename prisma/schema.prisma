@@ -23,8 +23,12 @@ model User {
   image         String?
   createdAt     DateTime @default(now()) @map("created_at")
   updatedAt     DateTime @default(now()) @updatedAt @map("updated_at")
-  /// "customer" | "admin". Set only by the server (Better Auth `input: false`).
-  role          String?  @default("customer")
+  /// Suggested from the email on sign-up (src/server/domain/names.ts). Set only by the server.
+  firstName     String   @map("first_name")
+  /// Empty when the email has no separator (johndoe@ → no last name).
+  lastName      String?  @map("last_name")
+  /// Set only by the server (Better Auth `input: false`).
+  role          Role     @default(CUSTOMER)
 
   sessions  Session[]
   accounts  Account[]
@@ -32,6 +36,11 @@ model User {
   orders    Order[]
 
   @@map("user")
+}
+
+enum Role {
+  CUSTOMER
+  ADMIN
 }
 
 model Session {

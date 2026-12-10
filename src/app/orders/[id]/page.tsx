@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, CircleCheck } from "lucide-react";
-import { prisma } from "@/db";
-import { requireUser } from "@/lib/session";
+import { prisma } from "@/lib/db";
+import { requireUser } from "@/server/auth/session";
 import { formatDate, formatMoney, parseId } from "@/lib/format";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
@@ -22,7 +22,7 @@ export default async function OrderPage(props: PageProps<"/orders/[id]">) {
   if (!orderId) notFound();
   const order = await prisma.order.findUnique({ where: { id: orderId }, include: { items: true } });
   // Customers can only see their own orders; admins can see all.
-  if (!order || (order.userId !== user.id && user.role !== "admin")) notFound();
+  if (!order || (order.userId !== user.id && user.role !== "ADMIN")) notFound();
 
   const { items } = order;
 

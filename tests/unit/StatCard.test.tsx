@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { StatCard } from "./StatCard";
+import { StatCard } from "@/components/StatCard";
 
 describe("StatCard", () => {
   it("shows the label, value and hint", () => {

@@ -1,5 +1,5 @@
 import "server-only";
-import { prisma } from "@/db";
+import { prisma } from "@/lib/db";
 
 export async function listRecentOrders() {
   const rows = await prisma.order.findMany({

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import { CircleAlert, ShoppingCart, Trash2 } from "lucide-react";
 import { getCartDetails } from "@/lib/cart";
-import { getCurrentUser } from "@/lib/session";
+import { getCurrentUser } from "@/server/auth/session";
 import { AFFILIATE_RULES, getActiveAffiliateByCode } from "@/lib/affiliate";
 import { formatMoney } from "@/lib/format";
 import { checkoutAction, updateCartItemAction } from "@/lib/actions";

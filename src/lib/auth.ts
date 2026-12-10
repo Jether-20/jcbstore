@@ -1,7 +1,9 @@
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { nextCookies } from "better-auth/next-js";
-import { prisma } from "@/db";
+import { prisma } from "@/lib/db";
+import { fullName, namesFromEmail } from "@/server/domain/names";
+import { PASSWORD_MAX, PASSWORD_MIN } from "@/lib/validation/auth";
 
 // BETTER_AUTH_URL is set only for Production and Development. Vercel Preview deployments fall back
 // to the branch URL, and both Vercel-provided hosts are trusted so sign-in works on either one.
@@ -19,12 +21,31 @@ export const auth = betterAuth({
   database: prismaAdapter(prisma, { provider: "postgresql" }),
   emailAndPassword: {
     enabled: true,
-    minPasswordLength: 8,
+    minPasswordLength: PASSWORD_MIN, // FR-AUTH-07
+    maxPasswordLength: PASSWORD_MAX,
+    requireEmailVerification: false, // no email provider in v1.0
   },
   user: {
     additionalFields: {
-      // "customer" | "admin". input: false = users can never set this themselves.
-      role: { type: "string", required: false, defaultValue: "customer", input: false },
+      // input: false = users can never set these themselves, not even by calling the API directly.
+      // Prisma enum Role. Every new account is a CUSTOMER (FR-AUTH-05).
+      role: { type: "string", required: false, defaultValue: "CUSTOMER", input: false },
+      // Filled by the user.create hook below. required: false so Better Auth does not ask for them.
+      firstName: { type: "string", required: false, input: false },
+      lastName: { type: "string", required: false, input: false },
+    },
+  },
+  databaseHooks: {
+    user: {
+      create: {
+        // FR-AUTH-02: names come from the email on the server, for every sign-up path
+        // (register form or a direct POST to /api/auth/sign-up/email).
+        before: async (user) => {
+          const names = namesFromEmail(user.email);
+          // image: null — the sign-up API accepts any string here; nothing in v1.0 sets an avatar.
+          return { data: { ...user, ...names, name: fullName(names), image: null } };
+        },
+      },
     },
   },
   session: {

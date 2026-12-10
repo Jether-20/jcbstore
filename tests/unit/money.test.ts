@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatPeso } from "./money";
+import { formatPeso } from "@/server/domain/money";
 
 describe("formatPeso", () => {
   it("formats centavos as pesos", () => {

@@ -1,23 +1,28 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { AuthForm } from "@/components/AuthForm";
-import { registerAction } from "@/lib/actions";
+import { safeNextPath } from "@/lib/validation/redirect";
+import { redirect } from "next/navigation";
+import { getCurrentUser } from "@/server/auth/session";
+import { RegisterForm } from "./RegisterForm";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 
 export const metadata: Metadata = { title: "Create account" };
 
 export default async function RegisterPage(props: PageProps<"/register">) {
   const { next } = await props.searchParams;
-  const nextPath = typeof next === "string" ? next : "/";
+  const nextPath = safeNextPath(next);
+
+  // /register is for logged-out users only (docs/04-system-design.md section 6).
+  if (await getCurrentUser()) redirect(nextPath);
 
   return (
     <Card className="mx-auto max-w-sm">
       <CardHeader>
         <CardTitle className="text-xl">Create account</CardTitle>
-        <CardDescription>Shop, track orders and join the affiliate program.</CardDescription>
+        <CardDescription>Just your email and a password. You can edit your name later.</CardDescription>
       </CardHeader>
       <CardContent>
-        <AuthForm action={registerAction} mode="register" next={nextPath} />
+        <RegisterForm next={nextPath} />
       </CardContent>
       <CardFooter className="justify-center border-t p-4 text-muted-foreground">
         Already have an account?&nbsp;

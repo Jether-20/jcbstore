@@ -3,7 +3,19 @@ import { prismaAdapter } from "better-auth/adapters/prisma";
 import { nextCookies } from "better-auth/next-js";
 import { prisma } from "@/db";
 
+// BETTER_AUTH_URL is set only for Production and Development. Vercel Preview deployments fall back
+// to the branch URL, and both Vercel-provided hosts are trusted so sign-in works on either one.
+const { BETTER_AUTH_URL, VERCEL_URL, VERCEL_BRANCH_URL } = process.env;
+
+const baseURL = BETTER_AUTH_URL || (VERCEL_BRANCH_URL ? `https://${VERCEL_BRANCH_URL}` : undefined);
+
+const trustedOrigins = [VERCEL_URL, VERCEL_BRANCH_URL]
+  .filter((host): host is string => Boolean(host))
+  .map((host) => `https://${host}`);
+
 export const auth = betterAuth({
+  baseURL,
+  trustedOrigins,
   database: prismaAdapter(prisma, { provider: "postgresql" }),
   emailAndPassword: {
     enabled: true,

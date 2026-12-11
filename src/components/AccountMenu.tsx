@@ -1,0 +1,52 @@
+"use client";
+
+import { useTransition } from "react";
+import Link from "next/link";
+import { ChevronDown, LogOut, User } from "lucide-react";
+import { logoutAction } from "@/app/(auth)/actions";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+
+/** Header account menu for a logged-in user (docs/05-ui-design.md, Store layout). */
+export function AccountMenu({ name, email }: { name: string; email: string }) {
+  const [loggingOut, startTransition] = useTransition();
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" aria-label={`Account menu for ${name}`}>
+          <User aria-hidden />
+          <span className="hidden max-w-40 truncate sm:inline">{name}</span>
+          <ChevronDown aria-hidden />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-56">
+        <DropdownMenuLabel className="font-normal">
+          <p className="truncate font-medium">{name}</p>
+          <p className="truncate text-muted-foreground">{email}</p>
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem asChild>
+          <Link href="/account">
+            <User aria-hidden />
+            My account
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        {/* Called directly, not through a <form>: the menu closes on select and would remove a form
+            from the page before the browser submits it. */}
+        <DropdownMenuItem disabled={loggingOut} onSelect={() => startTransition(() => logoutAction())}>
+          <LogOut aria-hidden />
+          {loggingOut ? "Logging out…" : "Log out"}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}

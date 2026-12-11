@@ -70,8 +70,28 @@ describe("registerSchema (US-01)", () => {
 describe("loginSchema (US-02)", () => {
   const login = { email: " John.Doe@Gmail.com ", password: "secret12" };
 
-  it("normalizes the email and defaults next", () => {
-    expect(loginSchema.parse(login)).toEqual({ email: "john.doe@gmail.com", password: "secret12", next: "/" });
+  it("normalizes the email and defaults next and rememberMe", () => {
+    expect(loginSchema.parse(login)).toEqual({
+      email: "john.doe@gmail.com",
+      password: "secret12",
+      rememberMe: false,
+      next: "/",
+    });
+  });
+
+  it("reads the remember me checkbox", () => {
+    expect(loginSchema.parse({ ...login, rememberMe: "on" }).rememberMe).toBe(true);
+    expect(loginSchema.safeParse({ ...login, rememberMe: "yes" }).success).toBe(false);
+  });
+
+  it("keeps the password exactly as typed and rejects one over 128 characters", () => {
+    expect(loginSchema.parse({ ...login, password: " pass word " }).password).toBe(" pass word ");
+    expect(loginSchema.safeParse({ ...login, password: "a".repeat(129) }).success).toBe(false);
+  });
+
+  it("makes next a safe local path", () => {
+    expect(loginSchema.parse({ ...login, next: "/account" }).next).toBe("/account");
+    expect(loginSchema.parse({ ...login, next: "//evil.com" }).next).toBe("/");
   });
 
   it("rejects an empty password, an invalid email and unknown fields", () => {

@@ -2,7 +2,8 @@ import Link from "next/link";
 import { ShoppingCart } from "lucide-react";
 import { getCurrentUser } from "@/server/auth/session";
 import { getCartCount } from "@/lib/cart";
-import { logoutAction } from "@/app/(auth)/actions";
+import { AccountMenu } from "@/components/AccountMenu";
+import { LoginLink } from "@/components/LoginLink";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
@@ -29,20 +30,7 @@ export async function Header() {
           )}
         </nav>
         <div className="ml-auto flex items-center gap-1">
-          {user ? (
-            <>
-              <Button variant="ghost" asChild className="hidden sm:inline-flex">
-                <Link href="/account">{user.name}</Link>
-              </Button>
-              <form action={logoutAction}>
-                <Button variant="ghost">Log out</Button>
-              </form>
-            </>
-          ) : (
-            <Button variant="ghost" asChild>
-              <Link href="/login">Log in</Link>
-            </Button>
-          )}
+          {user ? <AccountMenu name={user.name} email={user.email} /> : <LoginLink />}
           <Button asChild className="ml-2">
             <Link href="/cart">
               <ShoppingCart />

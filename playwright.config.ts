@@ -8,6 +8,9 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
   reporter: "list",
+  // Auth flows hash passwords (scrypt) on the dev server and talk to a remote Neon database; with
+  // parallel workers a single step can take longer than the 5 s default.
+  expect: { timeout: 15_000 },
   use: {
     baseURL,
     trace: "on-first-retry",

@@ -18,6 +18,10 @@ const trustedOrigins = [VERCEL_URL, VERCEL_BRANCH_URL]
 export const auth = betterAuth({
   baseURL,
   trustedOrigins,
+  // The login form signs in through loginAction, which adds the brute-force lock (US-02).
+  // Closing the HTTP route stops anyone from skipping that lock with a direct POST.
+  // Server-side auth.api.signInEmail calls are not affected.
+  disabledPaths: ["/sign-in/email"],
   database: prismaAdapter(prisma, { provider: "postgresql" }),
   emailAndPassword: {
     enabled: true,

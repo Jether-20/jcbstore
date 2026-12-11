@@ -57,9 +57,10 @@ src/
       money.ts            #   peso/centavo conversion, rate math, rounding
       split.ts            #   platform fee, commission, merchant earning
       names.ts            #   first/last name from email
+      login-throttle.ts   #   login lock rules (attempts, window, lock time)
       referral.ts         #   attribution rules (self-referral, last click)
     services/             # business operations that use the database
-      orders.ts  payments.ts  referrals.ts  earnings.ts  payouts.ts
+      orders.ts  payments.ts  referrals.ts  earnings.ts  payouts.ts  login-throttle.ts
     auth/                 # getSession, requireRole, requireMerchant, requireAffiliate
   lib/
     db.ts                 # Prisma client (Neon adapter)
@@ -246,6 +247,8 @@ erDiagram
 
 **ReferralClick**: `id`, `affiliateId`, `visitorHash` (hashed IP + user agent), `landingPath`, `createdAt`
 
+**LoginThrottle** (US-02, NFR-SEC-09): `id`, `key` (unique; `email:<hmac>` or `ip:<hmac>`, HMAC-SHA256 with `BETTER_AUTH_SECRET`), `attempts`, `windowStart`, `lockedUntil?`, `createdAt`, `updatedAt`. Rules live in `server/domain/login-throttle.ts`; writes use compare-and-swap (update only if the row is unchanged) instead of a long transaction.
+
 **WebhookEvent** (audit + idempotency)
 
 | Field      | Type                                  | Notes                                                                        |
@@ -385,17 +388,18 @@ Status only moves forward; the merchant cannot skip or go back.
 
 ## 5. Security Design
 
-| Concern          | Design                                                                                                                                                                               |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Authentication   | Better Auth sessions (httpOnly cookies); passwords hashed                                                                                                                            |
-| Authorization    | Helpers `requireUser`, `requireAdmin`, `requireMerchant`, `requireAffiliate` called at the start of every page, server action, and route handler. `proxy.ts` is only a first filter. |
-| Ownership        | Every merchant/affiliate query filters by the current profile ID (e.g. `where: { id, merchantId }`)                                                                                  |
-| Input            | Zod schema for every form and route; reject unknown fields                                                                                                                           |
-| Money            | Calculated only in `server/domain/`; client sends IDs and quantities only, never prices                                                                                              |
-| Payments         | Webhook signature verified with the PayMongo webhook secret; idempotent through `WebhookEvent.id`; redirect page never changes order status                                          |
-| Referral fraud   | Approved-only codes, self-referral blocked, click rate limit, hashed visitor IDs                                                                                                     |
-| Secrets          | Environment variables only (section 7); `.env*` ignored by git                                                                                                                       |
-| Sensitive fields | `gcashNumber` and shipping details shown only to owner, the related merchant (shipping), and admin                                                                                   |
+| Concern           | Design                                                                                                                                                                                                                                                                                 |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Authentication    | Better Auth sessions (httpOnly cookies); passwords hashed                                                                                                                                                                                                                              |
+| Login brute force | `loginAction` counts each attempt before checking the password: 3 failed per email or 10 per IP lock login for 15 min. Better Auth's HTTP route `/api/auth/sign-in/email` is disabled (`disabledPaths`) so the lock cannot be skipped. One generic message for wrong email or password |
+| Authorization     | Helpers `requireUser`, `requireAdmin`, `requireMerchant`, `requireAffiliate` called at the start of every page, server action, and route handler. `proxy.ts` is only a first filter.                                                                                                   |
+| Ownership         | Every merchant/affiliate query filters by the current profile ID (e.g. `where: { id, merchantId }`)                                                                                                                                                                                    |
+| Input             | Zod schema for every form and route; reject unknown fields                                                                                                                                                                                                                             |
+| Money             | Calculated only in `server/domain/`; client sends IDs and quantities only, never prices                                                                                                                                                                                                |
+| Payments          | Webhook signature verified with the PayMongo webhook secret; idempotent through `WebhookEvent.id`; redirect page never changes order status                                                                                                                                            |
+| Referral fraud    | Approved-only codes, self-referral blocked, click rate limit, hashed visitor IDs                                                                                                                                                                                                       |
+| Secrets           | Environment variables only (section 7); `.env*` ignored by git                                                                                                                                                                                                                         |
+| Sensitive fields  | `gcashNumber` and shipping details shown only to owner, the related merchant (shipping), and admin                                                                                                                                                                                     |
 
 ---
 
@@ -405,6 +409,7 @@ Status only moves forward; the merchant cannot skip or go back.
 | -------------------------------------------------------------- | ------------------------- |
 | `/`, `/products`, `/products/[slug]`, `/store/[slug]`, `/cart` | Public                    |
 | `/login`, `/register`                                          | Logged-out users          |
+| `/forgot-password`                                             | Public ("Coming soon")    |
 | `/account/*`, `/checkout/*`                                    | Logged-in users           |
 | `/merchant/*`                                                  | Approved merchant         |
 | `/affiliate/*`                                                 | Approved affiliate        |
@@ -444,7 +449,8 @@ All names (without values) are listed in `.env.example`.
 
 ## 9. Change Log
 
-| Version | Date        | Change                                                | Reason                                                             |
-| ------- | ----------- | ----------------------------------------------------- | ------------------------------------------------------------------ |
-| 1.0     | Dec 9, 2026 | Initial system design                                 | Based on SRS v1.1                                                  |
-| 1.1     | Dec 9, 2026 | IDs changed from CUID to UUID v7 (native `uuid` type) | Product Owner decision: standard format, better PostgreSQL support |
+| Version | Date         | Change                                                                              | Reason                                                             |
+| ------- | ------------ | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| 1.0     | Dec 9, 2026  | Initial system design                                                               | Based on SRS v1.1                                                  |
+| 1.1     | Dec 9, 2026  | IDs changed from CUID to UUID v7 (native `uuid` type)                               | Product Owner decision: standard format, better PostgreSQL support |
+| 1.2     | Dec 11, 2026 | Added `LoginThrottle` table, login brute-force lock, `/forgot-password` placeholder | US-02, NFR-SEC-09                                                  |

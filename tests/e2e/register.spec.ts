@@ -25,8 +25,8 @@ test("registers, names the user from the email and logs them in", async ({ page 
   await fillRegister(page, unique("john.doe"), "secret123");
 
   await expect(page).toHaveURL("/");
-  // Header shows the suggested name and the logged-in account link.
-  await expect(page.getByRole("link", { name: "John Doe" })).toBeVisible();
+  // Header account menu shows the suggested name.
+  await expect(page.getByRole("button", { name: "Account menu for John Doe", exact: true })).toBeVisible();
   // New accounts are CUSTOMER (FR-AUTH-05): no admin link, and /admin sends them home.
   await expect(page.getByRole("link", { name: "Admin" })).toHaveCount(0);
   await page.goto("/admin");
@@ -39,7 +39,7 @@ test("registers, names the user from the email and logs them in", async ({ page 
 
 test("an email without a separator becomes the first name only", async ({ page }) => {
   await fillRegister(page, unique("johndoe"), "secret123");
-  await expect(page.getByRole("link", { name: "Johndoe", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Account menu for Johndoe", exact: true })).toBeVisible();
 });
 
 test("password under 8 characters shows an error", async ({ page }) => {

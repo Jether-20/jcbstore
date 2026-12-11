@@ -61,7 +61,7 @@
 | ID    | Story                                                             | Refs                   | Pri | Pts |
 | ----- | ----------------------------------------------------------------- | ---------------------- | --- | --- |
 | US-01 | Register with email and password                                  | FR-AUTH-01, 02, 05, 07 | M   | 3   |
-| US-02 | Log in and log out                                                | FR-AUTH-04             | M   | 2   |
+| US-02 | Log in and log out                                                | FR-AUTH-04, NFR-SEC-09 | M   | 2   |
 | US-03 | Edit my name in my profile                                        | FR-AUTH-03             | M   | 1   |
 | US-04 | Role and profile-based route protection                           | FR-AUTH-06, NFR-SEC-02 | M   | 3   |
 | US-05 | Admin manages categories                                          | FR-ADM-03              | M   | 2   |
@@ -84,6 +84,10 @@
 - Wrong email or password shows one generic error (does not reveal which is wrong)
 - After login, user returns to the page they came from (or home)
 - Logout ends the session and redirects to home
+- 3 wrong passwords for one email (or 10 failed logins from one IP) lock login for 15 minutes, even with the right password
+- "Remember me" checkbox, unchecked by default: unchecked ends the session when the browser closes; checked keeps it for 14 days
+- "Forgot password?" link opens a "Coming soon" page (no email provider in v1.0)
+- Logout is in the header account menu
 
 **US-03** — _As a user, I want to edit my first and last name, so that my profile is correct._
 
@@ -312,7 +316,8 @@ If a sprint runs late, drop its **Should** and **Could** stories first and move 
 
 ## Change Log
 
-| Version | Date        | Change                                                                                                                | Reason            |
-| ------- | ----------- | --------------------------------------------------------------------------------------------------------------------- | ----------------- |
-| 1.0     | Dec 9, 2026 | Initial backlog                                                                                                       | Based on SRS v1.1 |
-| 1.1     | Dec 9, 2026 | US-09 updated to follow `seed-data.md` (5 approved + 1 pending merchant, 45 products); added TS-13 demo activity seed | Final seed plan   |
+| Version | Date         | Change                                                                                                                | Reason                                       |
+| ------- | ------------ | --------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| 1.0     | Dec 9, 2026  | Initial backlog                                                                                                       | Based on SRS v1.1                            |
+| 1.1     | Dec 9, 2026  | US-09 updated to follow `seed-data.md` (5 approved + 1 pending merchant, 45 products); added TS-13 demo activity seed | Final seed plan                              |
+| 1.2     | Dec 11, 2026 | US-02: added login lock, remember me, forgot password placeholder, logout in account menu                             | Product Owner decision during US-02 planning |

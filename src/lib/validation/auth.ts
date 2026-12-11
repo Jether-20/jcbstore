@@ -38,6 +38,11 @@ export const loginSchema = z
   .object({
     email: emailField,
     password: z.string().min(1).max(PASSWORD_MAX),
+    // Checkbox: sent as "on" only when checked. Unchecked = the session ends when the browser closes.
+    rememberMe: z
+      .literal("on")
+      .optional()
+      .transform((value) => value === "on"),
     next: nextPathField,
   })
   .strict();

@@ -90,6 +90,25 @@ model Verification {
   @@map("verification")
 }
 
+// ---------------------------------------------------------------- Login throttling (US-02)
+
+/// Failed-login counter for one email or one IP address. `key` is an HMAC of the value
+/// (`email:<hmac>` or `ip:<hmac>`), so no email or IP is stored in plain text.
+/// Logic lives in src/server/domain/login-throttle.ts.
+model LoginThrottle {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  key         String    @unique
+  /// Login attempts in the current window (counted before the password is checked).
+  attempts    Int       @default(0)
+  windowStart DateTime  @map("window_start") @db.Timestamptz
+  /// Set after too many failed attempts; logins for this key are refused until then.
+  lockedUntil DateTime? @map("locked_until") @db.Timestamptz
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("login_throttles")
+}
+
 // ---------------------------------------------------------------- Store
 
 /// Money is stored as integer centavos. Check constraints (price >= 0, stock >= 0,

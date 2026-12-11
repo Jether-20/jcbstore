@@ -7,8 +7,8 @@ import { auth } from "@/lib/auth";
 import { loginSchema, registerSchema, type RegisterField } from "@/lib/validation/auth";
 import { formFields } from "@/lib/validation/form-data";
 import { fullName, namesFromEmail } from "@/server/domain/names";
-
-export type FormState = { error?: string } | undefined;
+import { minutesUntil } from "@/server/domain/login-throttle";
+import { clientIp, finishLogin, reserveLogin, throttleKeys, type LoginGate } from "@/server/services/login-throttle";
 
 export type RegisterState =
   | {
@@ -65,22 +65,73 @@ export async function registerAction(_prev: RegisterState, formData: FormData): 
 
 // ---------------------------------------------------------------- login / logout (US-02)
 
-export async function loginAction(_prev: FormState, formData: FormData): Promise<FormState> {
-  const parsed = loginSchema.safeParse(formFields(formData));
-  // One generic message for every failure, so it never reveals which part was wrong.
-  if (!parsed.success) return { error: "Incorrect email or password." };
+export type LoginState =
+  | {
+      error?: string;
+      /** Typed email and checkbox, so the form keeps them after an error. The password is never sent back. */
+      email?: string;
+      rememberMe?: boolean;
+    }
+  | undefined;
 
-  const { email, password, next } = parsed.data;
+// One message for a wrong email AND a wrong password, so it never reveals whether an account exists.
+const BAD_CREDENTIALS = "Incorrect email or password.";
+// Anything else (database down, unexpected bug): the user should retry, not doubt their password.
+const LOGIN_FAILED = "Could not log you in. Please try again.";
+
+export async function loginAction(_prev: LoginState, formData: FormData): Promise<LoginState> {
+  const kept = {
+    email: String(formData.get("email") ?? "").trim(),
+    rememberMe: formData.get("rememberMe") === "on",
+  };
+  const parsed = loginSchema.safeParse(formFields(formData));
+  if (!parsed.success) return { error: BAD_CREDENTIALS, ...kept };
+
+  const { email, password, rememberMe, next } = parsed.data;
+  const requestHeaders = await headers();
+
+  // Brute-force guard: 3 failed attempts per email (10 per IP) lock logins for 15 minutes.
+  // Better Auth's own rate limit only covers its HTTP routes, not this server-side call.
+  let gate: LoginGate;
   try {
-    await auth.api.signInEmail({ body: { email, password }, headers: await headers() });
+    gate = await reserveLogin(throttleKeys(email, clientIp(requestHeaders)));
   } catch (err) {
-    if (!(err instanceof APIError)) throw err;
-    return { error: "Incorrect email or password." };
+    console.error("loginAction: throttle check failed", err);
+    return { error: LOGIN_FAILED, ...kept };
   }
-  redirect(next);
+  if (!gate.allowed) {
+    const minutes = minutesUntil(gate.retryAt, new Date());
+    const unit = minutes === 1 ? "minute" : "minutes";
+    return { error: `Too many failed attempts. Please try again in ${minutes} ${unit}.`, ...kept };
+  }
+
+  let signInError: unknown = null;
+  try {
+    await auth.api.signInEmail({ body: { email, password, rememberMe }, headers: requestHeaders });
+  } catch (err) {
+    signInError = err;
+  }
+
+  // Bookkeeping only: if it fails, a logged-in user still gets in (the error is logged).
+  await finishLogin(gate.keys, signInError === null).catch((err) =>
+    console.error("loginAction: throttle update failed", err),
+  );
+
+  if (signInError === null) redirect(next);
+  if (signInError instanceof APIError && signInError.body?.code === "INVALID_EMAIL_OR_PASSWORD") {
+    return { error: BAD_CREDENTIALS, ...kept };
+  }
+  // Server log only (no email or password): what went wrong, for debugging.
+  console.error(
+    "loginAction: sign-in failed",
+    signInError instanceof APIError ? (signInError.body?.code ?? signInError.message) : signInError,
+  );
+  return { error: LOGIN_FAILED, ...kept };
 }
 
 export async function logoutAction() {
+  // Deletes the session in the database and clears the auth cookies (also the 5-minute cookie
+  // cache). Safe to call with no session. Server actions reject cross-site posts (Origin check).
   await auth.api.signOut({ headers: await headers() });
   redirect("/");
 }

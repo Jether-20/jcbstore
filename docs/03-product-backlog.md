@@ -58,17 +58,19 @@
 
 **Sprint goal:** Users can register and log in, apply as merchant, and approved merchants can manage their products.
 
-| ID    | Story                                                             | Refs                   | Pri | Pts |
-| ----- | ----------------------------------------------------------------- | ---------------------- | --- | --- |
-| US-01 | Register with email and password                                  | FR-AUTH-01, 02, 05, 07 | M   | 3   |
-| US-02 | Log in and log out                                                | FR-AUTH-04, NFR-SEC-09 | M   | 2   |
-| US-03 | Edit my name in my profile                                        | FR-AUTH-03             | M   | 1   |
-| US-04 | Role and profile-based route protection                           | FR-AUTH-06, NFR-SEC-02 | M   | 3   |
-| US-05 | Admin manages categories                                          | FR-ADM-03              | M   | 2   |
-| US-06 | Customer applies as merchant                                      | FR-MER-01, 02          | M   | 2   |
-| US-07 | Admin approves, rejects, or suspends merchants                    | FR-ADM-01              | M   | 3   |
-| US-08 | Merchant creates, edits, and deactivates own products             | FR-MER-03, 04, 05      | M   | 5   |
-| US-09 | Seed data: accounts, merchants, categories, 45 products, settings | NFR-DATA-04            | M   | 3   |
+| ID     | Story                                                             | Refs                   | Pri | Pts |
+| ------ | ----------------------------------------------------------------- | ---------------------- | --- | --- |
+| US-01  | Register with email and password                                  | FR-AUTH-01, 02, 05, 07 | M   | 3   |
+| US-02  | Log in and log out                                                | FR-AUTH-04, NFR-SEC-09 | M   | 2   |
+| US-03  | Edit my name in my profile                                        | FR-AUTH-03             | M   | 1   |
+| US-03a | Personal information in my profile                                | FR-AUTH-08, NFR-SEC-08 | S   | 2   |
+| US-03b | Profile picture                                                   | FR-AUTH-09             | S   | 3   |
+| US-04  | Role and profile-based route protection                           | FR-AUTH-06, NFR-SEC-02 | M   | 3   |
+| US-05  | Admin manages categories                                          | FR-ADM-03              | M   | 2   |
+| US-06  | Customer applies as merchant                                      | FR-MER-01, 02          | M   | 2   |
+| US-07  | Admin approves, rejects, or suspends merchants                    | FR-ADM-01              | M   | 3   |
+| US-08  | Merchant creates, edits, and deactivates own products             | FR-MER-03, 04, 05      | M   | 5   |
+| US-09  | Seed data: accounts, merchants, categories, 45 products, settings | NFR-DATA-04            | M   | 3   |
 
 **US-01** — _As a guest, I want to register with only my email and password, so that signing up is fast._
 
@@ -93,6 +95,21 @@
 
 - Profile page shows current name and email (email read-only)
 - Saving updates the name; empty first name shows an error
+
+**US-03a** — _As a user, I want to add my personal information, so that my profile is complete._
+
+- Profile page also has middle name, date of birth, and marital status; all optional
+- Age is shown next to the date of birth and updates as soon as the date changes; it is never stored
+- Date of birth must make the user 18 to 120 years old; future or impossible dates show an error
+- Marital status: Single, Married, Widowed, Legally separated, Annulled, Prefer not to say
+- The display name stays "First Last"; personal information is visible only to the user and admins
+
+**US-03b** — _As a user, I want a profile picture, so that my account feels like mine._
+
+- Upload a JPEG, PNG, or WebP image of at most 2 MB; anything else shows an error
+- The image is cropped to a square and resized to 512 × 512 WebP before it is stored (Vercel Blob)
+- Replacing or removing the picture deletes the old file
+- The picture shows in the profile page and the header account menu; without one, the user's initials show
 
 **US-04** — _As the platform, I want protected pages, so that users only see what they are allowed to._
 
@@ -321,3 +338,4 @@ If a sprint runs late, drop its **Should** and **Could** stories first and move 
 | 1.0     | Dec 9, 2026  | Initial backlog                                                                                                       | Based on SRS v1.1                            |
 | 1.1     | Dec 9, 2026  | US-09 updated to follow `seed-data.md` (5 approved + 1 pending merchant, 45 products); added TS-13 demo activity seed | Final seed plan                              |
 | 1.2     | Dec 11, 2026 | US-02: added login lock, remember me, forgot password placeholder, logout in account menu                             | Product Owner decision during US-02 planning |
+| 1.3     | Dec 12, 2026 | Added US-03a personal information and US-03b profile picture                                                          | Product Owner decision after US-03           |

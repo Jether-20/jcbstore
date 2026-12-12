@@ -94,6 +94,8 @@ A user account has a base role (`CUSTOMER` or `ADMIN`). Merchant and Affiliate a
 | FR-AUTH-05 | Every new account gets the `CUSTOMER` role.                                                                                                                                                                                                                                              | M        |
 | FR-AUTH-06 | Pages under `/account`, `/merchant`, `/affiliate`, and `/admin` are protected. Users without the right role or an approved profile are redirected.                                                                                                                                       | M        |
 | FR-AUTH-07 | Passwords must be at least 8 characters.                                                                                                                                                                                                                                                 | M        |
+| FR-AUTH-08 | A user can add personal information to their profile, all optional: middle name, date of birth (age 18 to 120), and marital status (Single, Married, Widowed, Legally separated, Annulled, Prefer not to say). Age is calculated from the date of birth and never stored.                | S        |
+| FR-AUTH-09 | A user can upload, replace, and remove a profile picture (JPEG, PNG, or WebP, at most 2 MB). It is shown in their profile and the header account menu.                                                                                                                                   | S        |
 
 ### 3.2 Merchants (MER)
 
@@ -218,17 +220,17 @@ A user account has a base role (`CUSTOMER` or `ADMIN`). Merchant and Affiliate a
 
 ### 5.1 Security (SEC)
 
-| ID         | Requirement                                                                                                                                |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| NFR-SEC-01 | Passwords are hashed (Better Auth); never stored in plain text.                                                                            |
-| NFR-SEC-02 | Role and ownership checks happen on the server for every protected page and action (e.g. a merchant can only edit their own products).     |
-| NFR-SEC-03 | All user input is validated with Zod on the server.                                                                                        |
-| NFR-SEC-04 | PayMongo webhook signatures are verified; unverified webhook calls are rejected and logged.                                                |
-| NFR-SEC-05 | Webhook handling is idempotent: the same event received twice does not create duplicate earnings.                                          |
-| NFR-SEC-06 | Secrets (database, auth, PayMongo keys) live in environment variables only; `.env*` is never committed.                                    |
-| NFR-SEC-07 | Referral click tracking is rate-limited per visitor; visitor IPs are stored only as a hash.                                                |
-| NFR-SEC-08 | Users can only see their own orders, earnings, commissions, and payouts. GCash payout numbers are visible only to the owner and admins.    |
-| NFR-SEC-09 | Login is locked for 15 minutes after 3 failed attempts for one email, or 10 from one IP address. Emails and IPs are stored only as a hash. |
+| ID         | Requirement                                                                                                                                                                                      |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| NFR-SEC-01 | Passwords are hashed (Better Auth); never stored in plain text.                                                                                                                                  |
+| NFR-SEC-02 | Role and ownership checks happen on the server for every protected page and action (e.g. a merchant can only edit their own products).                                                           |
+| NFR-SEC-03 | All user input is validated with Zod on the server.                                                                                                                                              |
+| NFR-SEC-04 | PayMongo webhook signatures are verified; unverified webhook calls are rejected and logged.                                                                                                      |
+| NFR-SEC-05 | Webhook handling is idempotent: the same event received twice does not create duplicate earnings.                                                                                                |
+| NFR-SEC-06 | Secrets (database, auth, PayMongo keys) live in environment variables only; `.env*` is never committed.                                                                                          |
+| NFR-SEC-07 | Referral click tracking is rate-limited per visitor; visitor IPs are stored only as a hash.                                                                                                      |
+| NFR-SEC-08 | Users can only see their own orders, earnings, commissions, and payouts. GCash payout numbers and personal information (date of birth, marital status) are visible only to the owner and admins. |
+| NFR-SEC-09 | Login is locked for 15 minutes after 3 failed attempts for one email, or 10 from one IP address. Emails and IPs are stored only as a hash.                                                       |
 
 ### 5.2 Performance (PERF)
 
@@ -304,3 +306,4 @@ Each user story in `03-product-backlog.md` must reference at least one FR or NFR
 | 1.0     | Dec 8, 2026  | Initial SRS                                                                                                                                                                        | —                                   |
 | 1.1     | Dec 8, 2026  | Added Merchant role (MER), money split (PAY), merchant orders, GCash via PayMongo with webhook, email-only registration with name suggestion, separate merchant/affiliate profiles | Charter v1.1                        |
 | 1.2     | Dec 11, 2026 | Added NFR-SEC-09 login lock                                                                                                                                                        | Product Owner decision during US-02 |
+| 1.3     | Dec 12, 2026 | Added FR-AUTH-08 personal information and FR-AUTH-09 profile picture; NFR-SEC-08 covers personal information                                                                       | Product Owner decision after US-03  |

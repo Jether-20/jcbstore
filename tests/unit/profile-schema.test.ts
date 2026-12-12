@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { NAME_MAX, profileNameSchema } from "@/lib/validation/profile";
+import { NAME_MAX, profileSchema } from "@/lib/validation/profile";
 
-// US-03 name rules: first name required, last name optional, letters and a few separators, max 50.
-const parse = (fields: Record<string, string>) => profileNameSchema.safeParse(fields);
+// US-03 name rules (first name required; middle and last optional; letters and a few separators;
+// max 50) and US-03a personal info (date of birth 18+, marital status).
+const TODAY = "2026-12-12";
+const parse = (fields: Record<string, string>) => profileSchema(TODAY).safeParse(fields);
+const EMPTY = { middleName: null, lastName: null, birthDate: null, maritalStatus: null };
 const firstError = (fields: Record<string, string>) => {
   const result = parse(fields);
   return result.success ? undefined : result.error.issues[0];
@@ -17,11 +20,11 @@ describe("profileNameSchema", () => {
     ["Peñafrancia", "Ñoño"],
     ["李", "小龙"],
   ])("accepts %s %s", (firstName, lastName) => {
-    expect(parse({ firstName, lastName })).toEqual({ success: true, data: { firstName, lastName } });
+    expect(parse({ firstName, lastName })).toEqual({ success: true, data: { ...EMPTY, firstName, lastName } });
   });
 
   it("trims and collapses spaces", () => {
-    expect(parse({ firstName: "  Juan   Carlos ", lastName: " dela   Cruz " }).data).toEqual({
+    expect(parse({ firstName: "  Juan   Carlos ", lastName: " dela   Cruz " }).data).toMatchObject({
       firstName: "Juan Carlos",
       lastName: "dela Cruz",
     });
@@ -35,7 +38,7 @@ describe("profileNameSchema", () => {
   it.each<Record<string, string>>([{ lastName: "" }, { lastName: "   " }, {}])(
     "turns an empty last name into null (%o)",
     (last) => {
-      expect(parse({ firstName: "Juan", ...last }).data).toEqual({ firstName: "Juan", lastName: null });
+      expect(parse({ firstName: "Juan", ...last }).data).toEqual({ ...EMPTY, firstName: "Juan" });
     },
   );
 
@@ -80,5 +83,60 @@ describe("profileNameSchema look-alike blanks", () => {
 
   it.each(["\u202EJuan", "Ju\u200Ban"])("rejects bidi and zero-width characters (%j)", (bad) => {
     expect(parse({ firstName: bad }).success).toBe(false);
+  });
+});
+
+describe("middle name", () => {
+  it("is optional and follows the name rules", () => {
+    expect(parse({ firstName: "Juan", middleName: "  Santos " }).data?.middleName).toBe("Santos");
+    expect(parse({ firstName: "Juan", middleName: "" }).data?.middleName).toBeNull();
+    expect(firstError({ firstName: "Juan", middleName: "S4ntos" })?.message).toBe(
+      "Use letters, spaces, apostrophes, hyphens or periods only.",
+    );
+    expect(firstError({ firstName: "Juan", middleName: "A".repeat(NAME_MAX + 1) })?.message).toBe(
+      "Middle name must be at most 50 characters.",
+    );
+  });
+});
+
+describe("date of birth", () => {
+  it.each([
+    ["2008-12-12", "2008-12-12"], // turns 18 today
+    ["1990-02-28", "1990-02-28"],
+    ["1906-12-13", "1906-12-13"], // 119
+  ])("accepts %s", (birthDate, expected) => {
+    expect(parse({ firstName: "Juan", birthDate }).data?.birthDate).toBe(expected);
+  });
+
+  it("is optional", () => {
+    expect(parse({ firstName: "Juan", birthDate: "" }).data?.birthDate).toBeNull();
+  });
+
+  it.each(["2008-12-13", "2020-01-01", "2027-01-01"])("rejects someone under 18 (%s)", (birthDate) => {
+    expect(firstError({ firstName: "Juan", birthDate })?.message).toBe("You must be at least 18 years old.");
+  });
+
+  it.each(["1800-01-01", "2001-02-29", "2001-13-01", "12/31/1990", "abc", "1990-1-1"])(
+    "rejects an impossible date (%s)",
+    (birthDate) => {
+      expect(firstError({ firstName: "Juan", birthDate })?.message).toBe("Enter a valid date.");
+    },
+  );
+});
+
+describe("marital status", () => {
+  it.each(["SINGLE", "MARRIED", "WIDOWED", "LEGALLY_SEPARATED", "ANNULLED", "PREFER_NOT_TO_SAY"])(
+    "accepts %s",
+    (maritalStatus) => {
+      expect(parse({ firstName: "Juan", maritalStatus }).data?.maritalStatus).toBe(maritalStatus);
+    },
+  );
+
+  it("is optional", () => {
+    expect(parse({ firstName: "Juan", maritalStatus: "" }).data?.maritalStatus).toBeNull();
+  });
+
+  it.each(["DIVORCED", "single", "<b>"])("rejects %s", (maritalStatus) => {
+    expect(firstError({ firstName: "Juan", maritalStatus })?.message).toBe("Choose an option from the list.");
   });
 });

@@ -23,5 +23,11 @@ export function safeNextPath(value: unknown): string {
   }
 }
 
+/** Login page URL that brings the user back to `next` (a path on this site) after logging in. */
+export function loginUrl(next: unknown): string {
+  const path = safeNextPath(next);
+  return path === "/" ? "/login" : `/login?next=${encodeURIComponent(path)}`;
+}
+
 /** Zod field for a form's hidden `next` input. Never fails: unsafe or missing values become "/". */
 export const nextPathField = z.unknown().optional().transform(safeNextPath);

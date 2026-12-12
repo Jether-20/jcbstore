@@ -8,13 +8,7 @@ import { requireAdmin, requireUser } from "@/server/auth/session";
 import { CART_COOKIE, readCart, writeCart } from "./cart";
 import { getProductsByIds } from "./products";
 import { parseId } from "./format";
-import {
-  AFFILIATE_RULES,
-  calculateCommission,
-  generateAffiliateCode,
-  getActiveAffiliateByCode,
-  getAffiliateByUserId,
-} from "./affiliate";
+import { AFFILIATE_RULES, calculateCommission, getActiveAffiliateByCode } from "./affiliate";
 
 // ---------------------------------------------------------------- cart
 
@@ -104,20 +98,6 @@ export async function checkoutAction() {
   cookieStore.delete(CART_COOKIE);
   revalidatePath("/", "layout");
   redirect(`/orders/${orderId}?placed=1`);
-}
-
-// ---------------------------------------------------------------- affiliate program
-
-export async function joinAffiliateAction() {
-  const user = await requireUser("/affiliate");
-  if (!(await getAffiliateByUserId(user.id))) {
-    // Deliberately no "referred by" field: joining never credits anyone.
-    await prisma.affiliate.createMany({
-      data: [{ userId: user.id, code: await generateAffiliateCode() }],
-      skipDuplicates: true,
-    });
-  }
-  redirect("/affiliate/dashboard");
 }
 
 // ---------------------------------------------------------------- admin

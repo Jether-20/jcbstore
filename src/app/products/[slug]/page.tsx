@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ShoppingCart } from "lucide-react";
 import { getProductBySlug } from "@/lib/products";
-import { getCurrentUser } from "@/server/auth/session";
+import { checkAffiliate } from "@/server/auth/session";
 import { getAffiliateByUserId } from "@/lib/affiliate";
 import { formatMoney, formatPercent } from "@/lib/format";
 import { addToCartAction } from "@/lib/actions";
@@ -25,8 +25,10 @@ export default async function ProductPage(props: PageProps<"/products/[slug]">) 
   const product = await getProductBySlug(slug);
   if (!product) notFound();
 
-  const user = await getCurrentUser();
-  const affiliate = user ? await getAffiliateByUserId(user.id) : undefined;
+  // Share link only for an approved affiliate (same rule as /affiliate/*). The code still comes from
+  // the legacy Affiliate record until affiliate approval is built (US-20/21).
+  const { user, decision } = await checkAffiliate();
+  const affiliate = decision === "allow" && user ? await getAffiliateByUserId(user.id) : undefined;
   const shareLink = affiliate
     ? `${await getOrigin()}/r/${affiliate.code}?to=${encodeURIComponent(`/products/${product.slug}`)}`
     : null;
@@ -73,7 +75,7 @@ export default async function ProductPage(props: PageProps<"/products/[slug]">) 
               <CopyField label="Your share link" value={shareLink} />
             ) : (
               <Button variant="link" className="px-0 text-brand" asChild>
-                <Link href="/affiliate">Join the affiliate program →</Link>
+                <Link href="/account/become-affiliate">Join the affiliate program →</Link>
               </Button>
             )}
           </CardContent>

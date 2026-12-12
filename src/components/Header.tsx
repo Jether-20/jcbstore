@@ -21,7 +21,7 @@ export async function Header() {
             <Link href="/products">Shop</Link>
           </Button>
           <Button variant="ghost" asChild>
-            <Link href="/affiliate">Affiliate program</Link>
+            <Link href="/account/become-affiliate">Affiliate program</Link>
           </Button>
           {user?.role === "ADMIN" && (
             <Button variant="ghost" asChild>

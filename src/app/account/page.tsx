@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { prisma } from "@/lib/db";
-import { requireUser } from "@/server/auth/session";
-import { getAffiliateByUserId } from "@/lib/affiliate";
+import { checkAffiliate, requireUser } from "@/server/auth/session";
 import { formatDate, formatMoney } from "@/lib/format";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
@@ -12,8 +11,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 export const metadata: Metadata = { title: "My account" };
 
 export default async function AccountPage() {
-  const user = await requireUser("/account");
-  const affiliate = await getAffiliateByUserId(user.id);
+  const user = await requireUser();
+  const isAffiliate = (await checkAffiliate()).decision === "allow";
   const orders = await prisma.order.findMany({ where: { userId: user.id }, orderBy: { createdAt: "desc" } });
 
   return (
@@ -24,8 +23,8 @@ export default async function AccountPage() {
           <p className="text-muted-foreground">{user.email}</p>
         </div>
         <Button variant="outline" asChild>
-          <Link href={affiliate ? "/affiliate/dashboard" : "/affiliate"}>
-            {affiliate ? "Affiliate dashboard" : "Become an affiliate"}
+          <Link href={isAffiliate ? "/affiliate/dashboard" : "/account/become-affiliate"}>
+            {isAffiliate ? "Affiliate dashboard" : "Become an affiliate"}
           </Link>
         </Button>
       </div>

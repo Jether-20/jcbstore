@@ -120,12 +120,15 @@ erDiagram
 
 **User** (Better Auth + extra fields)
 
-| Field                                 | Type                     | Notes                 |
-| ------------------------------------- | ------------------------ | --------------------- |
-| id, email, emailVerified, name, image | Better Auth              | `name` = "First Last" |
-| firstName                             | String                   | Suggested from email  |
-| lastName                              | String?                  | Empty if no separator |
-| role                                  | Enum `CUSTOMER`, `ADMIN` | Default `CUSTOMER`    |
+| Field                                 | Type                                                                                       | Notes                                                                      |
+| ------------------------------------- | ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
+| id, email, emailVerified, name, image | Better Auth                                                                                | `name` = "First Last"                                                      |
+| firstName                             | String                                                                                     | Suggested from email                                                       |
+| lastName                              | String?                                                                                    | Empty if no separator                                                      |
+| role                                  | Enum `CUSTOMER`, `ADMIN`                                                                   | Default `CUSTOMER`                                                         |
+| middleName                            | String?                                                                                    | US-03a; not part of `name`                                                 |
+| birthDate                             | Date?                                                                                      | US-03a; age 18–120; age is computed (`server/domain/age.ts`), never stored |
+| maritalStatus                         | Enum? `SINGLE`, `MARRIED`, `WIDOWED`, `LEGALLY_SEPARATED`, `ANNULLED`, `PREFER_NOT_TO_SAY` | US-03a                                                                     |
 
 **MerchantProfile**
 
@@ -399,7 +402,7 @@ Status only moves forward; the merchant cannot skip or go back.
 | Payments          | Webhook signature verified with the PayMongo webhook secret; idempotent through `WebhookEvent.id`; redirect page never changes order status                                                                                                                                                                                                                                          |
 | Referral fraud    | Approved-only codes, self-referral blocked, click rate limit, hashed visitor IDs                                                                                                                                                                                                                                                                                                     |
 | Secrets           | Environment variables only (section 7); `.env*` ignored by git                                                                                                                                                                                                                                                                                                                       |
-| Sensitive fields  | `gcashNumber` and shipping details shown only to owner, the related merchant (shipping), and admin                                                                                                                                                                                                                                                                                   |
+| Sensitive fields  | `gcashNumber`, shipping details, and personal information (date of birth, marital status) shown only to owner, the related merchant (shipping), and admin                                                                                                                                                                                                                            |
 
 ---
 
@@ -449,10 +452,11 @@ All names (without values) are listed in `.env.example`.
 
 ## 9. Change Log
 
-| Version | Date         | Change                                                                                                  | Reason                                                               |
-| ------- | ------------ | ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| 1.0     | Dec 9, 2026  | Initial system design                                                                                   | Based on SRS v1.1                                                    |
-| 1.1     | Dec 9, 2026  | IDs changed from CUID to UUID v7 (native `uuid` type)                                                   | Product Owner decision: standard format, better PostgreSQL support   |
-| 1.2     | Dec 11, 2026 | Added `LoginThrottle` table, login brute-force lock, `/forgot-password` placeholder                     | US-02, NFR-SEC-09                                                    |
-| 1.3     | Dec 12, 2026 | Route protection: `proxy.ts` cookie filter, server guards, API 401/403, profiles                        | US-04; "become affiliate" page moved from `/affiliate` to `/account` |
-| 1.4     | Dec 12, 2026 | `/account/profile` edits first and last name (letters, spaces, `' ’ - .`, max 50 each); toasts (Sonner) | US-03, FR-AUTH-03                                                    |
+| Version | Date         | Change                                                                                                                                          | Reason                                                               |
+| ------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| 1.0     | Dec 9, 2026  | Initial system design                                                                                                                           | Based on SRS v1.1                                                    |
+| 1.1     | Dec 9, 2026  | IDs changed from CUID to UUID v7 (native `uuid` type)                                                                                           | Product Owner decision: standard format, better PostgreSQL support   |
+| 1.2     | Dec 11, 2026 | Added `LoginThrottle` table, login brute-force lock, `/forgot-password` placeholder                                                             | US-02, NFR-SEC-09                                                    |
+| 1.3     | Dec 12, 2026 | Route protection: `proxy.ts` cookie filter, server guards, API 401/403, profiles                                                                | US-04; "become affiliate" page moved from `/affiliate` to `/account` |
+| 1.4     | Dec 12, 2026 | `/account/profile` edits first and last name (letters, spaces, `' ’ - .`, max 50 each); toasts (Sonner)                                         | US-03, FR-AUTH-03                                                    |
+| 1.5     | Dec 12, 2026 | User gets `middleName`, `birthDate`, `maritalStatus`; profile form at `/account/profile`; personal information visible to owner and admins only | US-03a, FR-AUTH-08                                                   |

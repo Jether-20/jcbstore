@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Header } from "@/components/Header";
+import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -26,10 +27,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">{children}</main>
         <footer className="border-t py-8 text-center text-sm text-muted-foreground">
           <p>JCBSTORE · Portfolio demo — no real payments are processed.</p>
-          <p className="mt-1">
-            Single-tier affiliate program: commissions on referred product sales only. Not MLM.
-          </p>
+          <p className="mt-1">Single-tier affiliate program: commissions on referred product sales only. Not MLM.</p>
         </footer>
+        <Toaster />
       </body>
     </html>
   );

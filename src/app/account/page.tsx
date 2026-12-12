@@ -22,11 +22,16 @@ export default async function AccountPage() {
           <h1 className="text-3xl font-bold">Hi, {user.name}</h1>
           <p className="text-muted-foreground">{user.email}</p>
         </div>
-        <Button variant="outline" asChild>
-          <Link href={isAffiliate ? "/affiliate/dashboard" : "/account/become-affiliate"}>
-            {isAffiliate ? "Affiliate dashboard" : "Become an affiliate"}
-          </Link>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" asChild>
+            <Link href="/account/profile">Edit profile</Link>
+          </Button>
+          <Button variant="outline" asChild>
+            <Link href={isAffiliate ? "/affiliate/dashboard" : "/account/become-affiliate"}>
+              {isAffiliate ? "Affiliate dashboard" : "Become an affiliate"}
+            </Link>
+          </Button>
+        </div>
       </div>
 
       <section className="space-y-3">

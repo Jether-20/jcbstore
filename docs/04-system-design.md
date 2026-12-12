@@ -449,9 +449,10 @@ All names (without values) are listed in `.env.example`.
 
 ## 9. Change Log
 
-| Version | Date         | Change                                                                              | Reason                                                               |
-| ------- | ------------ | ----------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| 1.0     | Dec 9, 2026  | Initial system design                                                               | Based on SRS v1.1                                                    |
-| 1.1     | Dec 9, 2026  | IDs changed from CUID to UUID v7 (native `uuid` type)                               | Product Owner decision: standard format, better PostgreSQL support   |
-| 1.2     | Dec 11, 2026 | Added `LoginThrottle` table, login brute-force lock, `/forgot-password` placeholder | US-02, NFR-SEC-09                                                    |
-| 1.3     | Dec 12, 2026 | Route protection: `proxy.ts` cookie filter, server guards, API 401/403, profiles    | US-04; "become affiliate" page moved from `/affiliate` to `/account` |
+| Version | Date         | Change                                                                                                  | Reason                                                               |
+| ------- | ------------ | ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| 1.0     | Dec 9, 2026  | Initial system design                                                                                   | Based on SRS v1.1                                                    |
+| 1.1     | Dec 9, 2026  | IDs changed from CUID to UUID v7 (native `uuid` type)                                                   | Product Owner decision: standard format, better PostgreSQL support   |
+| 1.2     | Dec 11, 2026 | Added `LoginThrottle` table, login brute-force lock, `/forgot-password` placeholder                     | US-02, NFR-SEC-09                                                    |
+| 1.3     | Dec 12, 2026 | Route protection: `proxy.ts` cookie filter, server guards, API 401/403, profiles                        | US-04; "become affiliate" page moved from `/affiliate` to `/account` |
+| 1.4     | Dec 12, 2026 | `/account/profile` edits first and last name (letters, spaces, `' ’ - .`, max 50 each); toasts (Sonner) | US-03, FR-AUTH-03                                                    |

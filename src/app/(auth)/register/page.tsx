@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { safeNextPath } from "@/lib/validation/redirect";
 import { redirect } from "next/navigation";
-import { getCurrentUser } from "@/server/auth/session";
+import { getVerifiedUser } from "@/server/auth/session";
 import { RegisterForm } from "./RegisterForm";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 
@@ -13,7 +13,9 @@ export default async function RegisterPage(props: PageProps<"/register">) {
   const nextPath = safeNextPath(next);
 
   // /register is for logged-out users only (docs/04-system-design.md section 6).
-  if (await getCurrentUser()) redirect(nextPath);
+  // Checked against the database like the route guards: a revoked session still in the 5-minute
+  // cookie cache must not bounce between this page and a protected one.
+  if (await getVerifiedUser()) redirect(nextPath);
 
   return (
     <Card className="mx-auto max-w-sm">

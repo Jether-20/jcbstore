@@ -1,0 +1,52 @@
+import { randomUUID } from "node:crypto";
+import { loadEnvConfig } from "@next/env";
+import { Pool } from "pg";
+
+// Direct database access for e2e setup steps the UI cannot do yet (roles, merchant and affiliate
+// profiles; their forms come in later stories). Uses the same env files as `next dev`.
+// Plain SQL through `pg` (already installed with @prisma/adapter-pg): the generated Prisma client
+// is ESM-only and Playwright loads test files as CommonJS.
+loadEnvConfig(process.cwd());
+
+type ProfileStatus = "PENDING" | "APPROVED" | "REJECTED" | "SUSPENDED";
+
+let pool: Pool | undefined;
+function db() {
+  pool ??= new Pool({ connectionString: process.env.DATABASE_URL, max: 2 });
+  return pool;
+}
+
+async function userId(email: string): Promise<string> {
+  const { rows } = await db().query<{ id: string }>(`SELECT id FROM "user" WHERE email = $1`, [email]);
+  if (!rows[0]) throw new Error(`No user ${email}`);
+  return rows[0].id;
+}
+
+export async function setRole(email: string, role: "CUSTOMER" | "ADMIN") {
+  await db().query(`UPDATE "user" SET role = $2::"Role" WHERE email = $1`, [email, role]);
+}
+
+export async function setMerchantStatus(email: string, status: ProfileStatus) {
+  const id = await userId(email);
+  await db().query(
+    `INSERT INTO merchant_profiles (id, user_id, store_name, slug, description, contact_number, gcash_number, status, approved_at)
+     VALUES ($1, $2::uuid, 'E2E Store', 'e2e-' || $2::text, 'Created by an e2e test.', '09170000000', '09170000000',
+             $3::"ProfileStatus", CASE WHEN $3::text = 'APPROVED' THEN now() END)
+     ON CONFLICT (user_id) DO UPDATE SET status = EXCLUDED.status, approved_at = EXCLUDED.approved_at, updated_at = now()`,
+    [randomUUID(), id, status],
+  );
+}
+
+export async function setAffiliateStatus(email: string, status: ProfileStatus) {
+  const id = await userId(email);
+  await db().query(
+    `INSERT INTO affiliate_profiles (id, user_id, promotion_note, gcash_number, status, approved_at)
+     VALUES ($1, $2::uuid, 'Created by an e2e test.', '09170000000', $3::"ProfileStatus", CASE WHEN $3::text = 'APPROVED' THEN now() END)
+     ON CONFLICT (user_id) DO UPDATE SET status = EXCLUDED.status, approved_at = EXCLUDED.approved_at, updated_at = now()`,
+    [randomUUID(), id, status],
+  );
+}
+
+export async function disconnect() {
+  await pool?.end();
+}

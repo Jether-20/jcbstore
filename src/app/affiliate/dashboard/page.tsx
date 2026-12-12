@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 import { CircleAlert } from "lucide-react";
-import { requireUser } from "@/server/auth/session";
+import { requireAffiliate } from "@/server/auth/session";
 import { AFFILIATE_RULES, getAffiliateByUserId, getAffiliateStats, listAffiliateCommissions } from "@/lib/affiliate";
 import { listProducts } from "@/lib/products";
 import { formatDate, formatMoney, formatPercent } from "@/lib/format";
@@ -16,9 +15,17 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 export const metadata: Metadata = { title: "Affiliate dashboard" };
 
 export default async function AffiliateDashboardPage() {
-  const user = await requireUser("/affiliate/dashboard");
+  const { user } = await requireAffiliate();
+  // Stats still come from the legacy Affiliate record until the affiliate dashboard is rebuilt (US-25).
   const affiliate = await getAffiliateByUserId(user.id);
-  if (!affiliate) redirect("/affiliate");
+  if (!affiliate) {
+    return (
+      <div className="space-y-2">
+        <h1 className="text-3xl font-bold">Affiliate dashboard</h1>
+        <p className="text-muted-foreground">Your share links and stats will show here soon.</p>
+      </div>
+    );
+  }
 
   const origin = await getOrigin();
   const stats = await getAffiliateStats(affiliate.id);

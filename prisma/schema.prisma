@@ -30,10 +30,12 @@ model User {
   /// Set only by the server (Better Auth `input: false`).
   role          Role     @default(CUSTOMER)
 
-  sessions  Session[]
-  accounts  Account[]
-  affiliate Affiliate?
-  orders    Order[]
+  sessions         Session[]
+  accounts         Account[]
+  affiliate        Affiliate?
+  orders           Order[]
+  merchantProfile  MerchantProfile?
+  affiliateProfile AffiliateProfile?
 
   @@map("user")
 }
@@ -107,6 +109,56 @@ model LoginThrottle {
   updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
   @@map("login_throttles")
+}
+
+// ---------------------------------------------------------------- Merchant and affiliate profiles
+// docs/04-system-design.md 3.3. Only an APPROVED profile opens /merchant/* or /affiliate/* (US-04).
+// The application forms come in US-06 (merchant) and US-20 (affiliate).
+
+enum ProfileStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+model MerchantProfile {
+  id              String        @id @default(uuid(7)) @db.Uuid
+  userId          String        @unique @map("user_id") @db.Uuid
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  storeName       String        @map("store_name")
+  /// For /store/[slug].
+  slug            String        @unique
+  description     String
+  contactNumber   String        @map("contact_number")
+  /// Payout number: visible to the owner and admins only (NFR-SEC-08).
+  gcashNumber     String        @map("gcash_number")
+  status          ProfileStatus @default(PENDING)
+  rejectionReason String?       @map("rejection_reason")
+  approvedAt      DateTime?     @map("approved_at") @db.Timestamptz
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("merchant_profiles")
+}
+
+model AffiliateProfile {
+  id              String        @id @default(uuid(7)) @db.Uuid
+  userId          String        @unique @map("user_id") @db.Uuid
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// e.g. MARIA01. Generated on approval, so empty while PENDING.
+  code            String?       @unique
+  /// How they will promote.
+  promotionNote   String        @map("promotion_note")
+  /// Payout number: visible to the owner and admins only (NFR-SEC-08).
+  gcashNumber     String        @map("gcash_number")
+  status          ProfileStatus @default(PENDING)
+  rejectionReason String?       @map("rejection_reason")
+  approvedAt      DateTime?     @map("approved_at") @db.Timestamptz
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("affiliate_profiles")
 }
 
 // ---------------------------------------------------------------- Store

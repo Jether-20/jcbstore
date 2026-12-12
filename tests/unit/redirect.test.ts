@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NEXT_PATH_MAX, nextPathField, safeNextPath } from "@/lib/validation/redirect";
+import { loginUrl, NEXT_PATH_MAX, nextPathField, safeNextPath } from "@/lib/validation/redirect";
 
 describe("safeNextPath", () => {
   it.each([
@@ -41,5 +41,18 @@ describe("safeNextPath", () => {
     expect(nextPathField.parse("/\\evil.com")).toBe("/");
     expect(nextPathField.parse(undefined)).toBe("/");
     expect(nextPathField.parse("/cart")).toBe("/cart");
+  });
+});
+
+describe("loginUrl", () => {
+  it.each([
+    ["/account", "/login?next=%2Faccount"],
+    ["/admin/orders?page=2", "/login?next=%2Fadmin%2Forders%3Fpage%3D2"],
+    ["/", "/login"],
+    ["//evil.com", "/login"],
+    ["https://evil.com/account", "/login"],
+    [undefined, "/login"],
+  ])("builds the login URL for %s", (next, expected) => {
+    expect(loginUrl(next)).toBe(expected);
   });
 });

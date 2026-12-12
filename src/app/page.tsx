@@ -23,13 +23,16 @@ export default async function HomePage() {
               <Link href="/products">Shop now</Link>
             </Button>
             <Button size="lg" variant="brand" asChild>
-              <Link href="/affiliate">Become an affiliate</Link>
+              <Link href="/account/become-affiliate">Become an affiliate</Link>
             </Button>
           </div>
         </div>
         <div className="grid grid-cols-3 gap-3 text-5xl">
           {["🎧", "🎒", "👟", "☕", "⌚", "🪴"].map((e) => (
-            <div key={e} className="flex aspect-square items-center justify-center rounded-2xl bg-primary-foreground/10">
+            <div
+              key={e}
+              className="flex aspect-square items-center justify-center rounded-2xl bg-primary-foreground/10"
+            >
               {e}
             </div>
           ))}

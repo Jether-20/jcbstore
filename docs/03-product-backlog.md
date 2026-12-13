@@ -136,9 +136,15 @@
 
 - Admin sees a list with filters: pending, approved, rejected, suspended
 - Admin can approve, reject (with reason), or suspend
-- Approved merchant can access `/merchant`; suspended merchant's products are hidden from the store
+- Approved merchant can access `/merchant`; a suspended merchant cannot
+- Suspending needs a reason; a suspended merchant can be reactivated
+- Only `PENDING` applications can be approved or rejected; if another admin already decided, the admin is told and nothing changes
+- The decision is recorded with the admin and the date; an admin cannot review their own store
+- Merchant access follows the profile status; the user's role does not change
 
 **US-08** — _As a merchant, I want to manage my products, so that customers can buy them._
+
+- Products of a merchant who is not approved (pending, rejected, suspended) are hidden from the store (moved from US-07: products get a merchant in this story)
 
 - Merchant can create a product: name, description, price, stock, category, image URLs, commission rate
 - Commission rate must be within the admin's min/max (default 5–30%)
@@ -345,3 +351,4 @@ If a sprint runs late, drop its **Should** and **Could** stories first and move 
 | 1.3     | Dec 12, 2026 | Added US-03a personal information and US-03b profile picture                                                                      | Product Owner decision after US-03           |
 | 1.4     | Dec 13, 2026 | US-05: names unique ignoring case, slug follows renames, no delete in v1                                                          | Product Owner decision during US-05 planning |
 | 1.5     | Dec 13, 2026 | US-06: unique store name ignoring case, PH mobile numbers, reapply after rejection, no admin applications, no edits while pending | Product Owner decision during US-06 planning |
+| 1.6     | Dec 13, 2026 | US-07: suspend reason, reactivate, audit of decisions, no `MERCHANT` role; hiding suspended merchants' products moved to US-08    | Product Owner decision during US-07 planning |

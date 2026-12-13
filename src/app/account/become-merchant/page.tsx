@@ -128,6 +128,11 @@ export default async function BecomeMerchantPage() {
             ) : (
               <>
                 <p>{MESSAGES[state]}</p>
+                {state === "suspended" && profile.rejectionReason && (
+                  <p className="rounded-md bg-danger-50 p-4 whitespace-pre-line text-danger-800">
+                    Reason: {profile.rejectionReason}
+                  </p>
+                )}
                 <ApplicationDetails profile={profile} />
                 {state === "approved" && (
                   <Button asChild>

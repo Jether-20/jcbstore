@@ -3,17 +3,18 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, Menu, Tags } from "lucide-react";
+import { LayoutDashboard, Menu, Store, Tags } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 
 const ITEMS = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/admin/merchants", label: "Merchants", icon: Store },
   { href: "/admin/categories", label: "Categories", icon: Tags },
 ];
 
-function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
+function NavLinks({ onNavigate, pendingMerchants }: { onNavigate?: () => void; pendingMerchants: number }) {
   const pathname = usePathname();
   return (
     <ul className="space-y-1">
@@ -33,6 +34,12 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
             >
               <Icon className="size-5" aria-hidden />
               {label}
+              {href === "/admin/merchants" && pendingMerchants > 0 && (
+                <span className="ml-auto rounded-full bg-warning-50 px-2 text-xs font-medium text-warning-800 tabular-nums">
+                  {pendingMerchants}
+                  <span className="sr-only"> pending</span>
+                </span>
+              )}
             </Link>
           </li>
         );
@@ -42,14 +49,14 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 /** Admin sidebar (docs/05 Dashboard layout): 240px on desktop, a sheet from a menu button on mobile. */
-export function AdminNav() {
+export function AdminNav({ pendingMerchants = 0 }: { pendingMerchants?: number }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <nav aria-label="Admin" className="hidden w-60 shrink-0 md:block">
         <div className="sticky top-8 rounded-xl border border-neutral-200 bg-white p-3">
           <p className="px-3 pb-2 text-xs font-medium text-neutral-600">Admin</p>
-          <NavLinks />
+          <NavLinks pendingMerchants={pendingMerchants} />
         </div>
       </nav>
       <div className="md:hidden">
@@ -65,7 +72,7 @@ export function AdminNav() {
               <SheetTitle>Admin</SheetTitle>
             </SheetHeader>
             <nav aria-label="Admin">
-              <NavLinks onNavigate={() => setOpen(false)} />
+              <NavLinks onNavigate={() => setOpen(false)} pendingMerchants={pendingMerchants} />
             </nav>
           </SheetContent>
         </Sheet>

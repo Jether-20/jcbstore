@@ -21,7 +21,9 @@ export const auth = betterAuth({
   // The login form signs in through loginAction, which adds the brute-force lock (US-02).
   // Closing the HTTP route stops anyone from skipping that lock with a direct POST.
   // Server-side auth.api.signInEmail calls are not affected.
-  disabledPaths: ["/sign-in/email"],
+  // /update-user is closed too: it would let a user set any URL as their picture (US-03b) or a name
+  // that skips the profile checks (US-03). Names and pictures change only through server actions.
+  disabledPaths: ["/sign-in/email", "/update-user"],
   database: prismaAdapter(prisma, { provider: "postgresql" }),
   emailAndPassword: {
     enabled: true,
@@ -46,7 +48,8 @@ export const auth = betterAuth({
         // (register form or a direct POST to /api/auth/sign-up/email).
         before: async (user) => {
           const names = namesFromEmail(user.email);
-          // image: null — the sign-up API accepts any string here; nothing in v1.0 sets an avatar.
+          // image: null — the sign-up API accepts any string here; pictures are set only by
+          // uploadAvatarAction (US-03b).
           return { data: { ...user, ...names, name: fullName(names), image: null } };
         },
       },

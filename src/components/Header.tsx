@@ -30,7 +30,7 @@ export async function Header() {
           )}
         </nav>
         <div className="ml-auto flex items-center gap-1">
-          {user ? <AccountMenu name={user.name} email={user.email} /> : <LoginLink />}
+          {user ? <AccountMenu name={user.name} email={user.email} image={user.image} /> : <LoginLink />}
           <Button asChild className="ml-2">
             <Link href="/cart">
               <ShoppingCart />

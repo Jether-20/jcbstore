@@ -77,9 +77,9 @@ Production is seeded once, after the migrations are deployed:
 
 4. Delete `.env.production.local` and check `/products` on the live site.
 
-### Product images (Vercel Blob)
+### Product images and profile pictures (Vercel Blob)
 
-Merchants upload product images to a public Vercel Blob store. Create it once and connect it to the
+Merchants upload product images, and users upload profile pictures, to a public Vercel Blob store. Create it once and connect it to the
 project for all environments, then pull the variables:
 
 ```bash

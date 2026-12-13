@@ -106,10 +106,11 @@
 
 **US-03b** — _As a user, I want a profile picture, so that my account feels like mine._
 
-- Upload a JPEG, PNG, or WebP image of at most 2 MB; anything else shows an error
+- Upload a JPEG, PNG, or WebP image of at most 2 MB and at least 256 × 256 pixels; anything else shows an error (the type is checked by the file's bytes)
 - The image is cropped to a square and resized to 512 × 512 WebP before it is stored (Vercel Blob)
-- Replacing or removing the picture deletes the old file
+- Replacing or removing the picture deletes the old file; removing asks for confirmation
 - The picture shows in the profile page and the header account menu; without one, the user's initials show
+- A user can only set a picture they uploaded; Better Auth's `/api/auth/update-user` route is closed
 
 **US-04** — _As the platform, I want protected pages, so that users only see what they are allowed to._
 
@@ -345,14 +346,15 @@ If a sprint runs late, drop its **Should** and **Could** stories first and move 
 
 ## Change Log
 
-| Version | Date         | Change                                                                                                                                                                                      | Reason                                        |
-| ------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
-| 1.0     | Dec 9, 2026  | Initial backlog                                                                                                                                                                             | Based on SRS v1.1                             |
-| 1.1     | Dec 9, 2026  | US-09 updated to follow `seed-data.md` (5 approved + 1 pending merchant, 45 products); added TS-13 demo activity seed                                                                       | Final seed plan                               |
-| 1.2     | Dec 11, 2026 | US-02: added login lock, remember me, forgot password placeholder, logout in account menu                                                                                                   | Product Owner decision during US-02 planning  |
-| 1.3     | Dec 12, 2026 | Added US-03a personal information and US-03b profile picture                                                                                                                                | Product Owner decision after US-03            |
-| 1.4     | Dec 13, 2026 | US-05: names unique ignoring case, slug follows renames, no delete in v1                                                                                                                    | Product Owner decision during US-05 planning  |
-| 1.5     | Dec 13, 2026 | US-06: unique store name ignoring case, PH mobile numbers, reapply after rejection, no admin applications, no edits while pending                                                           | Product Owner decision during US-06 planning  |
-| 1.6     | Dec 13, 2026 | US-07: suspend reason, reactivate, audit of decisions, no `MERCHANT` role; hiding suspended merchants' products moved to US-08                                                              | Product Owner decision during US-07 planning  |
-| 1.7     | Dec 13, 2026 | US-08: images are uploaded (Vercel Blob, checked and re-encoded) and stored as URLs; products are deactivated, never deleted; slug fixed at creation; old demo products removed until US-09 | Product Owner decisions during US-08 planning |
-| 1.8     | Dec 14, 2026 | US-09: only merchant owner accounts are seeded (no admin, customer or affiliate demo accounts); the seed only creates what is missing                                                       | Product Owner decision during US-09 planning  |
+| Version | Date         | Change                                                                                                                                                                                      | Reason                                         |
+| ------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| 1.0     | Dec 9, 2026  | Initial backlog                                                                                                                                                                             | Based on SRS v1.1                              |
+| 1.1     | Dec 9, 2026  | US-09 updated to follow `seed-data.md` (5 approved + 1 pending merchant, 45 products); added TS-13 demo activity seed                                                                       | Final seed plan                                |
+| 1.2     | Dec 11, 2026 | US-02: added login lock, remember me, forgot password placeholder, logout in account menu                                                                                                   | Product Owner decision during US-02 planning   |
+| 1.3     | Dec 12, 2026 | Added US-03a personal information and US-03b profile picture                                                                                                                                | Product Owner decision after US-03             |
+| 1.4     | Dec 13, 2026 | US-05: names unique ignoring case, slug follows renames, no delete in v1                                                                                                                    | Product Owner decision during US-05 planning   |
+| 1.5     | Dec 13, 2026 | US-06: unique store name ignoring case, PH mobile numbers, reapply after rejection, no admin applications, no edits while pending                                                           | Product Owner decision during US-06 planning   |
+| 1.6     | Dec 13, 2026 | US-07: suspend reason, reactivate, audit of decisions, no `MERCHANT` role; hiding suspended merchants' products moved to US-08                                                              | Product Owner decision during US-07 planning   |
+| 1.7     | Dec 13, 2026 | US-08: images are uploaded (Vercel Blob, checked and re-encoded) and stored as URLs; products are deactivated, never deleted; slug fixed at creation; old demo products removed until US-09 | Product Owner decisions during US-08 planning  |
+| 1.8     | Dec 14, 2026 | US-09: only merchant owner accounts are seeded (no admin, customer or affiliate demo accounts); the seed only creates what is missing                                                       | Product Owner decision during US-09 planning   |
+| 1.9     | Dec 14, 2026 | US-03b: pictures at least 256 × 256; remove asks first; `/api/auth/update-user` closed                                                                                                      | Product Owner decisions during US-03b planning |

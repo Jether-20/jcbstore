@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ChevronDown, LogOut, User, UserPen } from "lucide-react";
 import { logoutAction } from "@/app/(auth)/actions";
 import { Button } from "@/components/ui/button";
+import { UserAvatar } from "@/components/UserAvatar";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -15,14 +16,14 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 /** Header account menu for a logged-in user (docs/05-ui-design.md, Store layout). */
-export function AccountMenu({ name, email }: { name: string; email: string }) {
+export function AccountMenu({ name, email, image }: { name: string; email: string; image: string | null }) {
   const [loggingOut, startTransition] = useTransition();
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" aria-label={`Account menu for ${name}`}>
-          <User aria-hidden />
+          <UserAvatar name={name} image={image} size={28} />
           <span className="hidden max-w-40 truncate sm:inline">{name}</span>
           <ChevronDown aria-hidden />
         </Button>

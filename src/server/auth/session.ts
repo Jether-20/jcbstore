@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prisma, type Role } from "@/lib/db";
+import { isOwnAvatarUrl } from "@/lib/avatar";
 import { loginUrl, safeNextPath } from "@/lib/validation/redirect";
 import { accessDecision, REQUEST_PATH_HEADER, type AccessDecision } from "@/server/domain/access";
 
@@ -14,11 +15,13 @@ export type User = {
   firstName: string;
   lastName: string | null;
   role: Role;
+  /** Profile picture URL (US-03b), or null to show initials. */
+  image: string | null;
 };
 
 type SessionUser = typeof auth.$Infer.Session.user;
 
-function toUser({ id, email, name, firstName, lastName, role }: SessionUser): User {
+function toUser({ id, email, name, firstName, lastName, role, image }: SessionUser): User {
   return {
     id,
     email,
@@ -26,6 +29,8 @@ function toUser({ id, email, name, firstName, lastName, role }: SessionUser): Us
     firstName: firstName ?? name,
     lastName: lastName ?? null,
     role: role === "ADMIN" ? "ADMIN" : "CUSTOMER",
+    // Only a picture this app stored for this user is shown.
+    image: isOwnAvatarUrl(image, id) ? image : null,
   };
 }
 

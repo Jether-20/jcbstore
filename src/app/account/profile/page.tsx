@@ -2,11 +2,12 @@ import type { Metadata } from "next";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/server/auth/session";
 import { ProfileForm } from "./ProfileForm";
+import { AvatarForm } from "./AvatarForm";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 export const metadata: Metadata = { title: "Profile" };
 
-// US-03 / US-03a: names and personal information. The email is shown but cannot be changed.
+// US-03 / US-03a / US-03b: picture, names and personal information. The email is shown but cannot be changed.
 // Personal information is visible only to the user (and admins, NFR-SEC-08).
 export default async function ProfilePage() {
   const user = await requireUser();
@@ -22,6 +23,7 @@ export default async function ProfilePage() {
         <CardDescription>Only you and JCBSTORE admins can see this.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
+        <AvatarForm name={user.name} image={user.image} />
         <dl className="space-y-1">
           <dt className="text-sm font-medium">Email</dt>
           <dd className="text-muted-foreground">{user.email}</dd>

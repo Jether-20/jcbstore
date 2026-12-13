@@ -2,14 +2,16 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   images: {
-    // Product images (US-08): seeded files in /public, local uploads in development, and our
-    // Vercel Blob store. Nothing else is optimized.
+    // Product images (US-08) and profile pictures (US-03b): seeded files in /public, local uploads
+    // in development, and our Vercel Blob store. Nothing else is optimized.
     localPatterns: [
       { pathname: "/images/**", search: "" },
       { pathname: "/uploads/products/**", search: "" },
+      { pathname: "/uploads/avatars/**", search: "" },
     ],
     remotePatterns: [
       { protocol: "https", hostname: "*.public.blob.vercel-storage.com", pathname: "/products/**", search: "" },
+      { protocol: "https", hostname: "*.public.blob.vercel-storage.com", pathname: "/avatars/**", search: "" },
     ],
   },
   experimental: {

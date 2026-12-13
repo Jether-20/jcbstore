@@ -35,12 +35,14 @@ model User {
   birthDate     DateTime?      @map("birth_date") @db.Date
   maritalStatus MaritalStatus? @map("marital_status")
 
-  sessions         Session[]
-  accounts         Account[]
-  affiliate        Affiliate?
-  orders           Order[]
-  merchantProfile  MerchantProfile?
-  affiliateProfile AffiliateProfile?
+  sessions          Session[]
+  accounts          Account[]
+  affiliate         Affiliate?
+  orders            Order[]
+  merchantProfile   MerchantProfile?  @relation("MerchantOwner")
+  /// Merchant applications this admin approved, rejected, suspended or reactivated (US-07).
+  reviewedMerchants MerchantProfile[] @relation("MerchantReviewer")
+  affiliateProfile  AffiliateProfile?
 
   @@map("user")
 }
@@ -139,7 +141,7 @@ enum ProfileStatus {
 model MerchantProfile {
   id              String        @id @default(uuid(7)) @db.Uuid
   userId          String        @unique @map("user_id") @db.Uuid
-  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user            User          @relation("MerchantOwner", fields: [userId], references: [id], onDelete: Cascade)
   /// Unique ignoring case: a unique index on lower(store_name) is added in the migration SQL (US-06).
   storeName       String        @map("store_name")
   /// For /store/[slug]. Generated from the store name (src/server/domain/slug.ts).
@@ -149,11 +151,18 @@ model MerchantProfile {
   /// Payout number: visible to the owner and admins only (NFR-SEC-08).
   gcashNumber     String        @map("gcash_number")
   status          ProfileStatus @default(PENDING)
+  /// Status reason (US-07): why the application was rejected or the store suspended. Cleared on
+  /// approve, reactivate and reapply. The column keeps its original name.
   rejectionReason String?       @map("rejection_reason")
   approvedAt      DateTime?     @map("approved_at") @db.Timestamptz
+  /// The admin who made the last decision, and when (US-07). Kept if that admin is deleted (SetNull).
+  reviewedById    String?       @map("reviewed_by_id") @db.Uuid
+  reviewedBy      User?         @relation("MerchantReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt      DateTime?     @map("reviewed_at") @db.Timestamptz
   createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz
   updatedAt       DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
+  @@index([status, createdAt])
   @@map("merchant_profiles")
 }
 

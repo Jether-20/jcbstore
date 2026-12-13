@@ -1,5 +1,8 @@
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { statusLabel } from "@/lib/status";
+
+export { statusLabel };
 
 /** docs/05-ui-design.md 2.5: 50 background + 800 text. Status is never shown by color alone. */
 const TONES = {
@@ -32,12 +35,6 @@ const STATUS_TONES: Record<string, BadgeTone> = {
 /** Colour for a status; unknown statuses are neutral. Works for "PAID" and legacy "paid". */
 export function statusTone(status: string): BadgeTone {
   return STATUS_TONES[status.toUpperCase()] ?? "neutral";
-}
-
-/** Sentence case: "AWAITING_PAYMENT" → "Awaiting payment". */
-export function statusLabel(status: string): string {
-  const words = status.replace(/_/g, " ").toLowerCase();
-  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 /** A status pill. `label` replaces the default text, e.g. "Pending review" for a PENDING application. */

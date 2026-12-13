@@ -142,13 +142,17 @@ erDiagram
 | contactNumber   | String                                              |                                                |
 | gcashNumber     | String                                              | Payout number; visible to owner and admin only |
 | status          | Enum `PENDING`, `APPROVED`, `REJECTED`, `SUSPENDED` |                                                |
-| rejectionReason | String?                                             |                                                |
+| rejectionReason | String?                                             | Status reason: why rejected or suspended       |
 | approvedAt      | DateTime?                                           |                                                |
+| reviewedById    | → User?                                             | Admin who made the last decision (SetNull)     |
+| reviewedAt      | DateTime?                                           | When the last decision was made                |
 
 - Store names are unique ignoring case (index on `lower(store_name)`); the slug comes from `server/domain/slug.ts`.
 - Applying (US-06) happens at `/account/become-merchant`, because `/merchant/*` is only for approved merchants. The same page shows the status afterwards.
 - Who may apply (`server/domain/merchant.ts`): no profile → apply; `REJECTED` → apply again any number of times, reusing the same row (status back to `PENDING`, reason cleared); `PENDING`, `APPROVED`, `SUSPENDED` → no; `ADMIN` → never.
 - Contact and GCash numbers are Philippine mobile numbers stored as `09XXXXXXXXX` (`server/domain/phone.ts`).
+
+- Admin review (US-07) at `/admin/merchants` (tabs by status) and `/admin/merchants/[id]`: approve `PENDING → APPROVED`, reject `PENDING → REJECTED` (reason), suspend `APPROVED → SUSPENDED` (reason), reactivate `SUSPENDED → APPROVED` (`REVIEW_TRANSITIONS` in `server/domain/merchant.ts`). One guarded `updateMany` on `id`, the starting status and the `updatedAt` the admin saw, so concurrent decisions never overwrite each other. The user's role never changes: access to `/merchant/*` follows the status.
 
 **AffiliateProfile**
 
@@ -473,3 +477,4 @@ All names (without values) are listed in `.env.example`.
 | 1.5     | Dec 12, 2026 | User gets `middleName`, `birthDate`, `maritalStatus`; profile form at `/account/profile`; personal information visible to owner and admins only                                                                             | US-03a, FR-AUTH-08                                                   |
 | 1.6     | Dec 13, 2026 | `Category` table (case-insensitive unique name, generated slug); `Product.category` text replaced by `categoryId` (Restrict); admin sidebar layout; production admin made with `npm run admin:promote` (no stored password) | US-05, FR-ADM-03                                                     |
 | 1.7     | Dec 13, 2026 | Merchant application at `/account/become-merchant`; store name unique ignoring case; rejected applicants can apply again; admins cannot apply; mobile numbers stored as `09XXXXXXXXX`; `StatusBadge` follows docs/05 2.5    | US-06, FR-MER-01, FR-MER-02                                          |
+| 1.8     | Dec 13, 2026 | Merchant review: `/admin/merchants`, status transitions, `reviewedById`/`reviewedAt`, `rejectionReason` used as the status reason, no `MERCHANT` role                                                                       | US-07, FR-ADM-01                                                     |

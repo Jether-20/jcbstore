@@ -25,6 +25,9 @@ export default async function HomePage() {
             <Button size="lg" variant="brand" asChild>
               <Link href="/account/become-affiliate">Become an affiliate</Link>
             </Button>
+            <Button size="lg" variant="outline" className="border-primary-foreground/30 bg-transparent" asChild>
+              <Link href="/account/become-merchant">Sell with us</Link>
+            </Button>
           </div>
         </div>
         <div className="grid grid-cols-3 gap-3 text-5xl">

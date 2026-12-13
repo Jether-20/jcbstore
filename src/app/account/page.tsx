@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { prisma } from "@/lib/db";
-import { checkAffiliate, requireUser } from "@/server/auth/session";
+import { checkAffiliate, checkMerchant, requireUser } from "@/server/auth/session";
 import { formatDate, formatMoney } from "@/lib/format";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ export const metadata: Metadata = { title: "My account" };
 export default async function AccountPage() {
   const user = await requireUser();
   const isAffiliate = (await checkAffiliate()).decision === "allow";
+  const isMerchant = (await checkMerchant()).decision === "allow";
   const orders = await prisma.order.findMany({ where: { userId: user.id }, orderBy: { createdAt: "desc" } });
 
   return (
@@ -26,6 +27,14 @@ export default async function AccountPage() {
           <Button variant="outline" asChild>
             <Link href="/account/profile">Edit profile</Link>
           </Button>
+          {/* Admins cannot apply as merchants (US-06). */}
+          {user.role !== "ADMIN" && (
+            <Button variant="outline" asChild>
+              <Link href={isMerchant ? "/merchant" : "/account/become-merchant"}>
+                {isMerchant ? "Merchant dashboard" : "Become a merchant"}
+              </Link>
+            </Button>
+          )}
           <Button variant="outline" asChild>
             <Link href={isAffiliate ? "/affiliate/dashboard" : "/account/become-affiliate"}>
               {isAffiliate ? "Affiliate dashboard" : "Become an affiliate"}

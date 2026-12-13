@@ -127,7 +127,7 @@ model LoginThrottle {
 
 // ---------------------------------------------------------------- Merchant and affiliate profiles
 // docs/04-system-design.md 3.3. Only an APPROVED profile opens /merchant/* or /affiliate/* (US-04).
-// The application forms come in US-06 (merchant) and US-20 (affiliate).
+// Merchant applications: /account/become-merchant (US-06). Affiliate applications come in US-20.
 
 enum ProfileStatus {
   PENDING
@@ -140,8 +140,9 @@ model MerchantProfile {
   id              String        @id @default(uuid(7)) @db.Uuid
   userId          String        @unique @map("user_id") @db.Uuid
   user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Unique ignoring case: a unique index on lower(store_name) is added in the migration SQL (US-06).
   storeName       String        @map("store_name")
-  /// For /store/[slug].
+  /// For /store/[slug]. Generated from the store name (src/server/domain/slug.ts).
   slug            String        @unique
   description     String
   contactNumber   String        @map("contact_number")

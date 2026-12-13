@@ -1,74 +1,68 @@
 /**
- * Seeds the admin account and the categories from docs/seed-data.md section 4.
- * Safe to re-run: everything is upserted.
+ * Seeds the demo store from docs/seed-data.md (US-09): settings, 7 categories, 6 merchants with
+ * their owner accounts (5 approved, Lola Nena's Kakanin pending) and 45 products with images from
+ * public/images/products. Safe to run twice: it only creates what is missing.
  *
- * The old demo products had no merchant, so they were removed with the merchant_products migration
- * (US-08). US-09 seeds the full store from docs/seed-data.md: merchants, 45 products, accounts and
- * settings. Until then, approved merchants add products at /merchant/products.
+ * No admin, customer or affiliate accounts are seeded: promote your own account with
+ * `npm run admin:promote`. All merchant owners use the password in SEED_DEMO_PASSWORD.
  *
- * All demo accounts use the password in SEED_DEMO_PASSWORD (docs/seed-data.md section 1).
- *
- *   npm run db:seed
+ *   npm run db:seed                  development (.env.local)
+ *   npm run db:seed:production       production: stronger password, asks you to confirm the host
  */
-import { prisma } from "@/lib/db";
-import { auth } from "@/lib/auth";
-import { slugify } from "@/server/domain/slug";
+import { createInterface } from "node:readline/promises";
+import { loadEnvConfig } from "@next/env";
 
-const ADMIN_EMAIL = "admin@jcbstore.test";
+loadEnvConfig(process.cwd());
 
-const CATEGORIES = [
-  "Coffee",
-  "Tea & Non-Coffee",
-  "Cakes & Desserts",
-  "Pastries & Bread",
-  "Home & Living",
-  "Fashion & Accessories",
-  "Tech Accessories",
-];
+const production = process.argv.includes("--production");
 
-/** The demo password comes from the environment and is never hardcoded. */
 function demoPassword(): string {
   const password = process.env.SEED_DEMO_PASSWORD ?? "";
-  if (password.length < 8) {
-    throw new Error("Set SEED_DEMO_PASSWORD (at least 8 characters) in .env.local before seeding.");
+  const min = production ? 16 : 8;
+  if (password.length < min) {
+    throw new Error(`Set SEED_DEMO_PASSWORD (at least ${min} characters${production ? " in production" : ""}).`);
   }
   return password;
 }
 
-// `name` is required by Better Auth but is replaced by the user.create hook in src/lib/auth.ts,
-// which derives first/last name from the email (FR-AUTH-02). US-09 sets seed names after creation.
-async function createUser(name: string, email: string, password: string) {
-  const existing = await prisma.user.findUnique({ where: { email } });
-  if (existing) return existing.id;
-  const res = await auth.api.signUpEmail({ body: { name, email, password } });
-  return res.user.id;
+/** The host the seed writes to, typed back by the person running it. */
+async function confirmHost(host: string) {
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    const answer = await rl.question(`This writes demo merchants and products to ${host}.\nType the host to go on: `);
+    if (answer.trim() !== host) throw new Error("The host did not match. Nothing was changed.");
+  } finally {
+    rl.close();
+  }
 }
 
 async function main() {
   const password = demoPassword();
+  const host = new URL(process.env.DATABASE_URL ?? "postgres://unknown").hostname;
+  if (production) await confirmHost(host);
 
-  console.log("Making sure the admin account exists…");
-  const adminId = await createUser("Admin Jcb", ADMIN_EMAIL, password);
-  await prisma.user.update({ where: { id: adminId }, data: { role: "ADMIN" } });
-
-  console.log("Seeding categories…");
-  for (const name of CATEGORIES) {
-    const slug = slugify(name);
-    await prisma.category.upsert({ where: { slug }, update: {}, create: { name, slug } });
+  // Imported after the env files are loaded: the clients read DATABASE_URL when they are created.
+  const { prisma } = await import("@/lib/db");
+  const { runSeed } = await import("./seed-lib");
+  try {
+    console.log(`Seeding ${host}…`);
+    const report = await runSeed(password);
+    console.log(`Created: ${report.created.length}. Already there: ${report.existing.length}.`);
+    for (const line of report.created) console.log(`  + ${line}`);
+    if (report.skipped.length > 0) {
+      console.warn(`Skipped: ${report.skipped.length}`);
+      for (const line of report.skipped) console.warn(`  ! ${line}`);
+    }
+    console.log(
+      "Merchant logins: brewhaven@, sweetcrumbs@, habi@, lakad@, gadgetnook@, lolanena@ (all @jcbstore.test),",
+    );
+    console.log("password: SEED_DEMO_PASSWORD.");
+  } finally {
+    await prisma.$disconnect();
   }
-
-  // The settings row is created by the merchant_products migration; make sure it exists.
-  await prisma.setting.upsert({ where: { id: 1 }, update: {}, create: { id: 1 } });
-
-  console.log(`Done. Admin login: ${ADMIN_EMAIL} (password: SEED_DEMO_PASSWORD).`);
 }
 
-main()
-  .then(async () => {
-    await prisma.$disconnect();
-    process.exit(0);
-  })
-  .catch((err) => {
-    console.error(err);
-    process.exit(1);
-  });
+main().catch((err) => {
+  console.error(err instanceof Error ? err.message : err);
+  process.exit(1);
+});

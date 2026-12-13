@@ -1,0 +1,526 @@
+/**
+ * Demo store data from docs/seed-data.md (US-09): settings, categories, merchants with their owner
+ * accounts, and products. Money is in pesos and rates in percent, exactly as in the doc; the seed
+ * converts them to centavos and basis points. tests/unit/seed-data.test.ts checks this file
+ * against the doc, so the two never drift apart.
+ *
+ * Only merchant owner accounts are seeded: the admin is a real account promoted with
+ * `npm run admin:promote`, and customers and affiliates register themselves.
+ */
+
+export type SeedProduct = {
+  name: string;
+  slug: string;
+  category: string;
+  /** Pesos. */
+  price: number;
+  stock: number;
+  /** Percent. */
+  commission: number;
+  description: string;
+};
+
+export type SeedMerchant = {
+  storeName: string;
+  slug: string;
+  description: string;
+  status: "APPROVED" | "PENDING";
+  owner: { firstName: string; lastName: string; email: string };
+  /** Fake payout and contact number (format 0917XXXXXXX). */
+  phone: string;
+  products: SeedProduct[];
+};
+
+/** docs/seed-data.md section 2. */
+export const SETTINGS = {
+  platformFeePercent: 5,
+  defaultCommissionPercent: 10,
+  minCommissionPercent: 5,
+  maxCommissionPercent: 30,
+  attributionDays: 30,
+  returnWindowDays: 7,
+  minPayoutPesos: 500,
+};
+
+/** docs/seed-data.md section 4. */
+export const CATEGORIES = [
+  { name: "Coffee", slug: "coffee" },
+  { name: "Tea & Non-Coffee", slug: "tea-and-non-coffee" },
+  { name: "Cakes & Desserts", slug: "cakes-and-desserts" },
+  { name: "Pastries & Bread", slug: "pastries-and-bread" },
+  { name: "Home & Living", slug: "home-and-living" },
+  { name: "Fashion & Accessories", slug: "fashion-and-accessories" },
+  { name: "Tech Accessories", slug: "tech-accessories" },
+];
+
+/** docs/seed-data.md sections 3 and 5. */
+export const MERCHANTS: SeedMerchant[] = [
+  {
+    storeName: "Brew Haven Coffee",
+    slug: "brew-haven-coffee",
+    description: "Small-batch coffee and handcrafted drinks, brewed fresh every morning.",
+    status: "APPROVED",
+    owner: { firstName: "Brew Haven", lastName: "Owner", email: "brewhaven@jcbstore.test" },
+    phone: "09170000001",
+    products: [
+      {
+        name: "Iced Spanish Latte",
+        slug: "iced-spanish-latte",
+        category: "Coffee",
+        price: 165,
+        stock: 50,
+        commission: 10,
+        description: "Espresso over ice with fresh milk and a sweet swirl of condensed milk. Smooth, creamy and rich.",
+      },
+      {
+        name: "Caramel Macchiato",
+        slug: "caramel-macchiato",
+        category: "Coffee",
+        price: 175,
+        stock: 50,
+        commission: 10,
+        description: "Vanilla-sweetened milk marked with espresso and finished with a drizzle of house caramel.",
+      },
+      {
+        name: "Americano",
+        slug: "americano",
+        category: "Coffee",
+        price: 120,
+        stock: 60,
+        commission: 10,
+        description: "Two shots of our house espresso topped with hot water. Bold, clean and simple.",
+      },
+      {
+        name: "Cold Brew (1L)",
+        slug: "cold-brew-1l",
+        category: "Coffee",
+        price: 380,
+        stock: 20,
+        commission: 12,
+        description: "Steeped for 18 hours for a smooth, low-acid brew. One liter to share or to keep in the fridge.",
+      },
+      {
+        name: "Benguet Arabica Beans (250g)",
+        slug: "benguet-arabica-beans",
+        category: "Coffee",
+        price: 450,
+        stock: 25,
+        commission: 12,
+        description: "Whole Arabica beans from Benguet farms, medium roast, with notes of chocolate and citrus.",
+      },
+      {
+        name: "Matcha Latte",
+        slug: "matcha-latte",
+        category: "Tea & Non-Coffee",
+        price: 180,
+        stock: 40,
+        commission: 10,
+        description: "Stone-ground Japanese matcha whisked with fresh milk, lightly sweetened, served iced or hot.",
+      },
+      {
+        name: "Iced Dark Chocolate",
+        slug: "iced-dark-chocolate",
+        category: "Tea & Non-Coffee",
+        price: 160,
+        stock: 40,
+        commission: 10,
+        description: "Rich dark chocolate blended with cold milk over ice. A coffee-free treat for any time of day.",
+      },
+      {
+        name: "Strawberry Milk",
+        slug: "strawberry-milk",
+        category: "Tea & Non-Coffee",
+        price: 150,
+        stock: 40,
+        commission: 10,
+        description: "Fresh milk over a homemade strawberry compote with real fruit bits. Sweet, pink and creamy.",
+      },
+      {
+        name: "Calamansi Honey Tea",
+        slug: "calamansi-honey-tea",
+        category: "Tea & Non-Coffee",
+        price: 130,
+        stock: 40,
+        commission: 10,
+        description: "Black tea with freshly squeezed calamansi and wild honey. Bright, tangy and soothing.",
+      },
+    ],
+  },
+  {
+    storeName: "Sweet Crumbs Bakery",
+    slug: "sweet-crumbs-bakery",
+    description: "Home-style cakes, pastries, and Filipino bakery favorites baked daily.",
+    status: "APPROVED",
+    owner: { firstName: "Sweet Crumbs", lastName: "Owner", email: "sweetcrumbs@jcbstore.test" },
+    phone: "09170000002",
+    products: [
+      {
+        name: "Ube Cheesecake",
+        slug: "ube-cheesecake",
+        category: "Cakes & Desserts",
+        price: 950,
+        stock: 8,
+        commission: 10,
+        description: "Creamy ube cheesecake on a buttery graham crust, topped with ube halaya. Whole 8-inch cake.",
+      },
+      {
+        name: "Chocolate Moist Cake (slice)",
+        slug: "chocolate-moist-cake",
+        category: "Cakes & Desserts",
+        price: 140,
+        stock: 30,
+        commission: 10,
+        description: "A generous slice of soft, fudgy chocolate cake covered in glossy chocolate ganache.",
+      },
+      {
+        name: "Mango Graham Float",
+        slug: "mango-graham-float",
+        category: "Cakes & Desserts",
+        price: 320,
+        stock: 15,
+        commission: 10,
+        description: "Layers of sweet Carabao mango, graham crackers and chilled cream. Serves four.",
+      },
+      {
+        name: "Leche Flan",
+        slug: "leche-flan",
+        category: "Cakes & Desserts",
+        price: 180,
+        stock: 20,
+        commission: 10,
+        description: "Silky egg custard steamed the classic way and topped with golden caramel syrup.",
+      },
+      {
+        name: "Tiramisu Cup",
+        slug: "tiramisu-cup",
+        category: "Cakes & Desserts",
+        price: 160,
+        stock: 25,
+        commission: 10,
+        description: "Coffee-soaked ladyfingers and mascarpone cream dusted with cocoa, in a single-serve cup.",
+      },
+      {
+        name: "Red Velvet Cupcakes (6)",
+        slug: "red-velvet-cupcakes",
+        category: "Cakes & Desserts",
+        price: 390,
+        stock: 15,
+        commission: 10,
+        description: "Six soft red velvet cupcakes piped with tangy cream cheese frosting. Great for sharing.",
+      },
+      {
+        name: "Butter Croissant",
+        slug: "butter-croissant",
+        category: "Pastries & Bread",
+        price: 95,
+        stock: 40,
+        commission: 10,
+        description: "Flaky, golden croissant made with real butter and laminated by hand. Best warmed up.",
+      },
+      {
+        name: "Ensaymada (6)",
+        slug: "ensaymada",
+        category: "Pastries & Bread",
+        price: 360,
+        stock: 20,
+        commission: 10,
+        description: "Six soft brioche ensaymada topped with butter, sugar and grated cheese. A merienda classic.",
+      },
+      {
+        name: "Cinnamon Roll",
+        slug: "cinnamon-roll",
+        category: "Pastries & Bread",
+        price: 110,
+        stock: 30,
+        commission: 10,
+        description: "Pillowy roll swirled with brown sugar and cinnamon, finished with a vanilla glaze.",
+      },
+      {
+        name: "Banana Bread Loaf",
+        slug: "banana-bread-loaf",
+        category: "Pastries & Bread",
+        price: 280,
+        stock: 15,
+        commission: 10,
+        description: "Moist banana bread made with ripe lakatan bananas and toasted walnuts. One full loaf.",
+      },
+      {
+        name: "Chocolate Chip Cookies (12)",
+        slug: "chocolate-chip-cookies",
+        category: "Pastries & Bread",
+        price: 350,
+        stock: 20,
+        commission: 10,
+        description: "A dozen chewy cookies loaded with dark chocolate chips and a pinch of sea salt.",
+      },
+      {
+        name: "Pan de Sal (10)",
+        slug: "pan-de-sal",
+        category: "Pastries & Bread",
+        price: 60,
+        stock: 0,
+        commission: 10,
+        description: "Ten soft, lightly sweet bread rolls rolled in breadcrumbs, baked fresh every morning.",
+      },
+    ],
+  },
+  {
+    storeName: "Habi Home & Living",
+    slug: "habi-home-and-living",
+    description: "Handwoven and handmade pieces for a warm, simple home.",
+    status: "APPROVED",
+    owner: { firstName: "Habi", lastName: "Owner", email: "habi@jcbstore.test" },
+    phone: "09170000003",
+    products: [
+      {
+        name: "Rattan Storage Basket",
+        slug: "rattan-storage-basket",
+        category: "Home & Living",
+        price: 650,
+        stock: 15,
+        commission: 15,
+        description: "Handwoven rattan basket with sturdy handles, made for blankets, toys or laundry.",
+      },
+      {
+        name: "Terracotta Plant Pot",
+        slug: "terracotta-plant-pot",
+        category: "Home & Living",
+        price: 380,
+        stock: 25,
+        commission: 15,
+        description: "Unglazed terracotta pot with a drainage hole and saucer. Fits a 6-inch plant.",
+      },
+      {
+        name: "Ceramic Mug Set (2)",
+        slug: "ceramic-mug-set",
+        category: "Home & Living",
+        price: 520,
+        stock: 20,
+        commission: 15,
+        description: "Two hand-thrown stoneware mugs with a speckled glaze. Each holds about 350 ml.",
+      },
+      {
+        name: "Linen Throw Pillow",
+        slug: "linen-throw-pillow",
+        category: "Home & Living",
+        price: 590,
+        stock: 15,
+        commission: 15,
+        description: "Soft washed-linen pillow cover with a plump insert. 18 by 18 inches, in natural oat.",
+      },
+      {
+        name: "Scented Soy Candle",
+        slug: "scented-soy-candle",
+        category: "Home & Living",
+        price: 350,
+        stock: 30,
+        commission: 15,
+        description: "Hand-poured soy wax candle with notes of sampaguita and white tea. Burns for 40 hours.",
+      },
+      {
+        name: "Woven Placemats (4)",
+        slug: "woven-placemats",
+        category: "Home & Living",
+        price: 480,
+        stock: 20,
+        commission: 15,
+        description: "Four round placemats woven from natural seagrass by local weavers. Easy to wipe clean.",
+      },
+      {
+        name: "Wooden Serving Board",
+        slug: "wooden-serving-board",
+        category: "Home & Living",
+        price: 720,
+        stock: 10,
+        commission: 15,
+        description: "Acacia wood board for cheese, bread or charcuterie, finished with food-safe oil.",
+      },
+      {
+        name: "Abaca Table Runner",
+        slug: "abaca-table-runner",
+        category: "Home & Living",
+        price: 850,
+        stock: 10,
+        commission: 15,
+        description: "Handwoven abaca runner with a subtle natural texture. 180 cm long, for a six-seater table.",
+      },
+    ],
+  },
+  {
+    storeName: "Lakad Lifestyle",
+    slug: "lakad-lifestyle",
+    description: "Everyday wear and accessories made for slow, easy days.",
+    status: "APPROVED",
+    owner: { firstName: "Lakad", lastName: "Owner", email: "lakad@jcbstore.test" },
+    phone: "09170000004",
+    products: [
+      {
+        name: "Canvas Tote Bag",
+        slug: "canvas-tote-bag",
+        category: "Fashion & Accessories",
+        price: 450,
+        stock: 30,
+        commission: 15,
+        description: "Heavy cotton canvas tote with an inside pocket. Big enough for a laptop and groceries.",
+      },
+      {
+        name: "Woven Abaca Bag",
+        slug: "woven-abaca-bag",
+        category: "Fashion & Accessories",
+        price: 1250,
+        stock: 10,
+        commission: 15,
+        description: "Structured shoulder bag handwoven from abaca fiber, lined and closed with a magnetic snap.",
+      },
+      {
+        name: "Leather Bifold Wallet",
+        slug: "leather-bifold-wallet",
+        category: "Fashion & Accessories",
+        price: 890,
+        stock: 15,
+        commission: 15,
+        description: "Slim full-grain leather wallet with six card slots and a bill compartment.",
+      },
+      {
+        name: "Straw Sun Hat",
+        slug: "straw-sun-hat",
+        category: "Fashion & Accessories",
+        price: 550,
+        stock: 15,
+        commission: 15,
+        description: "Wide-brim straw hat with a cotton band. Light, breathable and made for beach days.",
+      },
+      {
+        name: "Linen Button-Up Shirt",
+        slug: "linen-button-up-shirt",
+        category: "Fashion & Accessories",
+        price: 1100,
+        stock: 12,
+        commission: 15,
+        description: "Relaxed-fit linen shirt that stays cool in the heat. Coconut-shell buttons, unisex sizing.",
+      },
+      {
+        name: "Beaded Bracelet",
+        slug: "beaded-bracelet",
+        category: "Fashion & Accessories",
+        price: 250,
+        stock: 40,
+        commission: 15,
+        description: "Stretch bracelet of wooden and glass beads, strung by hand. One size fits most wrists.",
+      },
+      {
+        name: "Leather Sandals",
+        slug: "leather-sandals",
+        category: "Fashion & Accessories",
+        price: 1450,
+        stock: 10,
+        commission: 15,
+        description: "Handmade leather slides with a cushioned footbed and rubber sole, crafted in Marikina.",
+      },
+      {
+        name: "Bucket Hat",
+        slug: "bucket-hat",
+        category: "Fashion & Accessories",
+        price: 390,
+        stock: 25,
+        commission: 15,
+        description: "Soft cotton twill bucket hat that folds flat for travel. Shade for city walks.",
+      },
+    ],
+  },
+  {
+    storeName: "Gadget Nook",
+    slug: "gadget-nook",
+    description: "Practical tech accessories for work, study, and play.",
+    status: "APPROVED",
+    owner: { firstName: "Gadget Nook", lastName: "Owner", email: "gadgetnook@jcbstore.test" },
+    phone: "09170000005",
+    products: [
+      {
+        name: "Wireless Earbuds",
+        slug: "wireless-earbuds",
+        category: "Tech Accessories",
+        price: 1890,
+        stock: 20,
+        commission: 5,
+        description: "Bluetooth 5.3 earbuds with up to 24 hours of battery including the charging case.",
+      },
+      {
+        name: "Bluetooth Speaker",
+        slug: "bluetooth-speaker",
+        category: "Tech Accessories",
+        price: 1650,
+        stock: 15,
+        commission: 5,
+        description: "Water-resistant portable speaker with deep bass and 12 hours of playtime.",
+      },
+      {
+        name: "Power Bank 10,000mAh",
+        slug: "power-bank-10000mah",
+        category: "Tech Accessories",
+        price: 990,
+        stock: 25,
+        commission: 5,
+        description: "Slim 10,000 mAh power bank with USB-C fast charging. Charges most phones twice.",
+      },
+      {
+        name: "USB-C Fast Charger",
+        slug: "usb-c-fast-charger",
+        category: "Tech Accessories",
+        price: 650,
+        stock: 30,
+        commission: 5,
+        description: "Compact 30 W USB-C wall charger for phones, tablets and small laptops.",
+      },
+      {
+        name: 'Laptop Sleeve 14"',
+        slug: "laptop-sleeve-14",
+        category: "Tech Accessories",
+        price: 780,
+        stock: 15,
+        commission: 5,
+        description: "Padded felt sleeve for 14-inch laptops, with a front pocket for the charger.",
+      },
+      {
+        name: "LED Desk Lamp",
+        slug: "led-desk-lamp",
+        category: "Tech Accessories",
+        price: 1200,
+        stock: 12,
+        commission: 5,
+        description: "Dimmable LED desk lamp with three color temperatures and a USB charging port.",
+      },
+      {
+        name: "Mechanical Keyboard",
+        slug: "mechanical-keyboard",
+        category: "Tech Accessories",
+        price: 2950,
+        stock: 8,
+        commission: 5,
+        description: "Compact 75% mechanical keyboard with hot-swappable switches and white backlight.",
+      },
+      {
+        name: "Clear Phone Case",
+        slug: "clear-phone-case",
+        category: "Tech Accessories",
+        price: 290,
+        stock: 50,
+        commission: 5,
+        description: "Shock-absorbing clear case that resists yellowing. Raised edges protect the camera.",
+      },
+    ],
+  },
+  {
+    storeName: "Lola Nena's Kakanin",
+    slug: "lola-nenas-kakanin",
+    description: "Traditional Filipino rice cakes made the old way.",
+    status: "PENDING",
+    owner: { firstName: "Nena", lastName: "Santos", email: "lolanena@jcbstore.test" },
+    phone: "09170000006",
+    products: [],
+  },
+];
+
+/** The image of a seeded product: a file in public/ (docs/seed-data.md section 1). */
+export const seedImageUrl = (merchantSlug: string, productSlug: string) =>
+  `/images/products/${merchantSlug}/${productSlug}.webp`;

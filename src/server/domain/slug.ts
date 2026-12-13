@@ -18,6 +18,7 @@ export function slugify(name: string): string {
     .replace(/\p{M}/gu, "")
     .toLowerCase()
     .replace(/&/g, " and ")
+    .replace(/['’]/g, "") // "Nena's" → "nenas", not "nena-s"
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
   if (slug.length <= SLUG_MAX) return slug;

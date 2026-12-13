@@ -443,18 +443,18 @@ Status only moves forward; the merchant cannot skip or go back.
 
 ## 7. Environment Variables
 
-| Name                      | Used for                             | Where                    |
-| ------------------------- | ------------------------------------ | ------------------------ |
-| `DATABASE_URL`            | Pooled DB connection (app)           | Vercel (Neon)            |
-| `DATABASE_URL_UNPOOLED`   | Direct DB connection (migrations)    | Vercel (Neon)            |
-| `BETTER_AUTH_SECRET`      | Session signing                      | Vercel                   |
-| `BETTER_AUTH_URL`         | App base URL                         | Vercel (per environment) |
-| `PAYMONGO_SECRET_KEY`     | Server API calls (`sk_test_...`)     | Vercel                   |
-| `PAYMONGO_PUBLIC_KEY`     | If needed on client (`pk_test_...`)  | Vercel                   |
-| `PAYMONGO_WEBHOOK_SECRET` | Verify webhook signatures            | Vercel                   |
-| `REFERRAL_HASH_SALT`      | Hash visitor IPs                     | Vercel                   |
-| `SEED_DEMO_PASSWORD`      | Password of all seeded demo accounts | Local and preview only   |
-| `BLOB_READ_WRITE_TOKEN`   | Product image uploads (Vercel Blob)  | Vercel (Blob store)      |
+| Name                      | Used for                                                                | Where                                         |
+| ------------------------- | ----------------------------------------------------------------------- | --------------------------------------------- |
+| `DATABASE_URL`            | Pooled DB connection (app)                                              | Vercel (Neon)                                 |
+| `DATABASE_URL_UNPOOLED`   | Direct DB connection (migrations)                                       | Vercel (Neon)                                 |
+| `BETTER_AUTH_SECRET`      | Session signing                                                         | Vercel                                        |
+| `BETTER_AUTH_URL`         | App base URL                                                            | Vercel (per environment)                      |
+| `PAYMONGO_SECRET_KEY`     | Server API calls (`sk_test_...`)                                        | Vercel                                        |
+| `PAYMONGO_PUBLIC_KEY`     | If needed on client (`pk_test_...`)                                     | Vercel                                        |
+| `PAYMONGO_WEBHOOK_SECRET` | Verify webhook signatures                                               | Vercel                                        |
+| `REFERRAL_HASH_SALT`      | Hash visitor IPs                                                        | Vercel                                        |
+| `SEED_DEMO_PASSWORD`      | Password of the seeded merchant accounts (16+ characters in production) | Local; passed by hand when seeding production |
+| `BLOB_READ_WRITE_TOKEN`   | Product image uploads (Vercel Blob)                                     | Vercel (Blob store)                           |
 
 All names (without values) are listed in `.env.example`.
 
@@ -486,3 +486,4 @@ All names (without values) are listed in `.env.example`.
 | 1.7     | Dec 13, 2026 | Merchant application at `/account/become-merchant`; store name unique ignoring case; rejected applicants can apply again; admins cannot apply; mobile numbers stored as `09XXXXXXXXX`; `StatusBadge` follows docs/05 2.5    | US-06, FR-MER-01, FR-MER-02                                          |
 | 1.8     | Dec 13, 2026 | Merchant review: `/admin/merchants`, status transitions, `reviewedById`/`reviewedAt`, `rejectionReason` used as the status reason, no `MERCHANT` role                                                                       | US-07, FR-ADM-01                                                     |
 | 1.9     | Dec 13, 2026 | Merchant products: `/merchant/products`, `Product` gets `merchantId`, `imageUrls`, `isActive`, docs field names; `Setting` table (one row); images on Vercel Blob; store shows only active products of approved merchants   | US-08, FR-MER-03/04/05                                               |
+| 1.10    | Dec 14, 2026 | Seed (US-09): settings, categories, 6 merchants with owner accounts and 45 products from `docs/seed-data.md`; create-only and idempotent; no admin, customer or affiliate accounts; `npm run db:seed:production`            | US-09, NFR-DATA-04                                                   |

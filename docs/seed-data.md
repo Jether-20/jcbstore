@@ -2,8 +2,8 @@
 
 |             |                                    |
 | ----------- | ---------------------------------- |
-| **Version** | 1.0                                |
-| **Date**    | December 9, 2026                   |
+| **Version** | 1.1                                |
+| **Date**    | December 14, 2026                  |
 | **Used by** | US-09 (Sprint 1), TS-13 (Sprint 5) |
 
 ---
@@ -13,7 +13,9 @@
 - Users are created **through the Better Auth API** so passwords are hashed correctly. Never insert password hashes directly.
 - All demo accounts use the password from the `SEED_DEMO_PASSWORD` environment variable. It is never hardcoded.
 - All emails use the reserved `.test` domain.
-- The seed is **idempotent**: running it twice creates no duplicates (upsert by email, slug, and code).
+- The seed is **idempotent**: it only creates what is missing (by email and slug), so running it twice creates no duplicates and never overwrites edits.
+- Only the merchant owner accounts below are seeded (v1.1). The admin is a real account promoted with `npm run admin:promote`; the customer and affiliate accounts in section 3 are created by TS-13 when it needs them.
+- Other accounts are never changed. An existing `.test` account that `SEED_DEMO_PASSWORD` does not log in is skipped.
 - Money in pesos below; store as centavos. Rates in percent below; store as basis points.
 - Images: `public/images/products/<merchant-slug>/<product-slug>.webp`
 

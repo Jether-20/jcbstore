@@ -36,21 +36,46 @@ Requires Node.js 22 or newer and a Postgres database (for example Neon).
 | `npm run db:generate`              | Regenerate the Prisma Client in `src/generated/prisma` (also runs on `npm install`)                                                                              |
 | `npm run db:migrate`               | Development: apply pending migrations; after editing `prisma/schema.prisma`, add `-- --name <change>` to create a new one                                        |
 | `npm run db:deploy`                | Production: apply pending migrations without prompts                                                                                                             |
-| `npm run db:seed`                  | Add the admin account and the categories (needs `SEED_DEMO_PASSWORD`; safe to re-run). US-09 adds merchants and products                                         |
+| `npm run db:seed`                  | Add the demo store from `docs/seed-data.md`: settings, categories, 6 merchants and 45 products (needs `SEED_DEMO_PASSWORD`; safe to re-run)                      |
+| `npm run db:seed:production`       | The same seed for production: needs a 16+ character `SEED_DEMO_PASSWORD` and asks you to type the database host first                                            |
 | `npm run admin:promote -- <email>` | Make an existing account an admin (used once for production; see below)                                                                                          |
 | `npm run db:studio`                | Browse the database in Prisma Studio                                                                                                                             |
 | `npm run auth:generate`            | Write Better Auth's expected models to `prisma/better-auth-reference.prisma` to compare with `prisma/schema.prisma` after changing Better Auth config or plugins |
 
-### Demo accounts
+### Demo merchants
 
-All demo accounts use the password in `SEED_DEMO_PASSWORD` (set it in `.env.local`; never commit it).
+The seed creates only the merchant owner accounts, all with the password in `SEED_DEMO_PASSWORD`
+(set it in `.env.local`; never commit it). It never creates an admin and never touches other
+accounts: make your own account an admin with `npm run admin:promote` (see below).
 
-| Role  | Email                 |
-| ----- | --------------------- |
-| Admin | `admin@jcbstore.test` |
+| Store               | Email                       | Status   | Products |
+| ------------------- | --------------------------- | -------- | -------- |
+| Brew Haven Coffee   | `brewhaven@jcbstore.test`   | Approved | 9        |
+| Sweet Crumbs Bakery | `sweetcrumbs@jcbstore.test` | Approved | 12       |
+| Habi Home & Living  | `habi@jcbstore.test`        | Approved | 8        |
+| Lakad Lifestyle     | `lakad@jcbstore.test`       | Approved | 8        |
+| Gadget Nook         | `gadgetnook@jcbstore.test`  | Approved | 8        |
+| Lola Nena's Kakanin | `lolanena@jcbstore.test`    | Pending  | —        |
 
-Until US-09 seeds the store, add products as a merchant: register, apply at `/account/become-merchant`,
-approve the application as the admin at `/admin/merchants`, then use `/merchant/products`.
+The seed only creates what is missing, so running it again changes nothing and keeps edits made
+during a demo. An existing `.test` account that `SEED_DEMO_PASSWORD` does not log in is skipped
+(someone else registered it), and so is a store name or product slug another merchant already uses.
+
+### Seeding production
+
+Production is seeded once, after the migrations are deployed:
+
+1. Back up the production database (a Neon branch or snapshot).
+2. Pull the variables: `vercel env pull .env.production.local --environment=production`.
+3. Run the seed against production with a strong password (16+ characters, not the development one):
+
+   ```bash
+   DATABASE_URL="<production DATABASE_URL_UNPOOLED>" SEED_DEMO_PASSWORD="<strong password>" npm run db:seed:production
+   ```
+
+   It shows the database host and continues only if you type it back.
+
+4. Delete `.env.production.local` and check `/products` on the live site.
 
 ### Product images (Vercel Blob)
 

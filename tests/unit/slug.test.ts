@@ -4,13 +4,15 @@ import { nextFreeSlug, SLUG_MAX, slugify } from "@/server/domain/slug";
 describe("slugify", () => {
   it.each([
     ["Coffee", "coffee"],
+    ["Lola Nena's Kakanin", "lola-nenas-kakanin"],
+    ["Mang Inasal’s Grill", "mang-inasals-grill"],
     ["Tea & Non-Coffee", "tea-and-non-coffee"],
     ["Fashion & Accessories", "fashion-and-accessories"],
     ["Café", "cafe"],
     ["Ñapa  Deals", "napa-deals"],
     ["  Home   & Living  ", "home-and-living"],
     ["Kids' Toys", "kids-toys"],
-    ["Ma. Clara's", "ma-clara-s"],
+    ["Ma. Clara's", "ma-claras"],
     ["4K TVs", "4k-tvs"],
     ["---Hello---", "hello"],
   ])("%j → %j", (name, slug) => {

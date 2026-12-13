@@ -121,6 +121,7 @@
 
 - Admin can create, rename, and list categories
 - Category names are unique; a slug is generated
+- Names are unique ignoring case; renaming a category changes its slug; categories cannot be deleted in v1
 
 **US-06** — _As a customer, I want to apply as a merchant, so that I can sell on jcbstore._
 
@@ -339,3 +340,4 @@ If a sprint runs late, drop its **Should** and **Could** stories first and move 
 | 1.1     | Dec 9, 2026  | US-09 updated to follow `seed-data.md` (5 approved + 1 pending merchant, 45 products); added TS-13 demo activity seed | Final seed plan                              |
 | 1.2     | Dec 11, 2026 | US-02: added login lock, remember me, forgot password placeholder, logout in account menu                             | Product Owner decision during US-02 planning |
 | 1.3     | Dec 12, 2026 | Added US-03a personal information and US-03b profile picture                                                          | Product Owner decision after US-03           |
+| 1.4     | Dec 13, 2026 | US-05: names unique ignoring case, slug follows renames, no delete in v1                                              | Product Owner decision during US-05 planning |

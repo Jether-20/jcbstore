@@ -158,7 +158,12 @@ erDiagram
 | rejectionReason | String?                 |                                       |
 | approvedAt      | DateTime?               |                                       |
 
-**Category**: `id`, `name` (unique), `slug` (unique)
+**Category**: `id`, `name` (unique ignoring case: index on `lower(name)`), `slug` (unique), `createdAt`, `updatedAt`
+
+- Managed by admins at `/admin/categories` (US-05): create, rename, list with product counts. No delete or deactivate in v1.
+- Name: trimmed, spaces collapsed, NFC; 2–40 characters; starts with a letter; letters, digits, spaces and `& - ' ’ , .`.
+- Slug is generated from the name by `server/domain/slug.ts` (accents removed, `&` → `and`, other characters → `-`, max 60) and changes when the category is renamed. A name with an empty slug is rejected.
+- `Product.categoryId` uses `onDelete: Restrict`: a category that has products cannot be deleted.
 
 **Product**
 
@@ -423,16 +428,17 @@ Status only moves forward; the merchant cannot skip or go back.
 
 ## 7. Environment Variables
 
-| Name                      | Used for                            | Where                    |
-| ------------------------- | ----------------------------------- | ------------------------ |
-| `DATABASE_URL`            | Pooled DB connection (app)          | Vercel (Neon)            |
-| `DATABASE_URL_UNPOOLED`   | Direct DB connection (migrations)   | Vercel (Neon)            |
-| `BETTER_AUTH_SECRET`      | Session signing                     | Vercel                   |
-| `BETTER_AUTH_URL`         | App base URL                        | Vercel (per environment) |
-| `PAYMONGO_SECRET_KEY`     | Server API calls (`sk_test_...`)    | Vercel                   |
-| `PAYMONGO_PUBLIC_KEY`     | If needed on client (`pk_test_...`) | Vercel                   |
-| `PAYMONGO_WEBHOOK_SECRET` | Verify webhook signatures           | Vercel                   |
-| `REFERRAL_HASH_SALT`      | Hash visitor IPs                    | Vercel                   |
+| Name                      | Used for                             | Where                    |
+| ------------------------- | ------------------------------------ | ------------------------ |
+| `DATABASE_URL`            | Pooled DB connection (app)           | Vercel (Neon)            |
+| `DATABASE_URL_UNPOOLED`   | Direct DB connection (migrations)    | Vercel (Neon)            |
+| `BETTER_AUTH_SECRET`      | Session signing                      | Vercel                   |
+| `BETTER_AUTH_URL`         | App base URL                         | Vercel (per environment) |
+| `PAYMONGO_SECRET_KEY`     | Server API calls (`sk_test_...`)     | Vercel                   |
+| `PAYMONGO_PUBLIC_KEY`     | If needed on client (`pk_test_...`)  | Vercel                   |
+| `PAYMONGO_WEBHOOK_SECRET` | Verify webhook signatures            | Vercel                   |
+| `REFERRAL_HASH_SALT`      | Hash visitor IPs                     | Vercel                   |
+| `SEED_DEMO_PASSWORD`      | Password of all seeded demo accounts | Local and preview only   |
 
 All names (without values) are listed in `.env.example`.
 
@@ -452,11 +458,12 @@ All names (without values) are listed in `.env.example`.
 
 ## 9. Change Log
 
-| Version | Date         | Change                                                                                                                                          | Reason                                                               |
-| ------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| 1.0     | Dec 9, 2026  | Initial system design                                                                                                                           | Based on SRS v1.1                                                    |
-| 1.1     | Dec 9, 2026  | IDs changed from CUID to UUID v7 (native `uuid` type)                                                                                           | Product Owner decision: standard format, better PostgreSQL support   |
-| 1.2     | Dec 11, 2026 | Added `LoginThrottle` table, login brute-force lock, `/forgot-password` placeholder                                                             | US-02, NFR-SEC-09                                                    |
-| 1.3     | Dec 12, 2026 | Route protection: `proxy.ts` cookie filter, server guards, API 401/403, profiles                                                                | US-04; "become affiliate" page moved from `/affiliate` to `/account` |
-| 1.4     | Dec 12, 2026 | `/account/profile` edits first and last name (letters, spaces, `' ’ - .`, max 50 each); toasts (Sonner)                                         | US-03, FR-AUTH-03                                                    |
-| 1.5     | Dec 12, 2026 | User gets `middleName`, `birthDate`, `maritalStatus`; profile form at `/account/profile`; personal information visible to owner and admins only | US-03a, FR-AUTH-08                                                   |
+| Version | Date         | Change                                                                                                                                                                                                                      | Reason                                                               |
+| ------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| 1.0     | Dec 9, 2026  | Initial system design                                                                                                                                                                                                       | Based on SRS v1.1                                                    |
+| 1.1     | Dec 9, 2026  | IDs changed from CUID to UUID v7 (native `uuid` type)                                                                                                                                                                       | Product Owner decision: standard format, better PostgreSQL support   |
+| 1.2     | Dec 11, 2026 | Added `LoginThrottle` table, login brute-force lock, `/forgot-password` placeholder                                                                                                                                         | US-02, NFR-SEC-09                                                    |
+| 1.3     | Dec 12, 2026 | Route protection: `proxy.ts` cookie filter, server guards, API 401/403, profiles                                                                                                                                            | US-04; "become affiliate" page moved from `/affiliate` to `/account` |
+| 1.4     | Dec 12, 2026 | `/account/profile` edits first and last name (letters, spaces, `' ’ - .`, max 50 each); toasts (Sonner)                                                                                                                     | US-03, FR-AUTH-03                                                    |
+| 1.5     | Dec 12, 2026 | User gets `middleName`, `birthDate`, `maritalStatus`; profile form at `/account/profile`; personal information visible to owner and admins only                                                                             | US-03a, FR-AUTH-08                                                   |
+| 1.6     | Dec 13, 2026 | `Category` table (case-insensitive unique name, generated slug); `Product.category` text replaced by `categoryId` (Restrict); admin sidebar layout; production admin made with `npm run admin:promote` (no stored password) | US-05, FR-ADM-03                                                     |

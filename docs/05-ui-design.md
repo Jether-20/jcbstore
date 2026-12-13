@@ -244,6 +244,7 @@ Sizes: `sm` (32px), `md` (40px, default), `lg` (48px, checkout). Loading state s
 | Merchant products     | Add your first product to start selling.              | Add product        |
 | Merchant orders       | No orders yet. Share your store link!                 | Copy store link    |
 | Affiliate commissions | No commissions yet. Share your link to start earning. | Copy referral link |
+| Admin categories      | No categories yet.                                    | Add category       |
 
 **Icons:** Lucide (comes with shadcn/ui), 16px in buttons, 20px in nav.
 
@@ -449,7 +450,8 @@ Checkout                                Payment result
 
 ## 11. Change Log
 
-| Version | Date        | Change                                                                                                                    | Reason                                                     |
-| ------- | ----------- | ------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| 1.0     | Dec 9, 2026 | Initial UI design: Refactoring UI principles, warm café palette, components, wireframes                                   | Sprint 0                                                   |
-| 1.1     | Dec 9, 2026 | Home hero changed to split layout with portrait image; hero copy updated for a general store (food + home, fashion, tech) | Final hero image is portrait; store is no longer food-only |
+| Version | Date         | Change                                                                                                                    | Reason                                                     |
+| ------- | ------------ | ------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| 1.0     | Dec 9, 2026  | Initial UI design: Refactoring UI principles, warm café palette, components, wireframes                                   | Sprint 0                                                   |
+| 1.1     | Dec 9, 2026  | Home hero changed to split layout with portrait image; hero copy updated for a general store (food + home, fashion, tech) | Final hero image is portrait; store is no longer food-only |
+| 1.2     | Dec 13, 2026 | Added the admin categories empty state                                                                                    | US-05                                                      |

@@ -26,14 +26,21 @@ export async function setRole(email: string, role: "CUSTOMER" | "ADMIN") {
   await db().query(`UPDATE "user" SET role = $2::"Role" WHERE email = $1`, [email, role]);
 }
 
-export async function setMerchantStatus(email: string, status: ProfileStatus) {
+/**
+ * Give the user a merchant profile with this status (store name unique per user). A rejection
+ * reason is saved only for REJECTED.
+ */
+export async function setMerchantStatus(email: string, status: ProfileStatus, rejectionReason?: string) {
   const id = await userId(email);
   await db().query(
-    `INSERT INTO merchant_profiles (id, user_id, store_name, slug, description, contact_number, gcash_number, status, approved_at)
-     VALUES ($1, $2::uuid, 'E2E Store', 'e2e-' || $2::text, 'Created by an e2e test.', '09170000000', '09170000000',
-             $3::"ProfileStatus", CASE WHEN $3::text = 'APPROVED' THEN now() END)
-     ON CONFLICT (user_id) DO UPDATE SET status = EXCLUDED.status, approved_at = EXCLUDED.approved_at, updated_at = now()`,
-    [randomUUID(), id, status],
+    `INSERT INTO merchant_profiles (id, user_id, store_name, slug, description, contact_number, gcash_number, status,
+                                    rejection_reason, approved_at)
+     VALUES ($1, $2::uuid, 'E2E Store ' || $2::text, 'e2e-' || $2::text, 'Created by an e2e test.', '09170000000',
+             '09170000000', $3::"ProfileStatus", CASE WHEN $3::text = 'REJECTED' THEN $4 END,
+             CASE WHEN $3::text = 'APPROVED' THEN now() END)
+     ON CONFLICT (user_id) DO UPDATE SET status = EXCLUDED.status, rejection_reason = EXCLUDED.rejection_reason,
+       approved_at = EXCLUDED.approved_at, updated_at = now()`,
+    [randomUUID(), id, status, rejectionReason ?? null],
   );
 }
 

@@ -16,6 +16,11 @@
   --color-danger-50: var(--danger-50);
   --color-danger-600: var(--danger-600);
   --color-danger-800: var(--danger-800);
+  --color-warning-50: var(--warning-50);
+  --color-warning-800: var(--warning-800);
+  --color-info-50: var(--info-50);
+  --color-info-800: var(--info-800);
+  --color-neutral-700: var(--neutral-700);
   --color-primary-50: var(--primary-50);
   --color-primary-700: var(--primary-700);
   --color-neutral-50: var(--neutral-50);
@@ -106,6 +111,10 @@
   --danger-50: #fdeeee;
   --danger-600: #c93b3b;
   --danger-800: #842626;
+  --warning-50: #fef6e6;
+  --warning-800: #7a5306;
+  --info-50: #eef4fc;
+  --info-800: #264b84;
   /* Terracotta and warm gray (docs/05-ui-design.md 2.1, 2.2): dashboard nav and tables */
   --primary-50: #fdf6f1;
   --primary-700: #8f4122;
@@ -113,6 +122,7 @@
   --neutral-100: #f3efea;
   --neutral-200: #e6e0d8;
   --neutral-600: #5e564d;
+  --neutral-700: #463f38;
 }
 
 .dark {

@@ -145,6 +145,11 @@ erDiagram
 | rejectionReason | String?                                             |                                                |
 | approvedAt      | DateTime?                                           |                                                |
 
+- Store names are unique ignoring case (index on `lower(store_name)`); the slug comes from `server/domain/slug.ts`.
+- Applying (US-06) happens at `/account/become-merchant`, because `/merchant/*` is only for approved merchants. The same page shows the status afterwards.
+- Who may apply (`server/domain/merchant.ts`): no profile → apply; `REJECTED` → apply again any number of times, reusing the same row (status back to `PENDING`, reason cleared); `PENDING`, `APPROVED`, `SUSPENDED` → no; `ADMIN` → never.
+- Contact and GCash numbers are Philippine mobile numbers stored as `09XXXXXXXXX` (`server/domain/phone.ts`).
+
 **AffiliateProfile**
 
 | Field           | Type                    | Notes                                 |
@@ -467,3 +472,4 @@ All names (without values) are listed in `.env.example`.
 | 1.4     | Dec 12, 2026 | `/account/profile` edits first and last name (letters, spaces, `' ’ - .`, max 50 each); toasts (Sonner)                                                                                                                     | US-03, FR-AUTH-03                                                    |
 | 1.5     | Dec 12, 2026 | User gets `middleName`, `birthDate`, `maritalStatus`; profile form at `/account/profile`; personal information visible to owner and admins only                                                                             | US-03a, FR-AUTH-08                                                   |
 | 1.6     | Dec 13, 2026 | `Category` table (case-insensitive unique name, generated slug); `Product.category` text replaced by `categoryId` (Restrict); admin sidebar layout; production admin made with `npm run admin:promote` (no stored password) | US-05, FR-ADM-03                                                     |
+| 1.7     | Dec 13, 2026 | Merchant application at `/account/become-merchant`; store name unique ignoring case; rejected applicants can apply again; admins cannot apply; mobile numbers stored as `09XXXXXXXXX`; `StatusBadge` follows docs/05 2.5    | US-06, FR-MER-01, FR-MER-02                                          |

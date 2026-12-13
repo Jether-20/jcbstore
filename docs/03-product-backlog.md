@@ -128,6 +128,9 @@
 - Form: store name, store description, contact number, GCash payout number
 - After submitting, status shows "Pending review"
 - A user cannot submit a second application while one is pending or approved
+- Store names are unique ignoring case; contact and GCash numbers are Philippine mobile numbers
+- A rejected applicant sees the reason and can apply again; a suspended merchant and admins cannot apply
+- A pending application cannot be edited in v1
 
 **US-07** — _As an admin, I want to review merchant applications, so that only trusted sellers join._
 
@@ -334,10 +337,11 @@ If a sprint runs late, drop its **Should** and **Could** stories first and move 
 
 ## Change Log
 
-| Version | Date         | Change                                                                                                                | Reason                                       |
-| ------- | ------------ | --------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| 1.0     | Dec 9, 2026  | Initial backlog                                                                                                       | Based on SRS v1.1                            |
-| 1.1     | Dec 9, 2026  | US-09 updated to follow `seed-data.md` (5 approved + 1 pending merchant, 45 products); added TS-13 demo activity seed | Final seed plan                              |
-| 1.2     | Dec 11, 2026 | US-02: added login lock, remember me, forgot password placeholder, logout in account menu                             | Product Owner decision during US-02 planning |
-| 1.3     | Dec 12, 2026 | Added US-03a personal information and US-03b profile picture                                                          | Product Owner decision after US-03           |
-| 1.4     | Dec 13, 2026 | US-05: names unique ignoring case, slug follows renames, no delete in v1                                              | Product Owner decision during US-05 planning |
+| Version | Date         | Change                                                                                                                            | Reason                                       |
+| ------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| 1.0     | Dec 9, 2026  | Initial backlog                                                                                                                   | Based on SRS v1.1                            |
+| 1.1     | Dec 9, 2026  | US-09 updated to follow `seed-data.md` (5 approved + 1 pending merchant, 45 products); added TS-13 demo activity seed             | Final seed plan                              |
+| 1.2     | Dec 11, 2026 | US-02: added login lock, remember me, forgot password placeholder, logout in account menu                                         | Product Owner decision during US-02 planning |
+| 1.3     | Dec 12, 2026 | Added US-03a personal information and US-03b profile picture                                                                      | Product Owner decision after US-03           |
+| 1.4     | Dec 13, 2026 | US-05: names unique ignoring case, slug follows renames, no delete in v1                                                          | Product Owner decision during US-05 planning |
+| 1.5     | Dec 13, 2026 | US-06: unique store name ignoring case, PH mobile numbers, reapply after rejection, no admin applications, no edits while pending | Product Owner decision during US-06 planning |

@@ -154,9 +154,11 @@
 **US-09** — _As a developer, I want seed data, so that the store looks real and demos are easy._
 
 - Follows `docs/seed-data.md` sections 1–5 exactly
-- Creates settings, 7 categories, 10 demo accounts, 6 merchant profiles (5 approved, 1 pending), 2 affiliate profiles (1 approved, 1 pending), and 45 products with images
+- Creates settings, 7 categories, 6 merchant owner accounts with their merchant profiles (5 approved, 1 pending), and 45 products with images
+- No admin, customer or affiliate accounts: the admin is a real account promoted with `npm run admin:promote`; TS-13 creates the accounts its demo activity needs
 - Users are created through the Better Auth API; all use `SEED_DEMO_PASSWORD`
-- Every demo account can log in after seeding
+- Every merchant owner account can log in after seeding
+- Never changes other accounts; an existing `.test` account the seed password does not log in is skipped
 - Running the seed twice does not create duplicates
 
 ---
@@ -353,3 +355,4 @@ If a sprint runs late, drop its **Should** and **Could** stories first and move 
 | 1.5     | Dec 13, 2026 | US-06: unique store name ignoring case, PH mobile numbers, reapply after rejection, no admin applications, no edits while pending                                                           | Product Owner decision during US-06 planning  |
 | 1.6     | Dec 13, 2026 | US-07: suspend reason, reactivate, audit of decisions, no `MERCHANT` role; hiding suspended merchants' products moved to US-08                                                              | Product Owner decision during US-07 planning  |
 | 1.7     | Dec 13, 2026 | US-08: images are uploaded (Vercel Blob, checked and re-encoded) and stored as URLs; products are deactivated, never deleted; slug fixed at creation; old demo products removed until US-09 | Product Owner decisions during US-08 planning |
+| 1.8     | Dec 14, 2026 | US-09: only merchant owner accounts are seeded (no admin, customer or affiliate demo accounts); the seed only creates what is missing                                                       | Product Owner decision during US-09 planning  |

@@ -5,9 +5,9 @@ import { CircleAlert, ShoppingCart, Trash2 } from "lucide-react";
 import { getCartDetails } from "@/lib/cart";
 import { getCurrentUser } from "@/server/auth/session";
 import { AFFILIATE_RULES, getActiveAffiliateByCode } from "@/lib/affiliate";
-import { formatMoney } from "@/lib/format";
+import { formatPeso } from "@/server/domain/money";
 import { checkoutAction, updateCartItemAction } from "@/lib/actions";
-import { ProductArt } from "@/components/ProductCard";
+import { ProductImage } from "@/components/ProductCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
@@ -50,12 +50,12 @@ export default async function CartPage(props: PageProps<"/cart">) {
           <ul className="divide-y">
             {items.map(({ product, qty, lineTotal }) => (
               <li key={product.id} className="flex flex-wrap items-center gap-4 p-4">
-                <ProductArt product={product} className="w-20 shrink-0 [&>span]:text-3xl" />
+                <ProductImage product={product} sizes="80px" className="w-20 shrink-0 rounded-lg" />
                 <div className="min-w-32 flex-1">
                   <Link href={`/products/${product.slug}`} className="font-medium hover:underline">
                     {product.name}
                   </Link>
-                  <p className="text-sm text-muted-foreground">{formatMoney(product.priceCents)} each</p>
+                  <p className="text-sm text-muted-foreground">{formatPeso(product.priceCentavos)} each</p>
                 </div>
                 <form action={updateCartItemAction} className="flex items-center gap-2">
                   <input type="hidden" name="productId" value={product.id} />
@@ -77,7 +77,7 @@ export default async function CartPage(props: PageProps<"/cart">) {
                     <Trash2 />
                   </Button>
                 </form>
-                <p className="w-24 text-right font-medium">{formatMoney(lineTotal)}</p>
+                <p className="w-24 text-right font-medium">{formatPeso(lineTotal)}</p>
               </li>
             ))}
           </ul>
@@ -91,7 +91,7 @@ export default async function CartPage(props: PageProps<"/cart">) {
         <CardContent className="space-y-3">
           <div className="flex justify-between">
             <span>Subtotal</span>
-            <span>{formatMoney(subtotal)}</span>
+            <span>{formatPeso(subtotal)}</span>
           </div>
           <div className="flex justify-between text-muted-foreground">
             <span>Shipping</span>
@@ -100,7 +100,7 @@ export default async function CartPage(props: PageProps<"/cart">) {
           <Separator />
           <div className="flex justify-between font-semibold">
             <span>Total</span>
-            <span>{formatMoney(subtotal)}</span>
+            <span>{formatPeso(subtotal)}</span>
           </div>
           {referrer && (
             <p className="rounded-lg bg-brand/10 px-3 py-2 text-xs">

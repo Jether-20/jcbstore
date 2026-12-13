@@ -1,0 +1,76 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { LayoutDashboard, Menu, Package } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+
+// docs/05 8.6: Dashboard, Products, Orders, Earnings, Store. The last three come with their stories.
+const ITEMS = [
+  { href: "/merchant", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/merchant/products", label: "Products", icon: Package },
+];
+
+function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
+  const pathname = usePathname();
+  return (
+    <ul className="space-y-1">
+      {ITEMS.map(({ href, label, icon: Icon }) => {
+        // /merchant is active only on itself; other items also for their sub-pages.
+        const active = href === "/merchant" ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
+        return (
+          <li key={href}>
+            <Link
+              href={href}
+              onClick={onNavigate}
+              aria-current={active ? "page" : undefined}
+              className={cn(
+                "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+                active ? "bg-primary-50 text-primary-700" : "text-neutral-600 hover:bg-neutral-100",
+              )}
+            >
+              <Icon className="size-5" aria-hidden />
+              {label}
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** Merchant sidebar (docs/05 8.6): 240px on desktop, a sheet from a menu button on mobile. */
+export function MerchantNav({ storeName }: { storeName: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <nav aria-label="Merchant" className="hidden w-60 shrink-0 md:block">
+        <div className="sticky top-8 rounded-xl border border-neutral-200 bg-white p-3">
+          <p className="truncate px-3 pb-2 text-sm font-semibold text-neutral-900">{storeName}</p>
+          <NavLinks />
+        </div>
+      </nav>
+      <div className="md:hidden">
+        <Sheet open={open} onOpenChange={setOpen}>
+          <SheetTrigger asChild>
+            <Button variant="outline">
+              <Menu aria-hidden />
+              Store menu
+            </Button>
+          </SheetTrigger>
+          <SheetContent side="left" className="w-60 bg-white p-3">
+            <SheetHeader className="px-3">
+              <SheetTitle className="truncate">{storeName}</SheetTitle>
+            </SheetHeader>
+            <nav aria-label="Merchant">
+              <NavLinks onNavigate={() => setOpen(false)} />
+            </nav>
+          </SheetContent>
+        </Sheet>
+      </div>
+    </>
+  );
+}

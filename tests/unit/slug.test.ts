@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SLUG_MAX, slugify } from "@/server/domain/slug";
+import { nextFreeSlug, SLUG_MAX, slugify } from "@/server/domain/slug";
 
 describe("slugify", () => {
   it.each([
@@ -55,5 +55,29 @@ describe("slugify", () => {
     expect(slug.length).toBeLessThanOrEqual(SLUG_MAX);
     expect(slug).toBe("handmade-ceramic-mugs-and-plates-for-everyday-coffee-lovers");
     expect(slugify("a".repeat(80))).toBe("a".repeat(SLUG_MAX));
+  });
+});
+
+describe("nextFreeSlug (US-08)", () => {
+  it("uses the base when it is free", () => {
+    expect(nextFreeSlug("ube-cheesecake", [])).toBe("ube-cheesecake");
+  });
+
+  it("adds -2, -3… when taken", () => {
+    expect(nextFreeSlug("ube-cheesecake", ["ube-cheesecake"])).toBe("ube-cheesecake-2");
+    expect(nextFreeSlug("ube-cheesecake", ["ube-cheesecake", "ube-cheesecake-2"])).toBe("ube-cheesecake-3");
+    expect(nextFreeSlug("ube-cheesecake", ["ube-cheesecake-2"])).toBe("ube-cheesecake");
+  });
+
+  it("uses the fallback for an empty base", () => {
+    expect(nextFreeSlug("", [])).toBe("product");
+    expect(nextFreeSlug("", ["product"])).toBe("product-2");
+  });
+
+  it("never goes past SLUG_MAX", () => {
+    const base = "a".repeat(SLUG_MAX);
+    const slug = nextFreeSlug(base, [base]);
+    expect(slug).toHaveLength(SLUG_MAX);
+    expect(slug.endsWith("-2")).toBe(true);
   });
 });

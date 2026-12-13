@@ -43,7 +43,7 @@ export async function getCartDetails(): Promise<{ items: CartItem[]; subtotal: n
   for (const line of lines) {
     const product = products.get(line.productId);
     if (!product) continue;
-    items.push({ product, qty: line.qty, lineTotal: product.priceCents * line.qty });
+    items.push({ product, qty: line.qty, lineTotal: product.priceCentavos * line.qty });
   }
   return {
     items,

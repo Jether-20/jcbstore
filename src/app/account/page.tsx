@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { checkAffiliate, checkMerchant, requireUser } from "@/server/auth/session";
-import { formatDate, formatMoney } from "@/lib/format";
+import { formatDate } from "@/lib/format";
+import { formatPeso } from "@/server/domain/money";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -70,7 +71,7 @@ export default async function AccountPage() {
                     <TableCell>
                       <StatusBadge status={o.status} />
                     </TableCell>
-                    <TableCell className="px-4 text-right">{formatMoney(o.totalCents)}</TableCell>
+                    <TableCell className="px-4 text-right">{formatPeso(o.totalCents)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>

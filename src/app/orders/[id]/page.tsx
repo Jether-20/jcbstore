@@ -4,7 +4,8 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, CircleCheck } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/server/auth/session";
-import { formatDate, formatMoney, parseId } from "@/lib/format";
+import { formatDate, parseId } from "@/lib/format";
+import { formatPeso } from "@/server/domain/money";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -50,14 +51,14 @@ export default async function OrderPage(props: PageProps<"/orders/[id]">) {
                 <span>
                   {i.name} × {i.qty}
                 </span>
-                <span>{formatMoney(i.unitPriceCents * i.qty)}</span>
+                <span>{formatPeso(i.unitPriceCents * i.qty)}</span>
               </li>
             ))}
           </ul>
           <Separator />
           <div className="flex justify-between font-semibold">
             <span>Total</span>
-            <span>{formatMoney(order.totalCents)}</span>
+            <span>{formatPeso(order.totalCents)}</span>
           </div>
         </CardContent>
       </Card>

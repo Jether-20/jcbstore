@@ -1,55 +1,76 @@
+import Image from "next/image";
 import Link from "next/link";
-import { Plus } from "lucide-react";
+import { ImageOff, Plus } from "lucide-react";
 import type { Product } from "@/lib/products";
-import { formatMoney } from "@/lib/format";
+import { formatPeso } from "@/server/domain/money";
 import { addToCartAction } from "@/lib/actions";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 
-export function ProductArt({ product, className }: { product: Product; className?: string }) {
+/** A product's cover image (the first of its images), square, through next/image (NFR-PERF-02). */
+export function ProductImage({
+  product,
+  sizes,
+  className,
+  priority = false,
+}: {
+  product: Pick<Product, "name" | "imageUrls" | "stock">;
+  sizes: string;
+  className?: string;
+  priority?: boolean;
+}) {
+  const src = product.imageUrls[0];
   return (
-    <div
-      className={cn("flex aspect-square items-center justify-center rounded-lg", className)}
-      style={{
-        background: `linear-gradient(135deg, hsl(${product.hue} 70% 92%), hsl(${(product.hue + 40) % 360} 60% 80%))`,
-      }}
-      aria-hidden
-    >
-      <span className="text-6xl drop-shadow-sm">{product.emoji}</span>
+    <div className={cn("relative aspect-square overflow-hidden rounded-xl bg-neutral-100", className)}>
+      {src ? (
+        <Image
+          src={src}
+          alt={product.name}
+          fill
+          sizes={sizes}
+          priority={priority}
+          className={cn(
+            "object-cover transition-transform duration-200 group-hover/card:scale-[1.03]",
+            product.stock === 0 && "opacity-60",
+          )}
+        />
+      ) : (
+        <ImageOff className="absolute inset-0 m-auto size-8 text-neutral-600" aria-label="No image" />
+      )}
     </div>
   );
 }
 
+/** Product card (docs/05): image, name, store, price, add to cart. */
 export function ProductCard({ product }: { product: Product }) {
+  const soldOut = product.stock === 0;
   return (
-    <Card size="sm">
-      <CardContent className="flex flex-1 flex-col gap-3">
-        <Link href={`/products/${product.slug}`}>
-          <ProductArt product={product} />
+    <article className="group/card flex flex-col gap-3 rounded-xl bg-white p-3 shadow-sm transition-shadow hover:shadow-md">
+      <Link href={`/products/${product.slug}`} className="relative">
+        <ProductImage product={product} sizes="(min-width: 1024px) 25vw, (min-width: 640px) 33vw, 50vw" />
+        {soldOut && (
+          <span className="absolute top-2 left-2 rounded-full bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
+            Out of stock
+          </span>
+        )}
+      </Link>
+      <div className="flex flex-1 flex-col gap-1">
+        <Link
+          href={`/products/${product.slug}`}
+          className="line-clamp-2 text-base font-medium text-neutral-900 hover:underline"
+        >
+          {product.name}
         </Link>
-        <div className="flex flex-1 flex-col gap-1">
-          <p className="text-xs tracking-wide text-muted-foreground uppercase">{product.category.name}</p>
-          <Link href={`/products/${product.slug}`} className="font-medium hover:underline">
-            {product.name}
-          </Link>
-          <div className="mt-auto flex items-center justify-between pt-2">
-            <span className="font-semibold">{formatMoney(product.priceCents)}</span>
-            <form action={addToCartAction}>
-              <input type="hidden" name="productId" value={product.id} />
-              <Button variant="outline" size="sm" disabled={product.stock === 0}>
-                {product.stock === 0 ? (
-                  "Sold out"
-                ) : (
-                  <>
-                    <Plus /> Add
-                  </>
-                )}
-              </Button>
-            </form>
-          </div>
-        </div>
-      </CardContent>
-    </Card>
+        <p className="text-sm text-neutral-600">{product.merchant.storeName}</p>
+        <p className="text-lg font-semibold text-neutral-900 tabular-nums">{formatPeso(product.priceCentavos)}</p>
+        <form action={addToCartAction} className="mt-auto pt-2">
+          <input type="hidden" name="productId" value={product.id} />
+          <Button variant="secondary" className="w-full" disabled={soldOut}>
+            <Plus aria-hidden />
+            {soldOut ? "Out of stock" : "Add to cart"}
+          </Button>
+        </form>
+      </div>
+    </article>
   );
 }

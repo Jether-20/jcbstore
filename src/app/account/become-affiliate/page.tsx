@@ -4,7 +4,8 @@ import { CircleCheck, CircleX } from "lucide-react";
 import { checkAffiliate, requireUser } from "@/server/auth/session";
 import { AFFILIATE_RULES } from "@/lib/affiliate";
 import { listProducts } from "@/lib/products";
-import { formatMoney, formatPercent } from "@/lib/format";
+import { formatPercent } from "@/lib/format";
+import { formatPeso } from "@/server/domain/money";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
@@ -18,7 +19,7 @@ export default async function BecomeAffiliatePage() {
   const approved = decision === "allow";
 
   const rates = new Map<string, number>();
-  for (const p of await listProducts()) rates.set(p.category.name, p.commissionBps);
+  for (const p of await listProducts()) rates.set(p.category.name, p.commissionRateBps);
 
   return (
     <div className="mx-auto max-w-3xl space-y-10">
@@ -69,7 +70,7 @@ export default async function BecomeAffiliatePage() {
               <li>Attribution lasts {AFFILIATE_RULES.cookieDays} days after a click; the last link clicked wins.</li>
               <li>
                 Commissions are held {AFFILIATE_RULES.holdDays} days for refunds, then approved and paid out (minimum{" "}
-                {formatMoney(AFFILIATE_RULES.minPayoutCents)}).
+                {formatPeso(AFFILIATE_RULES.minPayoutCents)}).
               </li>
               <li>Shoppers pay the same price whether or not they use a link.</li>
             </ul>

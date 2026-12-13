@@ -1,7 +1,3 @@
-const currency = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
-
-export const formatMoney = (cents: number) => currency.format(cents / 100);
-
 export const formatPercent = (bps: number) => `${(bps / 100).toFixed(bps % 100 === 0 ? 0 : 1)}%`;
 
 export const formatDate = (date: Date) =>

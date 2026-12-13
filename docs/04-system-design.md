@@ -188,6 +188,12 @@ erDiagram
 | commissionRateBps                | Int               | Within settings min/max          |
 | isActive                         | Boolean           | Merchant or admin can deactivate |
 
+- Merchant products (US-08) at `/merchant/products` (list with All/Active/Inactive tabs), `/merchant/products/new` and `/merchant/products/[id]/edit`. Every page and action calls `requireMerchant()` (APPROVED only, read from the database). Products are changed only with `where: { id, merchantId }`; another merchant's product id is "not found", the same as a missing one.
+- Products are deactivated, never deleted (order items point at them). The store shows only `isActive` products of `APPROVED` merchants (`visibleProduct` in `src/lib/products.ts`): lists, product pages, cart and checkout.
+- `slug` is set once from the name (`-2`, `-3`… when taken) and never changes, so shared links keep working.
+- Price is typed in pesos and converted to centavos without floating point (₱1.00 to ₱999,999.99, at most 2 decimals). Stock is a whole number from 0 to 99,999. Commission is a percentage with at most 1 decimal, within the `Setting` min/max. Check constraints in the database: price > 0, stock ≥ 0, commission 0–10000, 1–5 images.
+- Images: uploaded one per request through a server action (at most 4 MB; JPEG, PNG or WebP checked by the file's bytes; at least 800×800; at most about 40 megapixels), center-cropped and re-encoded as a 1200×1200 WebP with `sharp`, then stored in a public Vercel Blob store under `products/<merchantId>/`. Without Blob credentials in development they are written to `public/uploads/` (git-ignored). A product accepts only this merchant's uploaded images and the seeded `/images/products/<merchant-slug>/<product-slug>.webp` files. Removed images are deleted from Blob when the product is saved; uploads for a form that is never saved stay (no cleanup in v1).
+
 **CartItem**: `id`, `userId`, `productId`, `quantity` — unique (`userId`, `productId`). Guest carts live in browser storage until login.
 
 **Order**
@@ -448,6 +454,7 @@ Status only moves forward; the merchant cannot skip or go back.
 | `PAYMONGO_WEBHOOK_SECRET` | Verify webhook signatures            | Vercel                   |
 | `REFERRAL_HASH_SALT`      | Hash visitor IPs                     | Vercel                   |
 | `SEED_DEMO_PASSWORD`      | Password of all seeded demo accounts | Local and preview only   |
+| `BLOB_READ_WRITE_TOKEN`   | Product image uploads (Vercel Blob)  | Vercel (Blob store)      |
 
 All names (without values) are listed in `.env.example`.
 
@@ -478,3 +485,4 @@ All names (without values) are listed in `.env.example`.
 | 1.6     | Dec 13, 2026 | `Category` table (case-insensitive unique name, generated slug); `Product.category` text replaced by `categoryId` (Restrict); admin sidebar layout; production admin made with `npm run admin:promote` (no stored password) | US-05, FR-ADM-03                                                     |
 | 1.7     | Dec 13, 2026 | Merchant application at `/account/become-merchant`; store name unique ignoring case; rejected applicants can apply again; admins cannot apply; mobile numbers stored as `09XXXXXXXXX`; `StatusBadge` follows docs/05 2.5    | US-06, FR-MER-01, FR-MER-02                                          |
 | 1.8     | Dec 13, 2026 | Merchant review: `/admin/merchants`, status transitions, `reviewedById`/`reviewedAt`, `rejectionReason` used as the status reason, no `MERCHANT` role                                                                       | US-07, FR-ADM-01                                                     |
+| 1.9     | Dec 13, 2026 | Merchant products: `/merchant/products`, `Product` gets `merchantId`, `imageUrls`, `isActive`, docs field names; `Setting` table (one row); images on Vercel Blob; store shows only active products of approved merchants   | US-08, FR-MER-03/04/05                                               |

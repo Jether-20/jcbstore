@@ -36,7 +36,7 @@ Requires Node.js 22 or newer and a Postgres database (for example Neon).
 | `npm run db:generate`              | Regenerate the Prisma Client in `src/generated/prisma` (also runs on `npm install`)                                                                              |
 | `npm run db:migrate`               | Development: apply pending migrations; after editing `prisma/schema.prisma`, add `-- --name <change>` to create a new one                                        |
 | `npm run db:deploy`                | Production: apply pending migrations without prompts                                                                                                             |
-| `npm run db:seed`                  | Add demo categories, products, accounts and affiliate history (needs `SEED_DEMO_PASSWORD`; skips products if they exist)                                         |
+| `npm run db:seed`                  | Add the admin account and the categories (needs `SEED_DEMO_PASSWORD`; safe to re-run). US-09 adds merchants and products                                         |
 | `npm run admin:promote -- <email>` | Make an existing account an admin (used once for production; see below)                                                                                          |
 | `npm run db:studio`                | Browse the database in Prisma Studio                                                                                                                             |
 | `npm run auth:generate`            | Write Better Auth's expected models to `prisma/better-auth-reference.prisma` to compare with `prisma/schema.prisma` after changing Better Auth config or plugins |
@@ -45,11 +45,25 @@ Requires Node.js 22 or newer and a Postgres database (for example Neon).
 
 All demo accounts use the password in `SEED_DEMO_PASSWORD` (set it in `.env.local`; never commit it).
 
-| Role      | Email                     |
-| --------- | ------------------------- |
-| Admin     | `admin@jcbstore.test`     |
-| Affiliate | `affiliate@jcbstore.test` |
-| Customer  | `customer@jcbstore.test`  |
+| Role  | Email                 |
+| ----- | --------------------- |
+| Admin | `admin@jcbstore.test` |
+
+Until US-09 seeds the store, add products as a merchant: register, apply at `/account/become-merchant`,
+approve the application as the admin at `/admin/merchants`, then use `/merchant/products`.
+
+### Product images (Vercel Blob)
+
+Merchants upload product images to a public Vercel Blob store. Create it once and connect it to the
+project for all environments, then pull the variables:
+
+```bash
+vercel blob create-store jcbstore-products
+vercel env pull .env.local --yes
+```
+
+This sets `BLOB_READ_WRITE_TOKEN`. Without it, local development saves uploads in `public/uploads/`
+(git-ignored); production refuses uploads until the store is connected.
 
 ### Admin in production
 
@@ -62,9 +76,6 @@ DATABASE_URL="<production DATABASE_URL_UNPOOLED>" npm run admin:promote -- you@e
 ```
 
 Delete `.env.production.local` afterwards.
-
-The demo affiliate's code is `DEMO10`. Try http://localhost:3000/r/DEMO10?to=/products/lumen-desk-lamp,
-then log in as the customer and check out.
 
 ## Features
 

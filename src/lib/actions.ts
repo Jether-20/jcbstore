@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { requireAdmin, requireUser } from "@/server/auth/session";
 import { CART_COOKIE, readCart, writeCart } from "./cart";
-import { getProductsByIds } from "./products";
+import { getProductsByIds, visibleProduct } from "./products";
 import { parseId } from "./format";
 import { AFFILIATE_RULES, calculateCommission, getActiveAffiliateByCode } from "./affiliate";
 
@@ -52,7 +52,10 @@ export async function checkoutAction() {
   let orderId: string;
   try {
     orderId = await prisma.$transaction(async (tx) => {
-      const found = await tx.product.findMany({ where: { id: { in: lines.map((l) => l.productId) } } });
+      // Only products the store still shows: active, from an APPROVED merchant (US-08).
+      const found = await tx.product.findMany({
+        where: { id: { in: lines.map((l) => l.productId) }, ...visibleProduct },
+      });
       const byId = new Map(found.map((p) => [p.id, p]));
       const items = lines.map((l) => {
         const p = byId.get(l.productId);
@@ -61,9 +64,9 @@ export async function checkoutAction() {
         return {
           productId: p.id,
           name: p.name,
-          unitPriceCents: p.priceCents,
+          unitPriceCents: p.priceCentavos,
           qty: l.qty,
-          commissionBps: p.commissionBps,
+          commissionBps: p.commissionRateBps,
         };
       });
       const totalCents = items.reduce((s, i) => s + i.unitPriceCents * i.qty, 0);

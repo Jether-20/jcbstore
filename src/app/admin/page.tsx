@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getAdminTotals, listAffiliatesWithStats, listRecentCommissions, listRecentOrders } from "@/lib/admin";
 import { requireAdmin } from "@/server/auth/session";
-import { formatDate, formatMoney } from "@/lib/format";
+import { formatDate } from "@/lib/format";
+import { formatPeso } from "@/server/domain/money";
 import {
   approveCommissionAction,
   markCommissionPaidAction,
@@ -40,8 +41,8 @@ export default async function AdminPage() {
       <h1 className="text-3xl font-bold">Admin</h1>
 
       <section className="grid gap-4 sm:grid-cols-3">
-        <StatCard label="Revenue (paid orders)" value={formatMoney(totals.revenue)} />
-        <StatCard label="Commissions outstanding" value={formatMoney(totals.owed)} />
+        <StatCard label="Revenue (paid orders)" value={formatPeso(totals.revenue)} />
+        <StatCard label="Commissions outstanding" value={formatPeso(totals.owed)} />
         <StatCard label="Active affiliates" value={totals.activeAffiliates.toString()} />
       </section>
 
@@ -67,7 +68,7 @@ export default async function AdminPage() {
                   </Link>
                 </TableCell>
                 <TableCell className="font-mono">{c.code}</TableCell>
-                <TableCell>{formatMoney(c.amount_cents)}</TableCell>
+                <TableCell>{formatPeso(c.amount_cents)}</TableCell>
                 <TableCell>
                   <StatusBadge status={c.status} />
                 </TableCell>
@@ -119,7 +120,7 @@ export default async function AdminPage() {
                 <TableCell>{formatDate(o.created_at)}</TableCell>
                 <TableCell>{o.customer}</TableCell>
                 <TableCell className="font-mono">{o.affiliate_code ?? "—"}</TableCell>
-                <TableCell>{formatMoney(o.total_cents)}</TableCell>
+                <TableCell>{formatPeso(o.total_cents)}</TableCell>
                 <TableCell>
                   <StatusBadge status={o.status} />
                 </TableCell>
@@ -162,7 +163,7 @@ export default async function AdminPage() {
                 </TableCell>
                 <TableCell>{a.clicks}</TableCell>
                 <TableCell>{a.orders}</TableCell>
-                <TableCell>{formatMoney(a.earned_cents)}</TableCell>
+                <TableCell>{formatPeso(a.earned_cents)}</TableCell>
                 <TableCell>
                   <StatusBadge status={a.status} />
                 </TableCell>

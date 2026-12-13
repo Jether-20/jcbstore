@@ -155,6 +155,7 @@ model MerchantProfile {
   /// approve, reactivate and reapply. The column keeps its original name.
   rejectionReason String?       @map("rejection_reason")
   approvedAt      DateTime?     @map("approved_at") @db.Timestamptz
+  products        Product[]
   /// The admin who made the last decision, and when (US-07). Kept if that admin is deleted (SetNull).
   reviewedById    String?       @map("reviewed_by_id") @db.Uuid
   reviewedBy      User?         @relation("MerchantReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
@@ -200,26 +201,50 @@ model Category {
   @@map("categories")
 }
 
-/// Money is stored as integer centavos. Check constraints (price >= 0, stock >= 0,
-/// commission 0–5000 bps) are added in the migration SQL.
+/// A merchant's product (US-08, docs/04 3.3). Money is stored as integer centavos.
+/// Check constraints (price > 0, stock >= 0, commission 0–10000 bps) are added in the migration SQL.
+/// Shown in the store only when active AND its merchant is APPROVED (src/lib/products.ts).
 model Product {
-  id            String      @id @default(uuid(7)) @db.Uuid
-  slug          String      @unique
-  name          String
-  description   String
+  id                String          @id @default(uuid(7)) @db.Uuid
+  merchantId        String          @map("merchant_id") @db.Uuid
+  merchant          MerchantProfile @relation(fields: [merchantId], references: [id], onDelete: Restrict)
+  /// Set once from the name and never changed, so shared (affiliate) links keep working.
+  slug              String          @unique
+  name              String
+  description       String
   /// A category that still has products cannot be deleted (Restrict).
-  categoryId    String      @map("category_id") @db.Uuid
-  category      Category    @relation(fields: [categoryId], references: [id], onDelete: Restrict)
-  emoji         String
-  hue           Int
-  priceCents    Int         @map("price_cents")
-  /// Commission rate in basis points: 1000 = 10%.
-  commissionBps Int         @map("commission_bps")
-  stock         Int
-  orderItems    OrderItem[]
+  categoryId        String          @map("category_id") @db.Uuid
+  category          Category        @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  priceCentavos     Int             @map("price_centavos")
+  stock             Int
+  /// Affiliate commission in basis points: 1000 = 10%. Within the Setting min/max when saved.
+  commissionRateBps Int             @map("commission_rate_bps")
+  /// 1–5 images; the first is the cover. Our Blob store URLs or /images/products/... paths.
+  imageUrls         String[]        @default([]) @map("image_urls")
+  isActive          Boolean         @default(true) @map("is_active")
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  orderItems        OrderItem[]
 
-  @@index([categoryId])
+  @@index([isActive, categoryId])
+  @@index([merchantId])
+  @@index([name])
   @@map("products")
+}
+
+/// Platform settings (docs/04 3.3): one row, id 1. Admins change them in a later story (FR-ADM-05).
+model Setting {
+  id                   Int      @id @default(1)
+  platformFeeBps       Int      @default(500) @map("platform_fee_bps")
+  defaultCommissionBps Int      @default(1000) @map("default_commission_bps")
+  minCommissionBps     Int      @default(500) @map("min_commission_bps")
+  maxCommissionBps     Int      @default(3000) @map("max_commission_bps")
+  attributionDays      Int      @default(30) @map("attribution_days")
+  returnWindowDays     Int      @default(7) @map("return_window_days")
+  minPayoutCentavos    Int      @default(50000) @map("min_payout_centavos")
+  updatedAt            DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("settings")
 }
 
 enum AffiliateStatus {

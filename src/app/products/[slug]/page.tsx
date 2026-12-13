@@ -5,10 +5,11 @@ import { ShoppingCart } from "lucide-react";
 import { getProductBySlug } from "@/lib/products";
 import { checkAffiliate } from "@/server/auth/session";
 import { getAffiliateByUserId } from "@/lib/affiliate";
-import { formatMoney, formatPercent } from "@/lib/format";
+import { formatPercent } from "@/lib/format";
+import { formatPeso } from "@/server/domain/money";
 import { addToCartAction } from "@/lib/actions";
 import { getOrigin } from "@/lib/origin";
-import { ProductArt } from "@/components/ProductCard";
+import { ProductImage } from "@/components/ProductCard";
 import { CopyField } from "@/components/CopyField";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -32,11 +33,11 @@ export default async function ProductPage(props: PageProps<"/products/[slug]">) 
   const shareLink = affiliate
     ? `${await getOrigin()}/r/${affiliate.code}?to=${encodeURIComponent(`/products/${product.slug}`)}`
     : null;
-  const earnPerSale = Math.floor((product.priceCents * product.commissionBps) / 10_000);
+  const earnPerSale = Math.floor((product.priceCentavos * product.commissionRateBps) / 10_000);
 
   return (
     <div className="grid gap-10 md:grid-cols-2">
-      <ProductArt product={product} className="rounded-2xl [&>span]:text-9xl" />
+      <ProductImage product={product} sizes="(min-width: 768px) 50vw, 100vw" priority className="rounded-2xl" />
       <div className="space-y-6">
         <div className="space-y-2">
           <Link
@@ -46,7 +47,8 @@ export default async function ProductPage(props: PageProps<"/products/[slug]">) 
             {product.category.name}
           </Link>
           <h1 className="text-3xl font-bold">{product.name}</h1>
-          <p className="text-2xl font-semibold">{formatMoney(product.priceCents)}</p>
+          <p className="text-sm text-neutral-600">Sold by {product.merchant.storeName}</p>
+          <p className="text-2xl font-semibold tabular-nums">{formatPeso(product.priceCentavos)}</p>
         </div>
         <p className="text-muted-foreground">{product.description}</p>
         <form action={addToCartAction} className="flex items-center gap-3">
@@ -60,7 +62,7 @@ export default async function ProductPage(props: PageProps<"/products/[slug]">) 
           </NativeSelect>
           <Button size="lg" disabled={product.stock === 0}>
             <ShoppingCart />
-            {product.stock === 0 ? "Sold out" : "Add to cart"}
+            {product.stock === 0 ? "Out of stock" : "Add to cart"}
           </Button>
           <span className="text-sm text-muted-foreground">{product.stock} in stock</span>
         </form>
@@ -68,8 +70,8 @@ export default async function ProductPage(props: PageProps<"/products/[slug]">) 
         <Card className="bg-brand/5 ring-brand/20">
           <CardContent className="space-y-3">
             <p>
-              <span className="font-semibold">Affiliates earn {formatPercent(product.commissionBps)}</span> on this
-              product — {formatMoney(earnPerSale)} per unit sold through their link.
+              <span className="font-semibold">Affiliates earn {formatPercent(product.commissionRateBps)}</span> on this
+              product — {formatPeso(earnPerSale)} per unit sold through their link.
             </p>
             {shareLink ? (
               <CopyField label="Your share link" value={shareLink} />

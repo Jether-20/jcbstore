@@ -25,3 +25,19 @@ export function slugify(name: string): string {
   const lastDash = cut.lastIndexOf("-");
   return (lastDash > 0 ? cut.slice(0, lastDash) : cut).replace(/-+$/, "");
 }
+
+/**
+ * The first free slug for `base` given the slugs already taken: "ube-cheesecake", then
+ * "ube-cheesecake-2", "-3"… A base that is empty (a name with no Latin letters or digits) becomes
+ * `fallback`. The number suffix never pushes the slug past SLUG_MAX.
+ */
+export function nextFreeSlug(base: string, taken: Iterable<string>, fallback = "product"): string {
+  const root = base || fallback;
+  const used = new Set(taken);
+  if (!used.has(root)) return root;
+  for (let n = 2; ; n++) {
+    const suffix = `-${n}`;
+    const candidate = `${root.slice(0, SLUG_MAX - suffix.length).replace(/-+$/, "")}${suffix}`;
+    if (!used.has(candidate)) return candidate;
+  }
+}

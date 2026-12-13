@@ -62,6 +62,40 @@ export async function deleteCategories(slugPrefix: string) {
   );
 }
 
+/** A category for a test (US-08). Returns its id. */
+export async function createCategory(name: string, slug: string): Promise<string> {
+  const { rows } = await db().query<{ id: string }>(
+    `INSERT INTO categories (id, name, slug, updated_at) VALUES ($1, $2, $3, now()) RETURNING id`,
+    [randomUUID(), name, slug],
+  );
+  return rows[0].id;
+}
+
+/** A product owned by this user's merchant profile, made directly in the database (US-08). */
+export async function createProduct(
+  email: string,
+  product: { name: string; slug: string; categoryId: string; priceCentavos?: number; stock?: number },
+): Promise<string> {
+  const id = randomUUID();
+  await db().query(
+    `INSERT INTO products (id, merchant_id, slug, name, description, category_id, price_centavos, stock,
+                           commission_rate_bps, image_urls)
+     SELECT $1, m.id, $3, $4, 'Created by an e2e test for US-08.', $5::uuid, $6, $7, 1000,
+            ARRAY['/images/products/sweet-crumbs-bakery/ube-cheesecake.webp']
+     FROM merchant_profiles m JOIN "user" u ON u.id = m.user_id WHERE u.email = $2`,
+    [id, email, product.slug, product.name, product.categoryId, product.priceCentavos ?? 95000, product.stock ?? 10],
+  );
+  return id;
+}
+
+/** Remove products an e2e test created (by slug prefix), unless an order points at them. */
+export async function deleteProducts(slugPrefix: string) {
+  await db().query(
+    `DELETE FROM products p WHERE p.slug LIKE $1 || '%' AND NOT EXISTS (SELECT 1 FROM order_items oi WHERE oi.product_id = p.id)`,
+    [slugPrefix],
+  );
+}
+
 /** Close the pool. Spec files share one pool per worker, so the next call opens a new one. */
 export async function disconnect() {
   const current = pool;

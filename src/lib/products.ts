@@ -1,29 +1,41 @@
 import "server-only";
-import { prisma, type Product } from "@/lib/db";
+import { prisma, type Product as ProductRow } from "@/lib/db";
 
-export type { Product };
+/** A product with its category's name and slug (US-05: categories are their own table). */
+export type Product = ProductRow & { category: { name: string; slug: string } };
+export type CategoryLink = { name: string; slug: string };
 
-export function listProducts(category?: string): Promise<Product[]> {
-  if (category) {
-    return prisma.product.findMany({ where: { category }, orderBy: { name: "asc" } });
+const withCategory = { category: { select: { name: true, slug: true } } } as const;
+
+/** All products, or only those in the category with this slug. */
+export function listProducts(categorySlug?: string): Promise<Product[]> {
+  if (categorySlug) {
+    return prisma.product.findMany({
+      where: { category: { slug: categorySlug } },
+      include: withCategory,
+      orderBy: { name: "asc" },
+    });
   }
-  return prisma.product.findMany({ orderBy: [{ category: "asc" }, { name: "asc" }] });
+  return prisma.product.findMany({
+    include: withCategory,
+    orderBy: [{ category: { name: "asc" } }, { name: "asc" }],
+  });
 }
 
-export async function listCategories(): Promise<string[]> {
-  const rows = await prisma.product.findMany({
-    distinct: ["category"],
-    select: { category: true },
-    orderBy: { category: "asc" },
+/** Categories that have at least one product, A–Z (shop filter). */
+export function listCategories(): Promise<CategoryLink[]> {
+  return prisma.category.findMany({
+    where: { products: { some: {} } },
+    select: { name: true, slug: true },
+    orderBy: { name: "asc" },
   });
-  return rows.map((r) => r.category);
 }
 
 export async function getProductBySlug(slug: string): Promise<Product | undefined> {
-  return (await prisma.product.findUnique({ where: { slug } })) ?? undefined;
+  return (await prisma.product.findUnique({ where: { slug }, include: withCategory })) ?? undefined;
 }
 
 export function getProductsByIds(ids: string[]): Promise<Product[]> {
   if (ids.length === 0) return Promise.resolve([]);
-  return prisma.product.findMany({ where: { id: { in: ids } } });
+  return prisma.product.findMany({ where: { id: { in: ids } }, include: withCategory });
 }

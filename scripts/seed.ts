@@ -1,12 +1,26 @@
 /**
- * Seeds the database with demo products, accounts and affiliate history.
- * Safe to re-run: it does nothing if products already exist.
+ * Seeds the database with demo categories, products, accounts and affiliate history.
+ * Safe to re-run: the admin account is always made sure of; the rest is skipped if products exist.
+ * All demo accounts use the password in SEED_DEMO_PASSWORD (docs/seed-data.md section 1).
+ * US-09 replaces this demo data with docs/seed-data.md.
  *
  *   npm run db:seed
  */
 import { prisma } from "@/lib/db";
 import { auth } from "@/lib/auth";
 import { calculateCommission } from "@/lib/commission";
+import { slugify } from "@/server/domain/slug";
+
+const ADMIN_EMAIL = "admin@jcbstore.test";
+
+/** The demo password comes from the environment and is never hardcoded. */
+function demoPassword(): string {
+  const password = process.env.SEED_DEMO_PASSWORD ?? "";
+  if (password.length < 8) {
+    throw new Error("Set SEED_DEMO_PASSWORD (at least 8 characters) in .env.local before seeding.");
+  }
+  return password;
+}
 
 const PRODUCTS = [
   {
@@ -155,9 +169,23 @@ async function createUser(name: string, email: string, password: string) {
 }
 
 async function main() {
+  const password = demoPassword();
+
+  console.log("Making sure the admin account exists…");
+  const adminId = await createUser("Admin Jcb", ADMIN_EMAIL, password);
+  await prisma.user.update({ where: { id: adminId }, data: { role: "ADMIN" } });
+
   if ((await prisma.product.count()) > 0) {
-    console.log("Database already seeded — skipping.");
+    console.log("Products already seeded — skipping the rest.");
     return;
+  }
+
+  console.log("Seeding categories…");
+  const categoryIds = new Map<string, string>();
+  for (const name of new Set(PRODUCTS.map((p) => p.category))) {
+    const slug = slugify(name);
+    const category = await prisma.category.upsert({ where: { slug }, update: {}, create: { name, slug } });
+    categoryIds.set(name, category.id);
   }
 
   console.log("Seeding products…");
@@ -166,7 +194,7 @@ async function main() {
       slug: p.slug,
       name: p.name,
       description: p.description,
-      category: p.category,
+      categoryId: categoryIds.get(p.category)!,
       emoji: p.emoji,
       hue: p.hue,
       priceCents: Math.round(p.price * 100),
@@ -177,10 +205,8 @@ async function main() {
   const bySlug = new Map(inserted.map((p) => [p.slug, p]));
 
   console.log("Creating demo accounts…");
-  const adminId = await createUser("Store Admin", "admin@jcbstore.dev", "admin1234");
-  await prisma.user.update({ where: { id: adminId }, data: { role: "ADMIN" } });
-  const affiliateUserId = await createUser("Demo Affiliate", "affiliate@jcbstore.dev", "demo1234");
-  const customerId = await createUser("Demo Customer", "customer@jcbstore.dev", "demo1234");
+  const affiliateUserId = await createUser("Demo Affiliate", "affiliate@jcbstore.test", password);
+  const customerId = await createUser("Demo Customer", "customer@jcbstore.test", password);
 
   const affiliate = await prisma.affiliate.create({ data: { userId: affiliateUserId, code: "DEMO10" } });
 
@@ -232,7 +258,7 @@ async function main() {
   }
 
   console.log(
-    "Done. Demo logins: admin@jcbstore.dev / admin1234, affiliate@jcbstore.dev / demo1234, customer@jcbstore.dev / demo1234",
+    `Done. Demo logins (password: SEED_DEMO_PASSWORD): ${ADMIN_EMAIL}, affiliate@jcbstore.test, customer@jcbstore.test`,
   );
 }
 

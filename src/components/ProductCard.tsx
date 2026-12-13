@@ -29,7 +29,7 @@ export function ProductCard({ product }: { product: Product }) {
           <ProductArt product={product} />
         </Link>
         <div className="flex flex-1 flex-col gap-1">
-          <p className="text-xs tracking-wide text-muted-foreground uppercase">{product.category}</p>
+          <p className="text-xs tracking-wide text-muted-foreground uppercase">{product.category.name}</p>
           <Link href={`/products/${product.slug}`} className="font-medium hover:underline">
             {product.name}
           </Link>

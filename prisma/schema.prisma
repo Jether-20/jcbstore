@@ -177,6 +177,19 @@ model AffiliateProfile {
 
 // ---------------------------------------------------------------- Store
 
+/// Managed by admins (US-05). Names are unique ignoring case: a unique index on lower(name)
+/// is added in the migration SQL. The slug is generated from the name (src/server/domain/slug.ts).
+model Category {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  name      String
+  slug      String    @unique
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  products  Product[]
+
+  @@map("categories")
+}
+
 /// Money is stored as integer centavos. Check constraints (price >= 0, stock >= 0,
 /// commission 0–5000 bps) are added in the migration SQL.
 model Product {
@@ -184,7 +197,9 @@ model Product {
   slug          String      @unique
   name          String
   description   String
-  category      String
+  /// A category that still has products cannot be deleted (Restrict).
+  categoryId    String      @map("category_id") @db.Uuid
+  category      Category    @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   emoji         String
   hue           Int
   priceCents    Int         @map("price_cents")
@@ -193,6 +208,7 @@ model Product {
   stock         Int
   orderItems    OrderItem[]
 
+  @@index([categoryId])
   @@map("products")
 }
 

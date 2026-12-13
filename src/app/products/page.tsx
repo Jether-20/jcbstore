@@ -10,18 +10,20 @@ export default async function ProductsPage(props: PageProps<"/products">) {
   const { category } = await props.searchParams;
   const active = typeof category === "string" ? category : undefined;
   const categories = await listCategories();
-  const products = await listProducts(active && categories.includes(active) ? active : undefined);
+  // ?category= holds a category slug; an unknown slug (e.g. after a rename) shows all products.
+  const known = active && categories.some((c) => c.slug === active) ? active : undefined;
+  const products = await listProducts(known);
 
   return (
     <div className="space-y-6">
       <h1 className="text-3xl font-bold">Shop</h1>
       <div className="flex flex-wrap gap-2">
-        <Button variant={!active ? "default" : "outline"} asChild>
+        <Button variant={!known ? "default" : "outline"} asChild>
           <Link href="/products">All</Link>
         </Button>
         {categories.map((c) => (
-          <Button key={c} variant={active === c ? "default" : "outline"} asChild>
-            <Link href={`/products?category=${encodeURIComponent(c)}`}>{c}</Link>
+          <Button key={c.slug} variant={known === c.slug ? "default" : "outline"} asChild>
+            <Link href={`/products?category=${c.slug}`}>{c.name}</Link>
           </Button>
         ))}
       </div>

@@ -40,10 +40,10 @@ export default async function ProductPage(props: PageProps<"/products/[slug]">) 
       <div className="space-y-6">
         <div className="space-y-2">
           <Link
-            href={`/products?category=${encodeURIComponent(product.category)}`}
+            href={`/products?category=${product.category.slug}`}
             className="text-sm text-muted-foreground hover:underline"
           >
-            {product.category}
+            {product.category.name}
           </Link>
           <h1 className="text-3xl font-bold">{product.name}</h1>
           <p className="text-2xl font-semibold">{formatMoney(product.priceCents)}</p>

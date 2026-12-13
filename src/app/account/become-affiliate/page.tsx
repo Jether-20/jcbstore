@@ -18,7 +18,7 @@ export default async function BecomeAffiliatePage() {
   const approved = decision === "allow";
 
   const rates = new Map<string, number>();
-  for (const p of await listProducts()) rates.set(p.category, p.commissionBps);
+  for (const p of await listProducts()) rates.set(p.category.name, p.commissionBps);
 
   return (
     <div className="mx-auto max-w-3xl space-y-10">

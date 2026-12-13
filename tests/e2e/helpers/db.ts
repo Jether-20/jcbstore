@@ -47,6 +47,17 @@ export async function setAffiliateStatus(email: string, status: ProfileStatus) {
   );
 }
 
+/** Remove categories an e2e test created (by slug prefix). Only categories without products can go. */
+export async function deleteCategories(slugPrefix: string) {
+  await db().query(
+    `DELETE FROM categories c WHERE c.slug LIKE $1 || '%' AND NOT EXISTS (SELECT 1 FROM products p WHERE p.category_id = c.id)`,
+    [slugPrefix],
+  );
+}
+
+/** Close the pool. Spec files share one pool per worker, so the next call opens a new one. */
 export async function disconnect() {
-  await pool?.end();
+  const current = pool;
+  pool = undefined;
+  await current?.end();
 }

@@ -23,7 +23,7 @@ describe("resolvePage (US-10)", () => {
     expect(resolvePage("4", 4)).toEqual({ page: 4 });
   });
 
-  it.each(["abc", "0", "-1", "", "1.5", "1.0", "02", " 2", "1e2", "9999999999"])("redirects %j to page 1", (raw) => {
+  it.each(["abc", "0", "-1", "", "1.5", "1.0", "02", " 2", "1e2"])("redirects %j to page 1", (raw) => {
     expect(resolvePage(raw, 4)).toEqual({ redirectTo: 1 });
   });
 
@@ -34,6 +34,7 @@ describe("resolvePage (US-10)", () => {
   it("redirects a page past the end to the last page", () => {
     expect(resolvePage("5", 4)).toEqual({ redirectTo: 4 });
     expect(resolvePage("99", 1)).toEqual({ redirectTo: 1 });
+    expect(resolvePage("99999999999999999999", 4)).toEqual({ redirectTo: 4 });
   });
 });
 

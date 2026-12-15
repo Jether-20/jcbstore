@@ -24,17 +24,17 @@ const withRelations = {
   merchant: { select: { storeName: true, slug: true } },
 } as const;
 
+function visibleIn(categorySlug?: string): Prisma.ProductWhereInput {
+  return categorySlug ? { ...visibleProduct, category: { slug: categorySlug } } : visibleProduct;
+}
+
 /** Visible products, or only those in the category with this slug. */
 export function listProducts(categorySlug?: string): Promise<Product[]> {
   return prisma.product.findMany({
-    where: categorySlug ? { ...visibleProduct, category: { slug: categorySlug } } : visibleProduct,
+    where: visibleIn(categorySlug),
     include: withRelations,
     orderBy: categorySlug ? { name: "asc" } : [{ category: { name: "asc" } }, { name: "asc" }],
   });
-}
-
-function visibleIn(categorySlug?: string): Prisma.ProductWhereInput {
-  return categorySlug ? { ...visibleProduct, category: { slug: categorySlug } } : visibleProduct;
 }
 
 /** How many visible products there are, in all categories or in one (US-10). */
@@ -60,6 +60,11 @@ export function listCategories(): Promise<CategoryLink[]> {
     select: { name: true, slug: true },
     orderBy: { name: "asc" },
   });
+}
+
+/** Any category by slug, also one without visible products (its list is then empty). */
+export async function findCategoryBySlug(slug: string): Promise<CategoryLink | undefined> {
+  return (await prisma.category.findUnique({ where: { slug }, select: { name: true, slug: true } })) ?? undefined;
 }
 
 /** A visible product, or undefined (the page then shows 404). */

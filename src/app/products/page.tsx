@@ -1,8 +1,7 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { PackageSearch } from "lucide-react";
-import { countProducts, listCategories, listProductPage, type CategoryLink } from "@/lib/products";
+import { countProducts, findCategoryBySlug, listCategories, listProductPage, type CategoryLink } from "@/lib/products";
 import { PRODUCTS_PER_PAGE, resolvePage, totalPages } from "@/server/domain/pagination";
 import { ProductCard } from "@/components/ProductCard";
 import { EmptyState } from "@/components/EmptyState";
@@ -10,7 +9,15 @@ import { Pagination } from "@/components/Pagination";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-export const metadata: Metadata = { title: "Shop" };
+/** The selected category, or undefined for "All" (also for an unknown slug, e.g. after a rename). */
+async function activeCategory(category: string | string[] | undefined) {
+  return typeof category === "string" ? findCategoryBySlug(category) : undefined;
+}
+
+export async function generateMetadata(props: PageProps<"/products">) {
+  const active = await activeCategory((await props.searchParams).category);
+  return { title: active?.name ?? "Shop" };
+}
 
 /** URL of a product list page; page 1 has no ?page= so each page has one URL. */
 function productsHref(categorySlug: string | undefined, page = 1) {
@@ -53,9 +60,7 @@ function CategoryNav({ categories, active }: { categories: CategoryLink[]; activ
 
 export default async function ProductsPage(props: PageProps<"/products">) {
   const { category, page: rawPage } = await props.searchParams;
-  const categories = await listCategories();
-  // ?category= holds a category slug; an unknown slug (e.g. after a rename) shows all products.
-  const active = typeof category === "string" ? categories.find((c) => c.slug === category) : undefined;
+  const [categories, active] = await Promise.all([listCategories(), activeCategory(category)]);
 
   const total = await countProducts(active?.slug);
   const pageCount = totalPages(total, PRODUCTS_PER_PAGE);
@@ -82,11 +87,9 @@ export default async function ProductsPage(props: PageProps<"/products">) {
             icon={PackageSearch}
             message={active ? "No products in this category yet." : "No products yet. Check back soon."}
           >
-            {active && (
-              <Button variant="outline" asChild>
-                <Link href="/products">See all products</Link>
-              </Button>
-            )}
+            <Button variant="outline" asChild>
+              {active ? <Link href="/products">See all products</Link> : <Link href="/">Back to home</Link>}
+            </Button>
           </EmptyState>
         ) : (
           <div className="grid grid-cols-2 gap-4 md:grid-cols-3 md:gap-6 xl:grid-cols-4">

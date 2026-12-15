@@ -10,12 +10,12 @@ export type PageResolution = { page: number } | { redirectTo: number };
 
 /**
  * Turns the `?page=` value into a page to show (US-10). Missing means page 1. Anything that is
- * not a whole number of at least 1 redirects to page 1; a page past the end redirects to the
- * last page. "02" or "1.0" redirect too, so every page has one URL.
+ * not a whole number of at least 1 redirects to page 1; a page past the end (however large)
+ * redirects to the last page. "02" or "1.0" redirect too, so every page has one URL.
  */
 export function resolvePage(raw: string | string[] | undefined, pageCount: number): PageResolution {
   if (raw === undefined) return { page: 1 };
-  if (typeof raw !== "string" || !/^[1-9]\d{0,8}$/.test(raw)) return { redirectTo: 1 };
+  if (typeof raw !== "string" || !/^[1-9]\d*$/.test(raw)) return { redirectTo: 1 };
   const page = Number(raw);
   return page > pageCount ? { redirectTo: pageCount } : { page };
 }

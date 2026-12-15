@@ -1,23 +1,31 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Store queries (US-08): only active products of APPROVED merchants are ever read.
-const mocks = vi.hoisted(() => ({ findMany: vi.fn(), findFirst: vi.fn(), categoryFindMany: vi.fn() }));
+const mocks = vi.hoisted(() => ({ findMany: vi.fn(), findFirst: vi.fn(), count: vi.fn(), categoryFindMany: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({
   prisma: {
-    product: { findMany: mocks.findMany, findFirst: mocks.findFirst },
+    product: { findMany: mocks.findMany, findFirst: mocks.findFirst, count: mocks.count },
     category: { findMany: mocks.categoryFindMany },
   },
 }));
 
-const { visibleProduct, listProducts, listCategories, getProductBySlug, getProductsByIds } =
-  await import("@/lib/products");
+const {
+  visibleProduct,
+  listProducts,
+  listCategories,
+  getProductBySlug,
+  getProductsByIds,
+  countProducts,
+  listProductPage,
+} = await import("@/lib/products");
 const VISIBLE = { isActive: true, merchant: { status: "APPROVED" } };
 
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.findMany.mockResolvedValue([]);
   mocks.findFirst.mockResolvedValue(null);
+  mocks.count.mockResolvedValue(0);
   mocks.categoryFindMany.mockResolvedValue([]);
 });
 
@@ -37,6 +45,20 @@ describe("visible products", () => {
     expect(mocks.findFirst.mock.calls[0][0].where).toEqual({ slug: "ube-cheesecake", ...VISIBLE });
     await listCategories();
     expect(mocks.categoryFindMany.mock.calls[0][0].where).toEqual({ products: { some: VISIBLE } });
+  });
+
+  it("filters the paged product list and its count (US-10)", async () => {
+    await countProducts();
+    expect(mocks.count.mock.calls[0][0].where).toEqual(VISIBLE);
+    await countProducts("coffee");
+    expect(mocks.count.mock.calls[1][0].where).toEqual({ ...VISIBLE, category: { slug: "coffee" } });
+    await listProductPage(2, 12, "coffee");
+    expect(mocks.findMany.mock.calls[0][0]).toMatchObject({
+      where: { ...VISIBLE, category: { slug: "coffee" } },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      skip: 12,
+      take: 12,
+    });
   });
 
   it("returns undefined for a hidden product (the page shows 404)", async () => {

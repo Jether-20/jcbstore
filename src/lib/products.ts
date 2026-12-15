@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma, type Product as ProductRow } from "@/lib/db";
 import type { Prisma } from "@/generated/prisma/client";
+import type { ProductSort } from "@/server/domain/product-list";
 
 /**
  * What the store may show (US-08, FR-CAT-01, FR-CAT-08, BR-10): active products of APPROVED
@@ -42,12 +43,24 @@ export function countProducts(categorySlug?: string): Promise<number> {
   return prisma.product.count({ where: visibleIn(categorySlug) });
 }
 
-/** One page of visible products, newest first (US-10). The id breaks ties so pages never overlap. */
-export function listProductPage(page: number, perPage: number, categorySlug?: string): Promise<Product[]> {
+/** Sort orders (US-18). Newest breaks price ties and the id breaks the rest, so pages never overlap. */
+const ORDER_BY = {
+  newest: [{ createdAt: "desc" }, { id: "desc" }],
+  "price-asc": [{ priceCentavos: "asc" }, { createdAt: "desc" }, { id: "desc" }],
+  "price-desc": [{ priceCentavos: "desc" }, { createdAt: "desc" }, { id: "desc" }],
+} as const satisfies Record<ProductSort, Prisma.ProductOrderByWithRelationInput[]>;
+
+/** One page of visible products (US-10), newest first unless another sort is chosen (US-18). */
+export function listProductPage(
+  page: number,
+  perPage: number,
+  categorySlug?: string,
+  sort: ProductSort = "newest",
+): Promise<Product[]> {
   return prisma.product.findMany({
     where: visibleIn(categorySlug),
     include: withRelations,
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    orderBy: [...ORDER_BY[sort]],
     skip: (page - 1) * perPage,
     take: perPage,
   });

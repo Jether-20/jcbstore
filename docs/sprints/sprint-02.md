@@ -51,10 +51,10 @@ If the sprint runs late, US-11b and US-19 move to a later sprint first (US-18 is
 
 ### Dec 16
 
-- Done: Sprint 1 notes; Sprint 2 planning and decisions; moved `sprint-00.md` into `docs/sprints/`; TS-14 (PR #32)
-- Next: US-10 (in progress)
-- Blocked: —
-- Stopped at:
+- Done: Sprint 1 notes; Sprint 2 planning and decisions; moved `sprint-00.md` into `docs/sprints/`; TS-14 (PR #32); US-10 (PR #33); US-18 (PR #34); Vercel Functions moved to `sin1` next to the database (PR #35); Prisma CLI on the unpooled URL and `sslmode=verify-full` (PR #36); US-11 (PR #37); US-11b added to the backlog (PR #38); US-12 (PR #39); `npm run demo:reset-passwords` and new production demo passwords (PR #40); demo accounts runbook (PR #41). 5 of 12 stories done, 11 points.
+- Next: US-13 (cart)
+- Blocked: — (the US-12 preview failed once because the Neon free plan's 10 branches were full; deleting old preview branches fixed it)
+- Stopped at: 3:20 AM, past the 3 AM limit from the Sprint 0 retro
 
 ## Review
 

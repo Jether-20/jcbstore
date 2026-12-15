@@ -201,6 +201,14 @@
 - An empty category shows an empty state with a link to all products; the list has a loading skeleton
 - Pagination logic has unit tests
 
+**US-18** — _As a shopper, I want to sort products, so that I can find the newest or cheapest ones._
+
+- A "Sort" dropdown next to the title: Newest (default), Price: low to high, Price: high to low
+- The sort is kept when changing category or page; changing the sort goes back to page 1
+- A missing or unknown `?sort=` means Newest; products with the same price are shown newest first
+- The dropdown is hidden when there are fewer than 2 products
+- Sort logic has unit tests
+
 **US-13** — _As a shopper, I want one cart for products from different merchants, so that I can buy everything at once._
 
 - Items are grouped by merchant with a subtotal per merchant and a grand total
@@ -382,3 +390,4 @@ If a sprint runs late, drop its **Should** and **Could** stories first and move 
 | 1.9     | Dec 14, 2026 | US-03b: pictures at least 256 × 256; remove asks first; `/api/auth/update-user` closed                                                                                                                   | Product Owner decisions during US-03b planning   |
 | 1.10    | Dec 16, 2026 | Sprint 2 starts Dec 16; added TS-14 (replace legacy order schema); guest cart in a cookie; US-16 earnings and commissions moved to US-24; no cleanup job for unpaid orders; summary counts US-03a/US-03b | Product Owner decisions during Sprint 2 planning |
 | 1.11    | Dec 15, 2026 | US-10 acceptance criteria: newest first, invalid pages redirect, unknown category shows all                                                                                                              | Product Owner decisions during US-10 planning    |
+| 1.12    | Dec 15, 2026 | US-18 acceptance criteria: three sort options, sort kept across category and page                                                                                                                        | Product Owner decisions during US-18 planning    |

@@ -59,6 +59,14 @@ describe("visible products", () => {
       skip: 12,
       take: 12,
     });
+    await listProductPage(1, 12, undefined, "price-asc");
+    expect(mocks.findMany.mock.calls[1][0]).toMatchObject({
+      where: VISIBLE,
+      orderBy: [{ priceCentavos: "asc" }, { createdAt: "desc" }, { id: "desc" }],
+      skip: 0,
+    });
+    await listProductPage(1, 12, undefined, "price-desc");
+    expect(mocks.findMany.mock.calls[2][0].orderBy[0]).toEqual({ priceCentavos: "desc" });
   });
 
   it("returns undefined for a hidden product (the page shows 404)", async () => {

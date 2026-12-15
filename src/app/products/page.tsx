@@ -3,11 +3,13 @@ import { redirect } from "next/navigation";
 import { PackageSearch } from "lucide-react";
 import { countProducts, findCategoryBySlug, listCategories, listProductPage, type CategoryLink } from "@/lib/products";
 import { PRODUCTS_PER_PAGE, resolvePage, totalPages } from "@/server/domain/pagination";
+import { parseSort, productsHref, sortHrefs, type ProductSort } from "@/server/domain/product-list";
 import { ProductCard } from "@/components/ProductCard";
 import { EmptyState } from "@/components/EmptyState";
 import { Pagination } from "@/components/Pagination";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { SortSelect } from "./SortSelect";
 
 /** The selected category, or undefined for "All" (also for an unknown slug, e.g. after a rename). */
 async function activeCategory(category: string | string[] | undefined) {
@@ -19,17 +21,8 @@ export async function generateMetadata(props: PageProps<"/products">) {
   return { title: active?.name ?? "Shop" };
 }
 
-/** URL of a product list page; page 1 has no ?page= so each page has one URL. */
-function productsHref(categorySlug: string | undefined, page = 1) {
-  const params = new URLSearchParams();
-  if (categorySlug) params.set("category", categorySlug);
-  if (page > 1) params.set("page", String(page));
-  const query = params.toString();
-  return query ? `/products?${query}` : "/products";
-}
-
 /** docs/05 8.2: a sidebar on desktop, horizontal scrolling pills on mobile. */
-function CategoryNav({ categories, active }: { categories: CategoryLink[]; active?: string }) {
+function CategoryNav({ categories, active, sort }: { categories: CategoryLink[]; active?: string; sort: ProductSort }) {
   const items = [{ name: "All", slug: undefined }, ...categories];
   return (
     <nav aria-label="Categories">
@@ -39,7 +32,7 @@ function CategoryNav({ categories, active }: { categories: CategoryLink[]; activ
           return (
             <li key={c.slug ?? "all"} className="shrink-0">
               <Link
-                href={productsHref(c.slug)}
+                href={productsHref({ category: c.slug, sort })}
                 aria-current={current ? "page" : undefined}
                 className={cn(
                   "block rounded-full px-4 py-2 text-sm font-medium whitespace-nowrap lg:rounded-md",
@@ -59,27 +52,31 @@ function CategoryNav({ categories, active }: { categories: CategoryLink[]; activ
 }
 
 export default async function ProductsPage(props: PageProps<"/products">) {
-  const { category, page: rawPage } = await props.searchParams;
+  const { category, page: rawPage, sort: rawSort } = await props.searchParams;
+  const sort = parseSort(rawSort);
   const [categories, active] = await Promise.all([listCategories(), activeCategory(category)]);
 
   const total = await countProducts(active?.slug);
   const pageCount = totalPages(total, PRODUCTS_PER_PAGE);
   const resolved = resolvePage(rawPage, pageCount);
-  if ("redirectTo" in resolved) redirect(productsHref(active?.slug, resolved.redirectTo));
-  const products = await listProductPage(resolved.page, PRODUCTS_PER_PAGE, active?.slug);
+  if ("redirectTo" in resolved) redirect(productsHref({ category: active?.slug, sort, page: resolved.redirectTo }));
+  const products = await listProductPage(resolved.page, PRODUCTS_PER_PAGE, active?.slug, sort);
 
   return (
     <div className="space-y-6 lg:grid lg:grid-cols-[200px_1fr] lg:gap-8 lg:space-y-0">
       <aside className="lg:pt-16">
-        <CategoryNav categories={categories} active={active?.slug} />
+        <CategoryNav categories={categories} active={active?.slug} sort={sort} />
       </aside>
 
       <section className="space-y-6">
-        <header className="space-y-1">
-          <h1 className="text-3xl font-semibold text-neutral-900">{active?.name ?? "All products"}</h1>
-          <p className="text-sm text-neutral-600">
-            {total} {total === 1 ? "product" : "products"}
-          </p>
+        <header className="flex flex-wrap items-end justify-between gap-4">
+          <div className="space-y-1">
+            <h1 className="text-3xl font-semibold text-neutral-900">{active?.name ?? "All products"}</h1>
+            <p className="text-sm text-neutral-600">
+              {total} {total === 1 ? "product" : "products"}
+            </p>
+          </div>
+          {total > 1 && <SortSelect value={sort} hrefs={sortHrefs(active?.slug)} />}
         </header>
 
         {products.length === 0 ? (
@@ -99,7 +96,11 @@ export default async function ProductsPage(props: PageProps<"/products">) {
           </div>
         )}
 
-        <Pagination page={resolved.page} pageCount={pageCount} hrefFor={(page) => productsHref(active?.slug, page)} />
+        <Pagination
+          page={resolved.page}
+          pageCount={pageCount}
+          hrefFor={(page) => productsHref({ category: active?.slug, sort, page })}
+        />
       </section>
     </div>
   );

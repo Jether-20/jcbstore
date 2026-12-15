@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CircleAlert, ShoppingCart, Trash2 } from "lucide-react";
+import { ShoppingCart, Trash2 } from "lucide-react";
 import { getCartDetails } from "@/lib/cart";
 import { formatPeso } from "@/server/domain/money";
 import { updateCartItemAction } from "@/lib/actions";
@@ -8,13 +8,11 @@ import { ProductImage } from "@/components/ProductCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 
 export const metadata: Metadata = { title: "Cart" };
 
-export default async function CartPage(props: PageProps<"/cart">) {
-  const { error } = await props.searchParams;
+export default async function CartPage() {
   const { items, subtotal } = await getCartDetails();
 
   if (items.length === 0) {
@@ -35,12 +33,6 @@ export default async function CartPage(props: PageProps<"/cart">) {
     <div className="grid gap-8 lg:grid-cols-[1fr_320px]">
       <div className="space-y-4">
         <h1 className="text-3xl font-bold">Cart</h1>
-        {typeof error === "string" && (
-          <Alert variant="destructive">
-            <CircleAlert />
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
         <Card className="py-0">
           <ul className="divide-y">
             {items.map(({ product, qty, lineTotal }) => (

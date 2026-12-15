@@ -50,9 +50,9 @@ describe("visible products", () => {
   it("filters the paged product list and its count (US-10)", async () => {
     await countProducts();
     expect(mocks.count.mock.calls[0][0].where).toEqual(VISIBLE);
-    await countProducts("coffee");
+    await countProducts({ category: "coffee" });
     expect(mocks.count.mock.calls[1][0].where).toEqual({ ...VISIBLE, category: { slug: "coffee" } });
-    await listProductPage(2, 12, "coffee");
+    await listProductPage(2, 12, { category: "coffee" });
     expect(mocks.findMany.mock.calls[0][0]).toMatchObject({
       where: { ...VISIBLE, category: { slug: "coffee" } },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -67,6 +67,25 @@ describe("visible products", () => {
     });
     await listProductPage(1, 12, undefined, "price-desc");
     expect(mocks.findMany.mock.calls[2][0].orderBy[0]).toEqual({ priceCentavos: "desc" });
+  });
+
+  it("searches visible product names, ignoring case (US-11)", async () => {
+    await countProducts({ q: "mug" });
+    expect(mocks.count.mock.calls[0][0].where).toEqual({
+      ...VISIBLE,
+      name: { contains: "mug", mode: "insensitive" },
+    });
+    await listProductPage(1, 12, { category: "home-and-living", q: "mug" });
+    expect(mocks.findMany.mock.calls[0][0].where).toEqual({
+      ...VISIBLE,
+      category: { slug: "home-and-living" },
+      name: { contains: "mug", mode: "insensitive" },
+    });
+  });
+
+  it("searches % and _ as text, not as wildcards (US-11)", async () => {
+    await countProducts({ q: "50%_" });
+    expect(mocks.count.mock.calls[0][0].where.name).toEqual({ contains: "50\\%\\_", mode: "insensitive" });
   });
 
   it("returns undefined for a hidden product (the page shows 404)", async () => {

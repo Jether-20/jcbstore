@@ -201,6 +201,15 @@
 - An empty category shows an empty state with a link to all products; the list has a loading skeleton
 - Pagination logic has unit tests
 
+**US-11** — _As a shopper, I want to search products by name, so that I can find a product quickly._
+
+- A search box in the header: in the center on desktop, behind a search icon on mobile; it is shown on every store page
+- Searching opens `/products?q=…` across all categories; the results page keeps the search when choosing a category, sort, or page
+- Matches any part of the product name, ignoring case (e.g. "mug" finds "Ceramic Mug Set"); only visible products are found
+- Spaces are trimmed; a blank search shows all products; at most 100 characters are used
+- The title shows `Results for "…"` with the number of products; no match shows an empty state with "Clear search"
+- Search parsing has unit tests
+
 **US-18** — _As a shopper, I want to sort products, so that I can find the newest or cheapest ones._
 
 - A "Sort" dropdown next to the title: Newest (default), Price: low to high, Price: high to low
@@ -391,3 +400,4 @@ If a sprint runs late, drop its **Should** and **Could** stories first and move 
 | 1.10    | Dec 16, 2026 | Sprint 2 starts Dec 16; added TS-14 (replace legacy order schema); guest cart in a cookie; US-16 earnings and commissions moved to US-24; no cleanup job for unpaid orders; summary counts US-03a/US-03b | Product Owner decisions during Sprint 2 planning |
 | 1.11    | Dec 15, 2026 | US-10 acceptance criteria: newest first, invalid pages redirect, unknown category shows all                                                                                                              | Product Owner decisions during US-10 planning    |
 | 1.12    | Dec 15, 2026 | US-18 acceptance criteria: three sort options, sort kept across category and page                                                                                                                        | Product Owner decisions during US-18 planning    |
+| 1.13    | Dec 16, 2026 | US-11 acceptance criteria: header search, all categories, name contains, ignoring case                                                                                                                   | Product Owner decisions during US-11 planning    |

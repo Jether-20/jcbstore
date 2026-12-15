@@ -4,6 +4,8 @@ import { getCurrentUser } from "@/server/auth/session";
 import { getCartCount } from "@/lib/cart";
 import { AccountMenu } from "@/components/AccountMenu";
 import { LoginLink } from "@/components/LoginLink";
+import { SearchForm } from "@/components/SearchForm";
+import { MobileSearch } from "@/components/MobileSearch";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
@@ -29,7 +31,10 @@ export async function Header() {
             </Button>
           )}
         </nav>
-        <div className="ml-auto flex items-center gap-1">
+        {/* docs/05 Store layout: search in the center on desktop, an icon on mobile. */}
+        <SearchForm id="header-search" className="mx-auto hidden w-full max-w-sm md:block" />
+        <div className="ml-auto flex items-center gap-1 md:ml-0">
+          <MobileSearch />
           {user ? <AccountMenu name={user.name} email={user.email} image={user.image} /> : <LoginLink />}
           <Button asChild className="ml-2">
             <Link href="/cart">

@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { parseSort, productsHref, sortHrefs } from "@/server/domain/product-list";
+import {
+  MAX_QUERY_LENGTH,
+  escapeLike,
+  parseQuery,
+  parseSort,
+  productsHref,
+  sortHrefs,
+} from "@/server/domain/product-list";
 
 describe("parseSort (US-18)", () => {
   it.each([
@@ -41,11 +48,49 @@ describe("productsHref (US-10, US-18)", () => {
 
 describe("sortHrefs (US-18)", () => {
   it("links each sort option to page 1 of the same category", () => {
-    expect(sortHrefs("coffee")).toEqual({
+    expect(sortHrefs({ category: "coffee" })).toEqual({
       newest: "/products?category=coffee",
       "price-asc": "/products?category=coffee&sort=price-asc",
       "price-desc": "/products?category=coffee&sort=price-desc",
     });
     expect(sortHrefs().newest).toBe("/products");
+  });
+});
+
+describe("parseQuery (US-11)", () => {
+  it("trims and collapses spaces", () => {
+    expect(parseQuery("  ceramic   mug ")).toBe("ceramic mug");
+  });
+
+  it.each([undefined, "", "   ", ["mug", "cup"]])("means no search for %j", (raw) => {
+    expect(parseQuery(raw)).toBeUndefined();
+  });
+
+  it("keeps at most 100 characters", () => {
+    expect(parseQuery("a".repeat(150))).toHaveLength(MAX_QUERY_LENGTH);
+  });
+
+  it("keeps symbols as text", () => {
+    expect(parseQuery("50% off_")).toBe("50% off_");
+  });
+});
+
+describe("productsHref with a search (US-11)", () => {
+  it("keeps the search with the category, sort and page", () => {
+    expect(productsHref({ q: "ceramic mug", category: "home", sort: "price-asc", page: 2 })).toBe(
+      "/products?q=ceramic+mug&category=home&sort=price-asc&page=2",
+    );
+  });
+
+  it("keeps the search in the sort links", () => {
+    expect(sortHrefs({ q: "mug" })["price-desc"]).toBe("/products?q=mug&sort=price-desc");
+  });
+});
+
+describe("escapeLike (US-11)", () => {
+  it("escapes LIKE wildcards and the escape character", () => {
+    expect(escapeLike("50% off_now")).toBe("50\\% off\\_now");
+    expect(escapeLike("a\\b")).toBe("a\\\\b");
+    expect(escapeLike("ceramic mug")).toBe("ceramic mug");
   });
 });

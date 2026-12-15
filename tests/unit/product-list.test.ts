@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseSort, productsHref } from "@/server/domain/product-list";
+import { parseSort, productsHref, sortHrefs } from "@/server/domain/product-list";
 
 describe("parseSort (US-18)", () => {
   it.each([
@@ -36,5 +36,16 @@ describe("productsHref (US-10, US-18)", () => {
 
   it("encodes the category", () => {
     expect(productsHref({ category: "a&b" })).toBe("/products?category=a%26b");
+  });
+});
+
+describe("sortHrefs (US-18)", () => {
+  it("links each sort option to page 1 of the same category", () => {
+    expect(sortHrefs("coffee")).toEqual({
+      newest: "/products?category=coffee",
+      "price-asc": "/products?category=coffee&sort=price-asc",
+      "price-desc": "/products?category=coffee&sort=price-desc",
+    });
+    expect(sortHrefs().newest).toBe("/products");
   });
 });

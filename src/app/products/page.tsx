@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { PackageSearch } from "lucide-react";
 import { countProducts, findCategoryBySlug, listCategories, listProductPage, type CategoryLink } from "@/lib/products";
 import { PRODUCTS_PER_PAGE, resolvePage, totalPages } from "@/server/domain/pagination";
-import { PRODUCT_SORTS, parseSort, productsHref, type ProductSort } from "@/server/domain/product-list";
+import { parseSort, productsHref, sortHrefs, type ProductSort } from "@/server/domain/product-list";
 import { ProductCard } from "@/components/ProductCard";
 import { EmptyState } from "@/components/EmptyState";
 import { Pagination } from "@/components/Pagination";
@@ -61,9 +61,6 @@ export default async function ProductsPage(props: PageProps<"/products">) {
   const resolved = resolvePage(rawPage, pageCount);
   if ("redirectTo" in resolved) redirect(productsHref({ category: active?.slug, sort, page: resolved.redirectTo }));
   const products = await listProductPage(resolved.page, PRODUCTS_PER_PAGE, active?.slug, sort);
-  const sortHrefs = Object.fromEntries(
-    PRODUCT_SORTS.map((s) => [s.value, productsHref({ category: active?.slug, sort: s.value })]),
-  ) as Record<ProductSort, string>;
 
   return (
     <div className="space-y-6 lg:grid lg:grid-cols-[200px_1fr] lg:gap-8 lg:space-y-0">
@@ -79,7 +76,7 @@ export default async function ProductsPage(props: PageProps<"/products">) {
               {total} {total === 1 ? "product" : "products"}
             </p>
           </div>
-          {total > 1 && <SortSelect value={sort} hrefs={sortHrefs} />}
+          {total > 1 && <SortSelect value={sort} hrefs={sortHrefs(active?.slug)} />}
         </header>
 
         {products.length === 0 ? (

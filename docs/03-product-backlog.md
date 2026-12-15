@@ -206,6 +206,7 @@
 - A "Sort" dropdown next to the title: Newest (default), Price: low to high, Price: high to low
 - The sort is kept when changing category or page; changing the sort goes back to page 1
 - A missing or unknown `?sort=` means Newest; products with the same price are shown newest first
+- The dropdown is hidden when there are fewer than 2 products
 - Sort logic has unit tests
 
 **US-13** — _As a shopper, I want one cart for products from different merchants, so that I can buy everything at once._

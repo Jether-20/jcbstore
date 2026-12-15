@@ -32,3 +32,12 @@ export function productsHref({
   const query = params.toString();
   return query ? `/products?${query}` : "/products";
 }
+
+/** The URL of each sort option for a category (the Sort dropdown); each starts at page 1. */
+export function sortHrefs(category?: string): Record<ProductSort, string> {
+  return {
+    newest: productsHref({ category, sort: "newest" }),
+    "price-asc": productsHref({ category, sort: "price-asc" }),
+    "price-desc": productsHref({ category, sort: "price-desc" }),
+  };
+}

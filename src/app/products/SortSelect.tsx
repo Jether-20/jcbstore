@@ -16,7 +16,7 @@ export function SortSelect({ value, hrefs }: { value: ProductSort; hrefs: Record
         id="sort"
         value={value}
         onChange={(e) => router.push(hrefs[e.target.value as ProductSort])}
-        className="bg-white"
+        className="[&>select]:h-10 [&>select]:rounded-md [&>select]:bg-white [&>select]:text-base"
       >
         {PRODUCT_SORTS.map((s) => (
           <NativeSelectOption key={s.value} value={s.value}>

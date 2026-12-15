@@ -49,8 +49,8 @@ If the sprint runs late, US-18 and US-19 are dropped first.
 
 ### Dec 16
 
-- Done: Sprint 1 notes; Sprint 2 planning and decisions; moved `sprint-00.md` into `docs/sprints/`
-- Next: TS-14
+- Done: Sprint 1 notes; Sprint 2 planning and decisions; moved `sprint-00.md` into `docs/sprints/`; TS-14 (PR #32)
+- Next: US-10 (in progress)
 - Blocked: —
 - Stopped at:
 

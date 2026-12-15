@@ -2,8 +2,8 @@
 
 |                   |                                                    |
 | ----------------- | -------------------------------------------------- |
-| **Version**       | 1.1                                                |
-| **Date**          | December 9, 2026                                   |
+| **Version**       | 1.10                                               |
+| **Date**          | December 16, 2026                                  |
 | **Product Owner** | Jether Bagor                                       |
 | **Related**       | `01-project-charter.md` (v1.1), `02-srs.md` (v1.1) |
 
@@ -164,12 +164,13 @@
 
 ---
 
-## Sprint 2 — Catalog, Cart, GCash Checkout (Dec 18 – Dec 24)
+## Sprint 2 — Catalog, Cart, GCash Checkout (Dec 16 – Dec 24)
 
 **Sprint goal:** A customer can find products, add from several merchants to one cart, and pay with GCash (test mode).
 
 | ID    | Story                                                   | Refs                                                 | Pri | Pts |
 | ----- | ------------------------------------------------------- | ---------------------------------------------------- | --- | --- |
+| TS-14 | Replace the legacy order schema with the design tables  | FR-ORD-10, NFR-DATA-01                               | M   | 3   |
 | US-10 | Browse product list with category filter and pagination | FR-CAT-01, 03, 05, 08                                | M   | 3   |
 | US-11 | Search products by name                                 | FR-CAT-04                                            | M   | 2   |
 | US-12 | View product detail page                                | FR-CAT-02, 07                                        | M   | 2   |
@@ -181,11 +182,20 @@
 | US-18 | Sort products by newest and price                       | FR-CAT-06                                            | S   | 1   |
 | US-19 | Guest cart moves to account on login                    | FR-CART-05                                           | S   | 2   |
 
+**TS-14** — _As a developer, I want the database to match the system design, so that cart, checkout, and payment stories build on the right tables._
+
+- Adds `CartItem`, `Order`, `MerchantOrder`, `OrderItem`, and `WebhookEvent` exactly as in `docs/04-system-design.md` section 3.3
+- Removes the legacy `Order`, `OrderItem`, and `Commission` models and the legacy checkout that marked orders paid without payment
+- `Order.affiliateId` points to `AffiliateProfile`; the legacy `Affiliate` and `ReferralClick` models stay until Sprint 3
+- `MerchantEarning` and the new `Commission` table come with US-24 (Sprint 3)
+- The migration runs on an empty legacy order table; pages that used the legacy models are removed or updated so the app builds
+
 **US-13** — _As a shopper, I want one cart for products from different merchants, so that I can buy everything at once._
 
 - Items are grouped by merchant with a subtotal per merchant and a grand total
 - Quantity cannot go above stock; out-of-stock items cannot be added
 - Totals are recalculated on the server
+- Guest carts are kept in a cookie (product IDs and quantities only), so the server can compute guest totals
 
 **US-14** — _As a customer, I want to check out, so that I can place my order._
 
@@ -203,7 +213,8 @@
 
 - Webhook signature is verified; invalid calls are rejected and logged
 - On success, in one transaction: order → `PAID`, stock reduced, prices and rates locked, merchant orders → `TO_SHIP`
-- On failure or expiry: order → `CANCELLED`
+- On failure or expiry: order → `CANCELLED`; there is no scheduled cleanup of unpaid `PENDING` orders in v1
+- Merchant earnings and commissions are added to this transaction by US-24 (Sprint 3)
 - The same webhook event received twice changes nothing the second time
 - Every webhook event is saved with its ID and result
 - Tests cover success, failure, duplicate event, and bad signature
@@ -320,8 +331,8 @@
 | Sprint   | Must pts | Should/Could pts |
 | -------- | -------- | ---------------- |
 | Sprint 0 | 15       | 0                |
-| Sprint 1 | 24       | 0                |
-| Sprint 2 | 33       | 3                |
+| Sprint 1 | 24       | 5                |
+| Sprint 2 | 36       | 3                |
 | Sprint 3 | 22       | 1                |
 | Sprint 4 | 22       | 8                |
 | Sprint 5 | 22       | 4                |
@@ -346,15 +357,16 @@ If a sprint runs late, drop its **Should** and **Could** stories first and move 
 
 ## Change Log
 
-| Version | Date         | Change                                                                                                                                                                                      | Reason                                         |
-| ------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| 1.0     | Dec 9, 2026  | Initial backlog                                                                                                                                                                             | Based on SRS v1.1                              |
-| 1.1     | Dec 9, 2026  | US-09 updated to follow `seed-data.md` (5 approved + 1 pending merchant, 45 products); added TS-13 demo activity seed                                                                       | Final seed plan                                |
-| 1.2     | Dec 11, 2026 | US-02: added login lock, remember me, forgot password placeholder, logout in account menu                                                                                                   | Product Owner decision during US-02 planning   |
-| 1.3     | Dec 12, 2026 | Added US-03a personal information and US-03b profile picture                                                                                                                                | Product Owner decision after US-03             |
-| 1.4     | Dec 13, 2026 | US-05: names unique ignoring case, slug follows renames, no delete in v1                                                                                                                    | Product Owner decision during US-05 planning   |
-| 1.5     | Dec 13, 2026 | US-06: unique store name ignoring case, PH mobile numbers, reapply after rejection, no admin applications, no edits while pending                                                           | Product Owner decision during US-06 planning   |
-| 1.6     | Dec 13, 2026 | US-07: suspend reason, reactivate, audit of decisions, no `MERCHANT` role; hiding suspended merchants' products moved to US-08                                                              | Product Owner decision during US-07 planning   |
-| 1.7     | Dec 13, 2026 | US-08: images are uploaded (Vercel Blob, checked and re-encoded) and stored as URLs; products are deactivated, never deleted; slug fixed at creation; old demo products removed until US-09 | Product Owner decisions during US-08 planning  |
-| 1.8     | Dec 14, 2026 | US-09: only merchant owner accounts are seeded (no admin, customer or affiliate demo accounts); the seed only creates what is missing                                                       | Product Owner decision during US-09 planning   |
-| 1.9     | Dec 14, 2026 | US-03b: pictures at least 256 × 256; remove asks first; `/api/auth/update-user` closed                                                                                                      | Product Owner decisions during US-03b planning |
+| Version | Date         | Change                                                                                                                                                                                                   | Reason                                           |
+| ------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| 1.0     | Dec 9, 2026  | Initial backlog                                                                                                                                                                                          | Based on SRS v1.1                                |
+| 1.1     | Dec 9, 2026  | US-09 updated to follow `seed-data.md` (5 approved + 1 pending merchant, 45 products); added TS-13 demo activity seed                                                                                    | Final seed plan                                  |
+| 1.2     | Dec 11, 2026 | US-02: added login lock, remember me, forgot password placeholder, logout in account menu                                                                                                                | Product Owner decision during US-02 planning     |
+| 1.3     | Dec 12, 2026 | Added US-03a personal information and US-03b profile picture                                                                                                                                             | Product Owner decision after US-03               |
+| 1.4     | Dec 13, 2026 | US-05: names unique ignoring case, slug follows renames, no delete in v1                                                                                                                                 | Product Owner decision during US-05 planning     |
+| 1.5     | Dec 13, 2026 | US-06: unique store name ignoring case, PH mobile numbers, reapply after rejection, no admin applications, no edits while pending                                                                        | Product Owner decision during US-06 planning     |
+| 1.6     | Dec 13, 2026 | US-07: suspend reason, reactivate, audit of decisions, no `MERCHANT` role; hiding suspended merchants' products moved to US-08                                                                           | Product Owner decision during US-07 planning     |
+| 1.7     | Dec 13, 2026 | US-08: images are uploaded (Vercel Blob, checked and re-encoded) and stored as URLs; products are deactivated, never deleted; slug fixed at creation; old demo products removed until US-09              | Product Owner decisions during US-08 planning    |
+| 1.8     | Dec 14, 2026 | US-09: only merchant owner accounts are seeded (no admin, customer or affiliate demo accounts); the seed only creates what is missing                                                                    | Product Owner decision during US-09 planning     |
+| 1.9     | Dec 14, 2026 | US-03b: pictures at least 256 × 256; remove asks first; `/api/auth/update-user` closed                                                                                                                   | Product Owner decisions during US-03b planning   |
+| 1.10    | Dec 16, 2026 | Sprint 2 starts Dec 16; added TS-14 (replace legacy order schema); guest cart in a cookie; US-16 earnings and commissions moved to US-24; no cleanup job for unpaid orders; summary counts US-03a/US-03b | Product Owner decisions during Sprint 2 planning |

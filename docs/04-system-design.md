@@ -2,8 +2,8 @@
 
 |             |                                                    |
 | ----------- | -------------------------------------------------- |
-| **Version** | 1.1                                                |
-| **Date**    | December 9, 2026                                   |
+| **Version** | 1.12                                               |
+| **Date**    | December 16, 2026                                  |
 | **Author**  | Jether Bagor                                       |
 | **Related** | `02-srs.md` (v1.1), `03-product-backlog.md` (v1.0) |
 
@@ -196,7 +196,7 @@ erDiagram
 
 **Profile pictures (US-03b):** uploaded through `uploadAvatarAction` (at most 2 MB; JPEG, PNG or WebP checked by the file's bytes; at least 256×256), center-cropped and re-encoded as a 512×512 WebP with `sharp`, and stored in the same Blob store under `avatars/<userId>/` (in development without Blob: `public/uploads/avatars/`). `User.image` holds the URL. The old picture is deleted after a replace or remove; the row is locked (`SELECT … FOR UPDATE`) so two uploads at once cannot leave a file behind. Only URLs in the user's own `avatars/<userId>/` folder are shown or deleted (`isOwnAvatarUrl`); otherwise the initials show. On Windows, `next dev` keeps local files it has served open, so deleting them fails there and they stay in the git-ignored folder.
 
-**CartItem**: `id`, `userId`, `productId`, `quantity` — unique (`userId`, `productId`). Guest carts live in browser storage until login.
+**CartItem**: `id`, `userId`, `productId`, `quantity` — unique (`userId`, `productId`). Guest carts live in a cookie (product IDs and quantities only; the server reads prices and stock) until login (US-19).
 
 **Order**
 
@@ -342,7 +342,11 @@ sequenceDiagram
 6. If the order has a valid affiliate, create one `Commission` per merchant order (`PENDING`)
 7. Clear the customer's cart
 
-Failed or expired payment → order `CANCELLED`, merchant orders `CANCELLED`. Stock is never reduced before payment.
+Steps 5 and 6 are added by US-24 (Sprint 3); Sprint 2 (US-16) builds steps 1–4 and 7.
+
+Failed or expired payment → order `CANCELLED`, merchant orders `CANCELLED`. Stock is never reduced before payment. There is no scheduled cleanup in v1: an order with no failed or expired event stays `PENDING`, which is harmless because it holds no stock.
+
+**Webhook environments:** one PayMongo webhook per environment, each with its own `PAYMONGO_WEBHOOK_SECRET`. Local development uses a tunnel to `/api/webhooks/paymongo`; production uses the production domain. Preview deployments are not registered (Deployment Protection blocks them), so preview QA of payment stops at "Waiting for confirmation".
 
 > Check the exact PayMongo event names and signature format with context7 before implementing US-15 and US-16.
 
@@ -490,3 +494,4 @@ All names (without values) are listed in `.env.example`.
 | 1.9     | Dec 13, 2026 | Merchant products: `/merchant/products`, `Product` gets `merchantId`, `imageUrls`, `isActive`, docs field names; `Setting` table (one row); images on Vercel Blob; store shows only active products of approved merchants   | US-08, FR-MER-03/04/05                                               |
 | 1.10    | Dec 14, 2026 | Seed (US-09): settings, categories, 6 merchants with owner accounts and 45 products from `docs/seed-data.md`; create-only and idempotent; no admin, customer or affiliate accounts; `npm run db:seed:production`            | US-09, NFR-DATA-04                                                   |
 | 1.11    | Dec 14, 2026 | Profile pictures: 512×512 WebP in Blob under `avatars/<userId>/`, shown in the profile page and header (initials without one); `/api/auth/update-user` disabled                                                             | US-03b, FR-AUTH-09                                                   |
+| 1.12    | Dec 16, 2026 | Guest cart in a cookie; webhook builds earnings and commissions in Sprint 3; no cleanup job for unpaid orders; one webhook per environment (local tunnel and production, not preview)                                       | Sprint 2 planning decisions                                          |

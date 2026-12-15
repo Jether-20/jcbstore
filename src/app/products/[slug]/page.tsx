@@ -1,19 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ShoppingCart } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { getProductBySlug } from "@/lib/products";
-import { checkAffiliate } from "@/server/auth/session";
-import { getAffiliateByUserId } from "@/lib/affiliate";
-import { formatPercent } from "@/lib/format";
 import { formatPeso } from "@/server/domain/money";
-import { addToCartAction } from "@/lib/actions";
-import { getOrigin } from "@/lib/origin";
-import { ProductImage } from "@/components/ProductCard";
-import { CopyField } from "@/components/CopyField";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { maxQuantity } from "@/server/domain/cart-quantity";
+import { productsHref } from "@/server/domain/product-list";
+import { StatusBadge } from "@/components/StatusBadge";
+import { ProductGallery } from "./ProductGallery";
+import { AddToCartForm } from "./AddToCartForm";
 
 export async function generateMetadata(props: PageProps<"/products/[slug]">): Promise<Metadata> {
   const { slug } = await props.params;
@@ -21,67 +16,60 @@ export async function generateMetadata(props: PageProps<"/products/[slug]">): Pr
   return { title: product?.name ?? "Product not found" };
 }
 
+/** Product detail (US-12, FR-CAT-02, FR-CAT-07, docs/05 8.3). Hidden or unknown products are 404. */
 export default async function ProductPage(props: PageProps<"/products/[slug]">) {
   const { slug } = await props.params;
   const product = await getProductBySlug(slug);
   if (!product) notFound();
-
-  // Share link only for an approved affiliate (same rule as /affiliate/*). The code still comes from
-  // the legacy Affiliate record until affiliate approval is built (US-20/21).
-  const { user, decision } = await checkAffiliate();
-  const affiliate = decision === "allow" && user ? await getAffiliateByUserId(user.id) : undefined;
-  const shareLink = affiliate
-    ? `${await getOrigin()}/r/${affiliate.code}?to=${encodeURIComponent(`/products/${product.slug}`)}`
-    : null;
-  const earnPerSale = Math.floor((product.priceCentavos * product.commissionRateBps) / 10_000);
+  const soldOut = product.stock === 0;
 
   return (
-    <div className="grid gap-10 md:grid-cols-2">
-      <ProductImage product={product} sizes="(min-width: 768px) 50vw, 100vw" priority className="rounded-2xl" />
-      <div className="space-y-6">
-        <div className="space-y-2">
-          <Link
-            href={`/products?category=${product.category.slug}`}
-            className="text-sm text-muted-foreground hover:underline"
-          >
-            {product.category.name}
-          </Link>
-          <h1 className="text-3xl font-bold">{product.name}</h1>
-          <p className="text-sm text-neutral-600">Sold by {product.merchant.storeName}</p>
-          <p className="text-2xl font-semibold tabular-nums">{formatPeso(product.priceCentavos)}</p>
-        </div>
-        <p className="text-muted-foreground">{product.description}</p>
-        <form action={addToCartAction} className="flex items-center gap-3">
-          <input type="hidden" name="productId" value={product.id} />
-          <NativeSelect name="qty" defaultValue="1" aria-label="Quantity" className="w-20">
-            {Array.from({ length: Math.min(10, Math.max(product.stock, 1)) }, (_, i) => (
-              <NativeSelectOption key={i + 1} value={i + 1}>
-                {i + 1}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-          <Button size="lg" disabled={product.stock === 0}>
-            <ShoppingCart />
-            {product.stock === 0 ? "Out of stock" : "Add to cart"}
-          </Button>
-          <span className="text-sm text-muted-foreground">{product.stock} in stock</span>
-        </form>
+    <div className="space-y-6">
+      <nav aria-label="Breadcrumb">
+        <ol className="flex flex-wrap items-center gap-1 text-sm text-neutral-600">
+          <li>
+            <Link href="/" className="hover:underline">
+              Home
+            </Link>
+          </li>
+          <li className="flex items-center gap-1">
+            <ChevronRight className="size-4" aria-hidden />
+            <Link href={productsHref({ category: product.category.slug })} className="hover:underline">
+              {product.category.name}
+            </Link>
+          </li>
+          <li aria-current="page" className="flex items-center gap-1 font-medium text-neutral-900">
+            <ChevronRight className="size-4 text-neutral-600" aria-hidden />
+            {product.name}
+          </li>
+        </ol>
+      </nav>
 
-        <Card className="bg-brand/5 ring-brand/20">
-          <CardContent className="space-y-3">
-            <p>
-              <span className="font-semibold">Affiliates earn {formatPercent(product.commissionRateBps)}</span> on this
-              product — {formatPeso(earnPerSale)} per unit sold through their link.
-            </p>
-            {shareLink ? (
-              <CopyField label="Your share link" value={shareLink} />
+      <div className="grid gap-8 md:grid-cols-2 lg:gap-12">
+        <ProductGallery name={product.name} images={product.imageUrls} soldOut={soldOut} />
+
+        <div className="space-y-6">
+          <div className="space-y-2">
+            <h1 className="text-4xl font-semibold break-words text-neutral-900">{product.name}</h1>
+            {/* The store page comes with US-37. */}
+            <p className="text-neutral-600">by {product.merchant.storeName}</p>
+          </div>
+
+          <div className="space-y-2">
+            <p className="text-2xl font-semibold text-neutral-900 tabular-nums">{formatPeso(product.priceCentavos)}</p>
+            {soldOut ? (
+              <StatusBadge status="NEUTRAL" label="Out of stock" />
             ) : (
-              <Button variant="link" className="px-0 text-brand" asChild>
-                <Link href="/account/become-affiliate">Join the affiliate program →</Link>
-              </Button>
+              <p className="text-sm text-neutral-600">In stock ({product.stock})</p>
             )}
-          </CardContent>
-        </Card>
+          </div>
+
+          <div className="max-w-sm">
+            <AddToCartForm productId={product.id} max={maxQuantity(product.stock)} />
+          </div>
+
+          <p className="max-w-prose whitespace-pre-line text-neutral-700">{product.description}</p>
+        </div>
       </div>
     </div>
   );

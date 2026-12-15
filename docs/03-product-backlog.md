@@ -229,6 +229,15 @@
 - The dropdown is hidden when there are fewer than 2 products
 - Sort logic has unit tests
 
+**US-12** — _As a shopper, I want a product page, so that I can see the details before buying._
+
+- `/products/[slug]` shows a breadcrumb (Home / category / product), the images with thumbnails, name, store name, price, stock, and description
+- Stock shows "In stock (n)"; an out-of-stock product shows an "Out of stock" badge, a faded image, and no way to add it (FR-CAT-07)
+- Qty [ - 1 + ] goes from 1 up to the stock, at most 10; the server checks again and the cart never holds more than the stock or 10 of one product
+- Adding shows a toast; hidden (inactive or non-approved merchant) or unknown products show 404
+- The affiliate box comes with US-22 (approved affiliates only); the store link comes with US-37
+- Quantity rules and the add-to-cart action have tests
+
 **US-13** — _As a shopper, I want one cart for products from different merchants, so that I can buy everything at once._
 
 - Items are grouped by merchant with a subtotal per merchant and a grand total
@@ -413,3 +422,4 @@ If a sprint runs late, drop its **Should** and **Could** stories first and move 
 | 1.12    | Dec 15, 2026 | US-18 acceptance criteria: three sort options, sort kept across category and page                                                                                                                        | Product Owner decisions during US-18 planning                          |
 | 1.13    | Dec 16, 2026 | US-11 acceptance criteria: header search, all categories, name contains, ignoring case                                                                                                                   | Product Owner decisions during US-11 planning                          |
 | 1.14    | Dec 16, 2026 | Added US-11b smart search (Should, 3 pts) after US-11                                                                                                                                                    | Product Owner wants search to be intelligent; AI search left for later |
+| 1.15    | Dec 16, 2026 | US-12 acceptance criteria: gallery, stock, quantity up to stock (max 10), affiliate box moved to US-22                                                                                                   | Product Owner decisions during US-12 planning                          |

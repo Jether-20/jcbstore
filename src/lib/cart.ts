@@ -2,9 +2,9 @@ import "server-only";
 import { cookies } from "next/headers";
 import { parseId } from "./format";
 import { getProductsByIds, type Product } from "./products";
+import { MAX_QUANTITY_PER_PRODUCT as MAX_QTY } from "@/server/domain/cart-quantity";
 
 export const CART_COOKIE = "jcb_cart";
-const MAX_QTY = 10;
 
 /** The cookie only stores product ids and quantities. Prices always come from the database. */
 export type CartLine = { productId: string; qty: number };

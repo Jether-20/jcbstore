@@ -29,14 +29,30 @@ beforeEach(() => {
 
 describe("addToCart (US-12)", () => {
   it("adds the chosen quantity", async () => {
-    expect(await addToCart(null, form({ productId: ID, qty: "3" }))).toEqual({ ok: true, quantity: 3 });
+    expect(await addToCart(null, form({ productId: ID, qty: "3" }))).toEqual({ ok: true, quantity: 3, capped: false });
     expect(mocks.writeCart).toHaveBeenCalledWith([{ productId: ID, qty: 3 }]);
   });
 
   it("never puts more than the stock in the cart", async () => {
     mocks.readCart.mockResolvedValue([{ productId: ID, qty: 4 }]);
-    expect(await addToCart(null, form({ productId: ID, qty: "3" }))).toEqual({ ok: true, quantity: 5 });
+    expect(await addToCart(null, form({ productId: ID, qty: "3" }))).toEqual({ ok: true, quantity: 5, capped: true });
     expect(mocks.writeCart).toHaveBeenCalledWith([{ productId: ID, qty: 5 }]);
+  });
+
+  it("caps at 10 per product and says so", async () => {
+    mocks.getProductsByIds.mockResolvedValue([{ id: ID, stock: 50 }]);
+    mocks.readCart.mockResolvedValue([{ productId: ID, qty: 9 }]);
+    expect(await addToCart(null, form({ productId: ID, qty: "2" }))).toEqual({ ok: true, quantity: 10, capped: true });
+  });
+
+  it("lowers the cart and does not call it added when the stock dropped", async () => {
+    mocks.getProductsByIds.mockResolvedValue([{ id: ID, stock: 3 }]);
+    mocks.readCart.mockResolvedValue([{ productId: ID, qty: 8 }]);
+    expect(await addToCart(null, form({ productId: ID, qty: "1" }))).toEqual({
+      ok: false,
+      message: "Only 3 left in stock. Your cart now has 3.",
+    });
+    expect(mocks.writeCart).toHaveBeenCalledWith([{ productId: ID, qty: 3 }]);
   });
 
   it("says so when the cart already holds the most it can", async () => {

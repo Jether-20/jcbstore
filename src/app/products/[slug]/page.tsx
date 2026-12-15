@@ -32,14 +32,14 @@ export default async function ProductPage(props: PageProps<"/products/[slug]">) 
               Home
             </Link>
           </li>
-          <ChevronRight className="size-4" aria-hidden />
-          <li>
+          <li className="flex items-center gap-1">
+            <ChevronRight className="size-4" aria-hidden />
             <Link href={productsHref({ category: product.category.slug })} className="hover:underline">
               {product.category.name}
             </Link>
           </li>
-          <ChevronRight className="size-4" aria-hidden />
-          <li aria-current="page" className="font-medium text-neutral-900">
+          <li aria-current="page" className="flex items-center gap-1 font-medium text-neutral-900">
+            <ChevronRight className="size-4 text-neutral-600" aria-hidden />
             {product.name}
           </li>
         </ol>

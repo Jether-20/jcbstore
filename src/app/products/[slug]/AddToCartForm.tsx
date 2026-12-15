@@ -13,7 +13,8 @@ export function AddToCartForm({ productId, max }: { productId: string; max: numb
 
   useEffect(() => {
     if (!result) return;
-    if (result.ok) toast.success(`Added to cart (${result.quantity} in your cart).`);
+    if (result.ok && result.capped) toast.success(`Added to cart. Limit reached: ${result.quantity} in your cart.`);
+    else if (result.ok) toast.success(`Added to cart (${result.quantity} in your cart).`);
     else toast.error(result.message);
   }, [result]);
 

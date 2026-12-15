@@ -4,11 +4,12 @@ import { revalidatePath } from "next/cache";
 import { readCart, writeCart } from "./cart";
 import { getProductsByIds } from "./products";
 import { parseId } from "./format";
-import { quantityAfterAdd } from "@/server/domain/cart-quantity";
+import { quantityAfterAdd, requestedUnits } from "@/server/domain/cart-quantity";
 
 // ---------------------------------------------------------------- cart
 
-export type AddToCartResult = { ok: true; quantity: number } | { ok: false; message: string };
+/** `capped`: fewer units were added than asked for, because of the stock or the limit of 10. */
+export type AddToCartResult = { ok: true; quantity: number; capped: boolean } | { ok: false; message: string };
 
 /**
  * Adds units of a visible product to the cart (US-12). Out-of-stock products cannot be added, and the
@@ -31,7 +32,11 @@ export async function addToCart(_prev: AddToCartResult | null, formData: FormDat
   else cart.push({ productId: product.id, qty: quantity });
   await writeCart(cart);
   revalidatePath("/", "layout");
-  return { ok: true, quantity };
+  if (quantity < current) {
+    // The stock dropped below what the cart held: the line is lowered, nothing is added.
+    return { ok: false, message: `Only ${product.stock} left in stock. Your cart now has ${quantity}.` };
+  }
+  return { ok: true, quantity, capped: quantity - current < requestedUnits(formData.get("qty")) };
 }
 
 /** Form action for the product card's "Add to cart" button: adds one unit. */

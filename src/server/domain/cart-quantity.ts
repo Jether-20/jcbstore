@@ -6,13 +6,13 @@ export function maxQuantity(stock: number): number {
   return Math.max(0, Math.min(stock, MAX_QUANTITY_PER_PRODUCT));
 }
 
-/**
- * Units in the cart after adding `requested` to `current` (US-12). The requested amount is read from
- * a form, so anything that is not a whole number of at least 1 counts as 1. The total never goes above
- * {@link maxQuantity}.
- */
-export function quantityAfterAdd(current: number, requested: unknown, stock: number): number {
+/** Units asked for in a form (US-12): anything that is not a whole number of at least 1 counts as 1. */
+export function requestedUnits(requested: unknown): number {
   const n = Number(requested);
-  const add = Number.isInteger(n) && n >= 1 ? n : 1;
-  return Math.min(current + add, maxQuantity(stock));
+  return Number.isInteger(n) && n >= 1 ? n : 1;
+}
+
+/** Units in the cart after adding the requested units to `current`; never above {@link maxQuantity}. */
+export function quantityAfterAdd(current: number, requested: unknown, stock: number): number {
+  return Math.min(current + requestedUnits(requested), maxQuantity(stock));
 }

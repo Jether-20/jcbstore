@@ -13,6 +13,9 @@ export default defineConfig({
     seed: "tsx scripts/seed.ts",
   },
   datasource: {
-    url: env("DATABASE_URL"),
+    // The Prisma CLI (migrate, studio) needs a direct connection: `migrate deploy` takes a Postgres
+    // advisory lock, which can time out through Neon's pooler (docs/04 section 1). The app itself
+    // connects through the pooled DATABASE_URL (src/lib/db.ts).
+    url: process.env.DATABASE_URL_UNPOOLED ? env("DATABASE_URL_UNPOOLED") : env("DATABASE_URL"),
   },
 });

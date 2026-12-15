@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
  * Product search (US-11, docs/05 Store layout). Submits to /products?q=… with client-side
  * navigation; a new search covers all categories, so only `q` is sent.
  */
-function Fields({ id, value }: { id: string; value: string }) {
+function Fields({ id, value, autoFocus }: { id: string; value: string; autoFocus?: boolean }) {
   return (
     <>
       <label htmlFor={id} className="sr-only">
@@ -29,6 +29,7 @@ function Fields({ id, value }: { id: string; value: string }) {
         name="q"
         type="search"
         defaultValue={value}
+        autoFocus={autoFocus}
         maxLength={MAX_QUERY_LENGTH}
         placeholder="Search products"
         autoComplete="off"
@@ -39,17 +40,17 @@ function Fields({ id, value }: { id: string; value: string }) {
 }
 
 /** The current search, shown in the box while on /products. */
-function CurrentFields({ id }: { id: string }) {
+function CurrentFields({ id, autoFocus }: { id: string; autoFocus?: boolean }) {
   const pathname = usePathname();
   const params = useSearchParams();
-  return <Fields id={id} value={pathname === "/products" ? (params.get("q") ?? "") : ""} />;
+  return <Fields id={id} autoFocus={autoFocus} value={pathname === "/products" ? (params.get("q") ?? "") : ""} />;
 }
 
-export function SearchForm({ id, className }: { id: string; className?: string }) {
+export function SearchForm({ id, className, autoFocus }: { id: string; className?: string; autoFocus?: boolean }) {
   return (
     <Form action="/products" role="search" className={cn("relative", className)}>
-      <Suspense fallback={<Fields id={id} value="" />}>
-        <CurrentFields id={id} />
+      <Suspense fallback={<Fields id={id} value="" autoFocus={autoFocus} />}>
+        <CurrentFields id={id} autoFocus={autoFocus} />
       </Suspense>
     </Form>
   );

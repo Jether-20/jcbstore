@@ -83,6 +83,11 @@ describe("visible products", () => {
     });
   });
 
+  it("searches % and _ as text, not as wildcards (US-11)", async () => {
+    await countProducts({ q: "50%_" });
+    expect(mocks.count.mock.calls[0][0].where.name).toEqual({ contains: "50\\%\\_", mode: "insensitive" });
+  });
+
   it("returns undefined for a hidden product (the page shows 404)", async () => {
     expect(await getProductBySlug("hidden")).toBeUndefined();
   });

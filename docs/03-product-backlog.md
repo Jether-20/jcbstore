@@ -188,7 +188,7 @@
 - Removes the legacy `Order`, `OrderItem`, and `Commission` models and the legacy checkout that marked orders paid without payment
 - `Order.affiliateId` points to `AffiliateProfile`; the legacy `Affiliate` and `ReferralClick` models stay until Sprint 3
 - `MerchantEarning` and the new `Commission` table come with US-24 (Sprint 3)
-- The migration runs on an empty legacy order table; pages that used the legacy models are removed or updated so the app builds
+- The legacy tables held only demo checkouts (no real payment), so the migration drops them; pages that used the legacy models are removed or updated so the app builds
 
 **US-13** — _As a shopper, I want one cart for products from different merchants, so that I can buy everything at once._
 

@@ -1,8 +1,8 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
-import { prisma, type Affiliate, type CommissionStatus } from "@/lib/db";
+import { prisma, type Affiliate } from "@/lib/db";
 
-export type { Affiliate, CommissionStatus };
+export type { Affiliate };
 
 /**
  * Program rules — single tier, NOT multi-level marketing.
@@ -48,48 +48,8 @@ export async function generateAffiliateCode(): Promise<string> {
   }
 }
 
-export { calculateCommission } from "./commission";
-
+/** Link clicks. Referred orders and commissions return with the affiliate stories (US-24, US-25). */
 export async function getAffiliateStats(affiliateId: string) {
-  const [clicks, sales, byStatus] = await Promise.all([
-    prisma.referralClick.count({ where: { affiliateId } }),
-    prisma.order.aggregate({
-      where: { affiliateId, status: "paid" },
-      _count: { _all: true },
-      _sum: { totalCents: true },
-    }),
-    prisma.commission.groupBy({
-      by: ["status"],
-      where: { affiliateId },
-      _sum: { amountCents: true },
-    }),
-  ]);
-
-  const totals: Record<CommissionStatus, number> = { pending: 0, approved: 0, paid: 0, void: 0 };
-  for (const row of byStatus) totals[row.status] = row._sum.amountCents ?? 0;
-
-  const orders = sales._count._all;
-  return {
-    clicks,
-    orders,
-    sales: sales._sum.totalCents ?? 0,
-    conversionRate: clicks > 0 ? orders / clicks : 0,
-    commissions: totals,
-  };
-}
-
-export async function listAffiliateCommissions(affiliateId: string) {
-  const rows = await prisma.commission.findMany({
-    where: { affiliateId },
-    orderBy: { createdAt: "desc" },
-    select: {
-      id: true,
-      orderId: true,
-      amountCents: true,
-      status: true,
-      createdAt: true,
-      order: { select: { totalCents: true } },
-    },
-  });
-  return rows.map(({ order, ...c }) => ({ ...c, orderTotalCents: order.totalCents }));
+  const clicks = await prisma.referralClick.count({ where: { affiliateId } });
+  return { clicks };
 }

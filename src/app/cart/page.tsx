@@ -1,26 +1,19 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { cookies } from "next/headers";
-import { CircleAlert, ShoppingCart, Trash2 } from "lucide-react";
+import { ShoppingCart, Trash2 } from "lucide-react";
 import { getCartDetails } from "@/lib/cart";
-import { getCurrentUser } from "@/server/auth/session";
-import { AFFILIATE_RULES, getActiveAffiliateByCode } from "@/lib/affiliate";
 import { formatPeso } from "@/server/domain/money";
-import { checkoutAction, updateCartItemAction } from "@/lib/actions";
+import { updateCartItemAction } from "@/lib/actions";
 import { ProductImage } from "@/components/ProductCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 
 export const metadata: Metadata = { title: "Cart" };
 
-export default async function CartPage(props: PageProps<"/cart">) {
-  const { error } = await props.searchParams;
-  const [{ items, subtotal }, user, cookieStore] = await Promise.all([getCartDetails(), getCurrentUser(), cookies()]);
-  const refCode = cookieStore.get(AFFILIATE_RULES.cookieName)?.value;
-  const referrer = refCode ? await getActiveAffiliateByCode(refCode) : undefined;
+export default async function CartPage() {
+  const { items, subtotal } = await getCartDetails();
 
   if (items.length === 0) {
     return (
@@ -40,12 +33,6 @@ export default async function CartPage(props: PageProps<"/cart">) {
     <div className="grid gap-8 lg:grid-cols-[1fr_320px]">
       <div className="space-y-4">
         <h1 className="text-3xl font-bold">Cart</h1>
-        {typeof error === "string" && (
-          <Alert variant="destructive">
-            <CircleAlert />
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
         <Card className="py-0">
           <ul className="divide-y">
             {items.map(({ product, qty, lineTotal }) => (
@@ -102,25 +89,12 @@ export default async function CartPage(props: PageProps<"/cart">) {
             <span>Total</span>
             <span>{formatPeso(subtotal)}</span>
           </div>
-          {referrer && (
-            <p className="rounded-lg bg-brand/10 px-3 py-2 text-xs">
-              Referred by affiliate <span className="font-mono font-semibold">{referrer.code}</span>. You pay the same
-              price — the affiliate earns from the store&apos;s margin.
-            </p>
-          )}
         </CardContent>
         <CardFooter className="border-t p-4">
-          {user ? (
-            <form action={checkoutAction} className="w-full">
-              <Button variant="brand" size="lg" className="w-full">
-                Place order (demo payment)
-              </Button>
-            </form>
-          ) : (
-            <Button size="lg" className="w-full" asChild>
-              <Link href="/login?next=/cart">Log in to check out</Link>
-            </Button>
-          )}
+          {/* Checkout with GCash comes with US-14 and US-15. */}
+          <Button size="lg" className="w-full" disabled>
+            Checkout opens soon
+          </Button>
         </CardFooter>
       </Card>
     </div>

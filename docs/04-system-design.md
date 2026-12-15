@@ -2,7 +2,7 @@
 
 |             |                                                    |
 | ----------- | -------------------------------------------------- |
-| **Version** | 1.12                                               |
+| **Version** | 1.13                                               |
 | **Date**    | December 16, 2026                                  |
 | **Author**  | Jether Bagor                                       |
 | **Related** | `02-srs.md` (v1.1), `03-product-backlog.md` (v1.0) |
@@ -223,7 +223,7 @@ erDiagram
 | subtotalCentavos       | Int                                                                                 |                                        |
 | shippedAt, deliveredAt | DateTime?                                                                           | `deliveredAt` starts the return window |
 
-**OrderItem** (values locked at payment, BR-09)
+**OrderItem** (values locked at payment, BR-09). Name, price, quantity and line total are saved at checkout; the four rate and split fields are null until the payment webhook fills them (US-16, US-24).
 
 | Field                                                            | Type              |
 | ---------------------------------------------------------------- | ----------------- |
@@ -495,3 +495,4 @@ All names (without values) are listed in `.env.example`.
 | 1.10    | Dec 14, 2026 | Seed (US-09): settings, categories, 6 merchants with owner accounts and 45 products from `docs/seed-data.md`; create-only and idempotent; no admin, customer or affiliate accounts; `npm run db:seed:production`            | US-09, NFR-DATA-04                                                   |
 | 1.11    | Dec 14, 2026 | Profile pictures: 512×512 WebP in Blob under `avatars/<userId>/`, shown in the profile page and header (initials without one); `/api/auth/update-user` disabled                                                             | US-03b, FR-AUTH-09                                                   |
 | 1.12    | Dec 16, 2026 | Guest cart in a cookie; webhook builds earnings and commissions in Sprint 3; no cleanup job for unpaid orders; one webhook per environment (local tunnel and production, not preview)                                       | Sprint 2 planning decisions                                          |
+| 1.13    | Dec 16, 2026 | Legacy order tables replaced by `CartItem`, `Order`, `MerchantOrder`, `OrderItem`, `WebhookEvent`; `OrderItem` rate and split fields null until payment; legacy demo orders dropped                                         | TS-14                                                                |

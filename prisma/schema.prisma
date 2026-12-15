@@ -38,6 +38,7 @@ model User {
   sessions          Session[]
   accounts          Account[]
   affiliate         Affiliate?
+  cartItems         CartItem[]
   orders            Order[]
   merchantProfile   MerchantProfile?  @relation("MerchantOwner")
   /// Merchant applications this admin approved, rejected, suspended or reactivated (US-07).
@@ -139,29 +140,30 @@ enum ProfileStatus {
 }
 
 model MerchantProfile {
-  id              String        @id @default(uuid(7)) @db.Uuid
-  userId          String        @unique @map("user_id") @db.Uuid
-  user            User          @relation("MerchantOwner", fields: [userId], references: [id], onDelete: Cascade)
+  id              String          @id @default(uuid(7)) @db.Uuid
+  userId          String          @unique @map("user_id") @db.Uuid
+  user            User            @relation("MerchantOwner", fields: [userId], references: [id], onDelete: Cascade)
   /// Unique ignoring case: a unique index on lower(store_name) is added in the migration SQL (US-06).
-  storeName       String        @map("store_name")
+  storeName       String          @map("store_name")
   /// For /store/[slug]. Generated from the store name (src/server/domain/slug.ts).
-  slug            String        @unique
+  slug            String          @unique
   description     String
-  contactNumber   String        @map("contact_number")
+  contactNumber   String          @map("contact_number")
   /// Payout number: visible to the owner and admins only (NFR-SEC-08).
-  gcashNumber     String        @map("gcash_number")
-  status          ProfileStatus @default(PENDING)
+  gcashNumber     String          @map("gcash_number")
+  status          ProfileStatus   @default(PENDING)
   /// Status reason (US-07): why the application was rejected or the store suspended. Cleared on
   /// approve, reactivate and reapply. The column keeps its original name.
-  rejectionReason String?       @map("rejection_reason")
-  approvedAt      DateTime?     @map("approved_at") @db.Timestamptz
+  rejectionReason String?         @map("rejection_reason")
+  approvedAt      DateTime?       @map("approved_at") @db.Timestamptz
   products        Product[]
+  merchantOrders  MerchantOrder[]
   /// The admin who made the last decision, and when (US-07). Kept if that admin is deleted (SetNull).
-  reviewedById    String?       @map("reviewed_by_id") @db.Uuid
-  reviewedBy      User?         @relation("MerchantReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
-  reviewedAt      DateTime?     @map("reviewed_at") @db.Timestamptz
-  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt       DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  reviewedById    String?         @map("reviewed_by_id") @db.Uuid
+  reviewedBy      User?           @relation("MerchantReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt      DateTime?       @map("reviewed_at") @db.Timestamptz
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
   @@index([status, createdAt])
   @@map("merchant_profiles")
@@ -182,6 +184,8 @@ model AffiliateProfile {
   approvedAt      DateTime?     @map("approved_at") @db.Timestamptz
   createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz
   updatedAt       DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  /// Orders placed through this affiliate's link (Sprint 3 sets Order.affiliateId).
+  orders          Order[]
 
   @@map("affiliate_profiles")
 }
@@ -224,6 +228,7 @@ model Product {
   isActive          Boolean         @default(true) @map("is_active")
   createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz
   updatedAt         DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  cartItems         CartItem[]
   orderItems        OrderItem[]
 
   @@index([isActive, categoryId])
@@ -252,19 +257,18 @@ enum AffiliateStatus {
   suspended
 }
 
+/// LEGACY: replaced by AffiliateProfile; removed with the affiliate stories in Sprint 3.
 /// Single-tier affiliate program.
 /// NOTE: there is intentionally no "referredBy" / "parentId" field.
 /// Affiliates cannot recruit other affiliates and nobody earns from sign-ups.
 model Affiliate {
-  id          String          @id @default(uuid(7)) @db.Uuid
-  userId      String          @unique @map("user_id") @db.Uuid
-  user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  code        String          @unique
-  status      AffiliateStatus @default(active)
-  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz
-  clicks      ReferralClick[]
-  orders      Order[]
-  commissions Commission[]
+  id        String          @id @default(uuid(7)) @db.Uuid
+  userId    String          @unique @map("user_id") @db.Uuid
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  code      String          @unique
+  status    AffiliateStatus @default(active)
+  createdAt DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  clicks    ReferralClick[]
 
   @@map("affiliates")
 }
@@ -280,64 +284,131 @@ model ReferralClick {
   @@map("referral_clicks")
 }
 
-enum OrderStatus {
-  paid
-  refunded
+// ---------------------------------------------------------------- Cart and orders (TS-14, docs/04 3.3)
+
+/// A logged-in user's cart line. Guest carts live in the jcb_cart cookie until login (US-19).
+/// Check constraint (quantity > 0) is added in the migration SQL.
+model CartItem {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  productId String   @map("product_id") @db.Uuid
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  quantity  Int
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@unique([userId, productId])
+  @@map("cart_items")
 }
 
-model Order {
-  id          String      @id @default(uuid(7)) @db.Uuid
-  userId      String      @map("user_id") @db.Uuid
-  user        User        @relation(fields: [userId], references: [id])
-  affiliateId String?     @map("affiliate_id") @db.Uuid
-  affiliate   Affiliate?  @relation(fields: [affiliateId], references: [id])
-  totalCents  Int         @map("total_cents")
-  status      OrderStatus @default(paid)
-  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz
-  items       OrderItem[]
-  commission  Commission?
+enum OrderStatus {
+  PENDING
+  PAID
+  CANCELLED
+  REFUNDED
+}
 
-  @@index([userId])
+/// One checkout. Becomes PAID only through a verified PayMongo webhook (FR-ORD-05).
+/// Check constraint (total >= 0) is added in the migration SQL.
+model Order {
+  id                 String            @id @default(uuid(7)) @db.Uuid
+  /// e.g. JCB-20261218-0001 (US-14).
+  orderNumber        String            @unique @map("order_number")
+  customerId         String            @map("customer_id") @db.Uuid
+  customer           User              @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  status             OrderStatus       @default(PENDING)
+  /// Calculated on the server (FR-ORD-08).
+  totalCentavos      Int               @map("total_centavos")
+  /// Set from the referral cookie at checkout; re-checked at payment (Sprint 3).
+  affiliateId        String?           @map("affiliate_id") @db.Uuid
+  affiliate          AffiliateProfile? @relation(fields: [affiliateId], references: [id], onDelete: Restrict)
+  shippingName       String            @map("shipping_name")
+  shippingAddress    String            @map("shipping_address")
+  shippingPhone      String            @map("shipping_phone")
+  paymongoCheckoutId String?           @unique @map("paymongo_checkout_id")
+  paidAt             DateTime?         @map("paid_at") @db.Timestamptz
+  cancelledAt        DateTime?         @map("cancelled_at") @db.Timestamptz
+  refundedAt         DateTime?         @map("refunded_at") @db.Timestamptz
+  createdAt          DateTime          @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  merchantOrders     MerchantOrder[]
+
+  @@index([customerId, createdAt])
   @@index([affiliateId])
   @@map("orders")
 }
 
-/// Check constraint (qty > 0) is added in the migration SQL.
-model OrderItem {
-  id             String  @id @default(uuid(7)) @db.Uuid
-  orderId        String  @map("order_id") @db.Uuid
-  order          Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  productId      String  @map("product_id") @db.Uuid
-  product        Product @relation(fields: [productId], references: [id])
-  name           String
-  unitPriceCents Int     @map("unit_price_cents")
-  qty            Int
-  /// Rate locked in at the time of sale.
-  commissionBps  Int     @map("commission_bps")
+enum MerchantOrderStatus {
+  AWAITING_PAYMENT
+  TO_SHIP
+  SHIPPED
+  DELIVERED
+  REFUNDED
+  CANCELLED
+}
 
-  @@index([orderId])
+/// The part of an order one merchant fulfills. Check constraint (subtotal >= 0) is added in the migration SQL.
+model MerchantOrder {
+  id               String              @id @default(uuid(7)) @db.Uuid
+  orderId          String              @map("order_id") @db.Uuid
+  order            Order               @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  merchantId       String              @map("merchant_id") @db.Uuid
+  merchant         MerchantProfile     @relation(fields: [merchantId], references: [id], onDelete: Restrict)
+  status           MerchantOrderStatus @default(AWAITING_PAYMENT)
+  subtotalCentavos Int                 @map("subtotal_centavos")
+  shippedAt        DateTime?           @map("shipped_at") @db.Timestamptz
+  /// Starts the return window (docs/04 4.4).
+  deliveredAt      DateTime?           @map("delivered_at") @db.Timestamptz
+  createdAt        DateTime            @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  items            OrderItem[]
+
+  @@unique([orderId, merchantId])
+  @@index([merchantId, status])
+  @@map("merchant_orders")
+}
+
+/// One product line. Name, price and quantity are saved at checkout. The rates and split amounts are
+/// locked at payment (BR-09): they stay null until the webhook confirms payment (US-16, US-24).
+/// Check constraints (quantity > 0, amounts >= 0, rates 0–10000 bps) are added in the migration SQL.
+model OrderItem {
+  id                      String        @id @default(uuid(7)) @db.Uuid
+  merchantOrderId         String        @map("merchant_order_id") @db.Uuid
+  merchantOrder           MerchantOrder @relation(fields: [merchantOrderId], references: [id], onDelete: Cascade)
+  productId               String        @map("product_id") @db.Uuid
+  product                 Product       @relation(fields: [productId], references: [id], onDelete: Restrict)
+  /// Snapshot: the product name can change later.
+  productName             String        @map("product_name")
+  unitPriceCentavos       Int           @map("unit_price_centavos")
+  quantity                Int
+  lineTotalCentavos       Int           @map("line_total_centavos")
+  platformFeeBps          Int?          @map("platform_fee_bps")
+  commissionRateBps       Int?          @map("commission_rate_bps")
+  platformFeeCentavos     Int?          @map("platform_fee_centavos")
+  commissionCentavos      Int?          @map("commission_centavos")
+  merchantEarningCentavos Int?          @map("merchant_earning_centavos")
+
+  @@index([merchantOrderId])
+  @@index([productId])
   @@map("order_items")
 }
 
-enum CommissionStatus {
-  pending
-  approved
-  paid
-  void
+enum WebhookEventStatus {
+  PROCESSED
+  IGNORED
+  FAILED
 }
 
-/// One commission per referred order, computed only from product sales.
-model Commission {
-  id          String           @id @default(uuid(7)) @db.Uuid
-  affiliateId String           @map("affiliate_id") @db.Uuid
-  affiliate   Affiliate        @relation(fields: [affiliateId], references: [id])
-  orderId     String           @unique @map("order_id") @db.Uuid
-  order       Order            @relation(fields: [orderId], references: [id])
-  amountCents Int              @map("amount_cents")
-  status      CommissionStatus @default(pending)
-  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt   DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+/// Every PayMongo webhook event (audit + idempotency). The id is PayMongo's event id, so a
+/// duplicate delivery fails to insert and is processed only once (US-16).
+model WebhookEvent {
+  id         String             @id
+  type       String
+  payload    Json
+  status     WebhookEventStatus
+  error      String?
+  receivedAt DateTime           @default(now()) @map("received_at") @db.Timestamptz
 
-  @@index([affiliateId])
-  @@map("commissions")
+  @@map("webhook_events")
 }

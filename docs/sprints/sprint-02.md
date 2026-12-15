@@ -20,23 +20,25 @@ Stories in build order:
 | US-15                                        | Pay with GCash via PayMongo                             | 5   | US-14, PayMongo setup          |
 | US-16                                        | PayMongo webhook confirms payment                       | 8   | US-15, webhook setup           |
 | US-17                                        | Order history and order detail                          | 3   | US-14 (paid status from US-16) |
-| **Committed points:** 39 (36 Must, 3 Should) |
+| US-11b                                       | Smart search: typos, more fields, relevance (Should)    | 3   | US-11                          |
+| **Committed points:** 42 (36 Must, 6 Should) |
 
-If the sprint runs late, US-18 and US-19 are dropped first.
+If the sprint runs late, US-11b and US-19 move to a later sprint first (US-18 is done).
 
 ### Decisions (December 16)
 
-| Decision                                                                                     | Reason                                                                  |
-| -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| New TS-14 replaces the legacy order schema before any cart or checkout story                 | Clean, reviewable PR; later stories build on the design tables          |
-| Legacy `/products`, `/products/[slug]`, `/cart`, `/orders/[id]` pages are rebuilt            | They do not follow the UI design, and the legacy checkout skips payment |
-| Webhook builds stock, `PAID`, locked values, `TO_SHIP`; earnings and commissions in US-24    | Matches the backlog; keeps US-16 focused                                |
-| `Order.affiliateId` points to `AffiliateProfile` now; legacy `Affiliate` removed in Sprint 3 | Smallest change that keeps the order table final                        |
-| Guest cart in a cookie                                                                       | The server can compute guest totals and stock (FR-ORD-08)               |
-| No cleanup job for unpaid `PENDING` orders                                                   | They hold no stock; failed and expired events still cancel orders       |
-| Webhooks tested locally (tunnel) and in production, not on previews                          | Deployment Protection blocks PayMongo on previews                       |
-| QA every story on its Vercel preview before merging                                          | Sprint 1 retro                                                          |
-| Stop by 3 AM; write the stop time in each daily note                                         | Sprint 0 and Sprint 1 retros                                            |
+| Decision                                                                                     | Reason                                                                        |
+| -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| New TS-14 replaces the legacy order schema before any cart or checkout story                 | Clean, reviewable PR; later stories build on the design tables                |
+| Legacy `/products`, `/products/[slug]`, `/cart`, `/orders/[id]` pages are rebuilt            | They do not follow the UI design, and the legacy checkout skips payment       |
+| Webhook builds stock, `PAID`, locked values, `TO_SHIP`; earnings and commissions in US-24    | Matches the backlog; keeps US-16 focused                                      |
+| `Order.affiliateId` points to `AffiliateProfile` now; legacy `Affiliate` removed in Sprint 3 | Smallest change that keeps the order table final                              |
+| Guest cart in a cookie                                                                       | The server can compute guest totals and stock (FR-ORD-08)                     |
+| No cleanup job for unpaid `PENDING` orders                                                   | They hold no stock; failed and expired events still cancel orders             |
+| Webhooks tested locally (tunnel) and in production, not on previews                          | Deployment Protection blocks PayMongo on previews                             |
+| QA every story on its Vercel preview before merging                                          | Sprint 1 retro                                                                |
+| US-11b smart search added after US-11 as a Should story; AI search left for later            | Product Owner wants intelligent search; Must stories (cart, GCash) come first |
+| Stop by 3 AM; write the stop time in each daily note                                         | Sprint 0 and Sprint 1 retros                                                  |
 
 ### Setup before US-15
 

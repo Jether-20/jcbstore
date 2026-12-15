@@ -33,6 +33,26 @@ export function listProducts(categorySlug?: string): Promise<Product[]> {
   });
 }
 
+function visibleIn(categorySlug?: string): Prisma.ProductWhereInput {
+  return categorySlug ? { ...visibleProduct, category: { slug: categorySlug } } : visibleProduct;
+}
+
+/** How many visible products there are, in all categories or in one (US-10). */
+export function countProducts(categorySlug?: string): Promise<number> {
+  return prisma.product.count({ where: visibleIn(categorySlug) });
+}
+
+/** One page of visible products, newest first (US-10). The id breaks ties so pages never overlap. */
+export function listProductPage(page: number, perPage: number, categorySlug?: string): Promise<Product[]> {
+  return prisma.product.findMany({
+    where: visibleIn(categorySlug),
+    include: withRelations,
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    skip: (page - 1) * perPage,
+    take: perPage,
+  });
+}
+
 /** Categories that have at least one visible product, A–Z (shop filter). */
 export function listCategories(): Promise<CategoryLink[]> {
   return prisma.category.findMany({

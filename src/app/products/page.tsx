@@ -1,37 +1,103 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { listCategories, listProducts } from "@/lib/products";
+import { redirect } from "next/navigation";
+import { PackageSearch } from "lucide-react";
+import { countProducts, listCategories, listProductPage, type CategoryLink } from "@/lib/products";
+import { PRODUCTS_PER_PAGE, resolvePage, totalPages } from "@/server/domain/pagination";
 import { ProductCard } from "@/components/ProductCard";
+import { EmptyState } from "@/components/EmptyState";
+import { Pagination } from "@/components/Pagination";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Shop" };
 
+/** URL of a product list page; page 1 has no ?page= so each page has one URL. */
+function productsHref(categorySlug: string | undefined, page = 1) {
+  const params = new URLSearchParams();
+  if (categorySlug) params.set("category", categorySlug);
+  if (page > 1) params.set("page", String(page));
+  const query = params.toString();
+  return query ? `/products?${query}` : "/products";
+}
+
+/** docs/05 8.2: a sidebar on desktop, horizontal scrolling pills on mobile. */
+function CategoryNav({ categories, active }: { categories: CategoryLink[]; active?: string }) {
+  const items = [{ name: "All", slug: undefined }, ...categories];
+  return (
+    <nav aria-label="Categories">
+      <ul className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-2 lg:mx-0 lg:flex-col lg:gap-1 lg:overflow-visible lg:px-0">
+        {items.map((c) => {
+          const current = c.slug === active;
+          return (
+            <li key={c.slug ?? "all"} className="shrink-0">
+              <Link
+                href={productsHref(c.slug)}
+                aria-current={current ? "page" : undefined}
+                className={cn(
+                  "block rounded-full px-4 py-2 text-sm font-medium whitespace-nowrap lg:rounded-md",
+                  current
+                    ? "bg-primary-50 text-primary-700"
+                    : "bg-white text-neutral-700 shadow-xs hover:bg-neutral-100 lg:bg-transparent lg:shadow-none",
+                )}
+              >
+                {c.name}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}
+
 export default async function ProductsPage(props: PageProps<"/products">) {
-  const { category } = await props.searchParams;
-  const active = typeof category === "string" ? category : undefined;
+  const { category, page: rawPage } = await props.searchParams;
   const categories = await listCategories();
   // ?category= holds a category slug; an unknown slug (e.g. after a rename) shows all products.
-  const known = active && categories.some((c) => c.slug === active) ? active : undefined;
-  const products = await listProducts(known);
+  const active = typeof category === "string" ? categories.find((c) => c.slug === category) : undefined;
+
+  const total = await countProducts(active?.slug);
+  const pageCount = totalPages(total, PRODUCTS_PER_PAGE);
+  const resolved = resolvePage(rawPage, pageCount);
+  if ("redirectTo" in resolved) redirect(productsHref(active?.slug, resolved.redirectTo));
+  const products = await listProductPage(resolved.page, PRODUCTS_PER_PAGE, active?.slug);
 
   return (
-    <div className="space-y-6">
-      <h1 className="text-3xl font-bold">Shop</h1>
-      <div className="flex flex-wrap gap-2">
-        <Button variant={!known ? "default" : "outline"} asChild>
-          <Link href="/products">All</Link>
-        </Button>
-        {categories.map((c) => (
-          <Button key={c.slug} variant={known === c.slug ? "default" : "outline"} asChild>
-            <Link href={`/products?category=${c.slug}`}>{c.name}</Link>
-          </Button>
-        ))}
-      </div>
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
-        {products.map((p) => (
-          <ProductCard key={p.id} product={p} />
-        ))}
-      </div>
+    <div className="space-y-6 lg:grid lg:grid-cols-[200px_1fr] lg:gap-8 lg:space-y-0">
+      <aside className="lg:pt-16">
+        <CategoryNav categories={categories} active={active?.slug} />
+      </aside>
+
+      <section className="space-y-6">
+        <header className="space-y-1">
+          <h1 className="text-3xl font-semibold text-neutral-900">{active?.name ?? "All products"}</h1>
+          <p className="text-sm text-neutral-600">
+            {total} {total === 1 ? "product" : "products"}
+          </p>
+        </header>
+
+        {products.length === 0 ? (
+          <EmptyState
+            icon={PackageSearch}
+            message={active ? "No products in this category yet." : "No products yet. Check back soon."}
+          >
+            {active && (
+              <Button variant="outline" asChild>
+                <Link href="/products">See all products</Link>
+              </Button>
+            )}
+          </EmptyState>
+        ) : (
+          <div className="grid grid-cols-2 gap-4 md:grid-cols-3 md:gap-6 xl:grid-cols-4">
+            {products.map((p) => (
+              <ProductCard key={p.id} product={p} />
+            ))}
+          </div>
+        )}
+
+        <Pagination page={resolved.page} pageCount={pageCount} hrefFor={(page) => productsHref(active?.slug, page)} />
+      </section>
     </div>
   );
 }

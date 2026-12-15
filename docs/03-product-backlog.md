@@ -190,6 +190,17 @@
 - `MerchantEarning` and the new `Commission` table come with US-24 (Sprint 3)
 - The legacy tables held only demo checkouts (no real payment), so the migration drops them; pages that used the legacy models are removed or updated so the app builds
 
+**US-10** — _As a shopper, I want to browse products by category, so that I can find what I want._
+
+- `/products` shows only active products of approved merchants, newest first, 12 per page
+- Each card shows image, name, store name, and price; out-of-stock products show a badge and cannot be added
+- Categories with visible products are listed with "All": a sidebar on desktop, horizontal pills on mobile; the active one is highlighted
+- The title shows the category name (or "All products") and the number of products
+- Page numbers with previous and next links appear only when there is more than one page; the category is kept when changing pages
+- An invalid page number redirects to page 1; a page past the end redirects to the last page; an unknown category shows all products
+- An empty category shows an empty state with a link to all products; the list has a loading skeleton
+- Pagination logic has unit tests
+
 **US-13** — _As a shopper, I want one cart for products from different merchants, so that I can buy everything at once._
 
 - Items are grouped by merchant with a subtotal per merchant and a grand total
@@ -370,3 +381,4 @@ If a sprint runs late, drop its **Should** and **Could** stories first and move 
 | 1.8     | Dec 14, 2026 | US-09: only merchant owner accounts are seeded (no admin, customer or affiliate demo accounts); the seed only creates what is missing                                                                    | Product Owner decision during US-09 planning     |
 | 1.9     | Dec 14, 2026 | US-03b: pictures at least 256 × 256; remove asks first; `/api/auth/update-user` closed                                                                                                                   | Product Owner decisions during US-03b planning   |
 | 1.10    | Dec 16, 2026 | Sprint 2 starts Dec 16; added TS-14 (replace legacy order schema); guest cart in a cookie; US-16 earnings and commissions moved to US-24; no cleanup job for unpaid orders; summary counts US-03a/US-03b | Product Owner decisions during Sprint 2 planning |
+| 1.11    | Dec 15, 2026 | US-10 acceptance criteria: newest first, invalid pages redirect, unknown category shows all                                                                                                              | Product Owner decisions during US-10 planning    |

@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma, type Product as ProductRow } from "@/lib/db";
 import type { Prisma } from "@/generated/prisma/client";
-import type { ProductSort } from "@/server/domain/product-list";
+import { escapeLike, type ProductSort } from "@/server/domain/product-list";
 
 /**
  * What the store may show (US-08, FR-CAT-01, FR-CAT-08, BR-10): active products of APPROVED
@@ -25,22 +25,30 @@ const withRelations = {
   merchant: { select: { storeName: true, slug: true } },
 } as const;
 
-function visibleIn(categorySlug?: string): Prisma.ProductWhereInput {
-  return categorySlug ? { ...visibleProduct, category: { slug: categorySlug } } : visibleProduct;
+/** What a store product list shows: a category (by slug) and a search in product names (US-11). */
+export type ProductFilter = { category?: string; q?: string };
+
+function visibleIn({ category, q }: ProductFilter = {}): Prisma.ProductWhereInput {
+  return {
+    ...visibleProduct,
+    ...(category && { category: { slug: category } }),
+    // Case-insensitive "contains" on the name only (FR-CAT-04); % and _ are searched as text.
+    ...(q && { name: { contains: escapeLike(q), mode: "insensitive" } }),
+  };
 }
 
 /** Visible products, or only those in the category with this slug. */
 export function listProducts(categorySlug?: string): Promise<Product[]> {
   return prisma.product.findMany({
-    where: visibleIn(categorySlug),
+    where: visibleIn({ category: categorySlug }),
     include: withRelations,
     orderBy: categorySlug ? { name: "asc" } : [{ category: { name: "asc" } }, { name: "asc" }],
   });
 }
 
-/** How many visible products there are, in all categories or in one (US-10). */
-export function countProducts(categorySlug?: string): Promise<number> {
-  return prisma.product.count({ where: visibleIn(categorySlug) });
+/** How many visible products match the filter (US-10, US-11). */
+export function countProducts(filter: ProductFilter = {}): Promise<number> {
+  return prisma.product.count({ where: visibleIn(filter) });
 }
 
 /** Sort orders (US-18). Newest breaks price ties and the id breaks the rest, so pages never overlap. */
@@ -54,11 +62,11 @@ const ORDER_BY = {
 export function listProductPage(
   page: number,
   perPage: number,
-  categorySlug?: string,
+  filter: ProductFilter = {},
   sort: ProductSort = "newest",
 ): Promise<Product[]> {
   return prisma.product.findMany({
-    where: visibleIn(categorySlug),
+    where: visibleIn(filter),
     include: withRelations,
     orderBy: [...ORDER_BY[sort]],
     skip: (page - 1) * perPage,

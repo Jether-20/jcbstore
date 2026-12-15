@@ -9,8 +9,8 @@
  *   npm run db:seed                  development (.env.local)
  *   npm run db:seed:production       production: stronger password, asks you to confirm the host
  */
-import { createInterface } from "node:readline/promises";
 import { loadEnvConfig } from "@next/env";
+import { confirmHost } from "./confirm-host";
 
 loadEnvConfig(process.cwd());
 
@@ -25,21 +25,10 @@ function demoPassword(): string {
   return password;
 }
 
-/** The host the seed writes to, typed back by the person running it. */
-async function confirmHost(host: string) {
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
-  try {
-    const answer = await rl.question(`This writes demo merchants and products to ${host}.\nType the host to go on: `);
-    if (answer.trim() !== host) throw new Error("The host did not match. Nothing was changed.");
-  } finally {
-    rl.close();
-  }
-}
-
 async function main() {
   const password = demoPassword();
   const host = new URL(process.env.DATABASE_URL ?? "postgres://unknown").hostname;
-  if (production) await confirmHost(host);
+  if (production) await confirmHost(host, "writes demo merchants and products");
 
   // Imported after the env files are loaded: the clients read DATABASE_URL when they are created.
   const { prisma } = await import("@/lib/db");

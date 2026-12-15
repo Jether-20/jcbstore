@@ -44,8 +44,8 @@ flowchart LR
 | Sprint     | Dates            | Goal                                      |
 | ---------- | ---------------- | ----------------------------------------- |
 | Sprint 0   | Dec 8 – Dec 10   | Setup and documentation                   |
-| Sprint 1   | Dec 11 – Dec 17  | Accounts, categories, merchants, products |
-| Sprint 2   | Dec 18 – Dec 24  | Catalog, cart, GCash checkout             |
+| Sprint 1   | Dec 11 – Dec 14  | Accounts, categories, merchants, products |
+| Sprint 2   | Dec 16 – Dec 24  | Catalog, cart, GCash checkout             |
 | Sprint 3   | Dec 25 – Dec 31  | Affiliate program                         |
 | Sprint 4   | Jan 1 – Jan 7    | Fulfillment, earnings, payouts, admin     |
 | Sprint 5   | Jan 8 – Jan 14   | Testing, security, polish, demo data      |
@@ -230,6 +230,7 @@ Save as `docs/sprints/sprint-XX.md`:
 
 ## 11. Change Log
 
-| Version | Date        | Change              | Reason   |
-| ------- | ----------- | ------------------- | -------- |
-| 1.0     | Dec 9, 2026 | Initial Scrum guide | Sprint 0 |
+| Version | Date         | Change                                        | Reason                  |
+| ------- | ------------ | --------------------------------------------- | ----------------------- |
+| 1.0     | Dec 9, 2026  | Initial Scrum guide                           | Sprint 0                |
+| 1.1     | Dec 16, 2026 | Sprint 1 ended Dec 14; Sprint 2 starts Dec 16 | Sprint 1 finished early |

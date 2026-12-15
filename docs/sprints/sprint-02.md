@@ -1,0 +1,59 @@
+# Sprint 02 — Catalog, Cart, GCash Checkout
+
+**Dates:** December 16 – December 24, 2026
+**Goal:** A customer can find products, add from several merchants to one cart, and pay with GCash (test mode).
+
+## Planning
+
+Stories in build order:
+
+| Story                                        | Title                                                   | Pts | Depends on                     |
+| -------------------------------------------- | ------------------------------------------------------- | --- | ------------------------------ |
+| TS-14                                        | Replace the legacy order schema with the design tables  | 3   | —                              |
+| US-10                                        | Browse product list with category filter and pagination | 3   | US-09                          |
+| US-18                                        | Sort products by newest and price (Should)              | 1   | US-10                          |
+| US-11                                        | Search products by name                                 | 2   | US-10                          |
+| US-12                                        | View product detail page                                | 2   | US-10                          |
+| US-13                                        | Cart with items from many merchants                     | 5   | TS-14, US-12                   |
+| US-19                                        | Guest cart moves to account on login (Should)           | 2   | US-13                          |
+| US-14                                        | Checkout creates order and merchant orders              | 5   | TS-14, US-13                   |
+| US-15                                        | Pay with GCash via PayMongo                             | 5   | US-14, PayMongo setup          |
+| US-16                                        | PayMongo webhook confirms payment                       | 8   | US-15, webhook setup           |
+| US-17                                        | Order history and order detail                          | 3   | US-14 (paid status from US-16) |
+| **Committed points:** 39 (36 Must, 3 Should) |
+
+If the sprint runs late, US-18 and US-19 are dropped first.
+
+### Decisions (December 16)
+
+| Decision                                                                                     | Reason                                                                  |
+| -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| New TS-14 replaces the legacy order schema before any cart or checkout story                 | Clean, reviewable PR; later stories build on the design tables          |
+| Legacy `/products`, `/products/[slug]`, `/cart`, `/orders/[id]` pages are rebuilt            | They do not follow the UI design, and the legacy checkout skips payment |
+| Webhook builds stock, `PAID`, locked values, `TO_SHIP`; earnings and commissions in US-24    | Matches the backlog; keeps US-16 focused                                |
+| `Order.affiliateId` points to `AffiliateProfile` now; legacy `Affiliate` removed in Sprint 3 | Smallest change that keeps the order table final                        |
+| Guest cart in a cookie                                                                       | The server can compute guest totals and stock (FR-ORD-08)               |
+| No cleanup job for unpaid `PENDING` orders                                                   | They hold no stock; failed and expired events still cancel orders       |
+| Webhooks tested locally (tunnel) and in production, not on previews                          | Deployment Protection blocks PayMongo on previews                       |
+| QA every story on its Vercel preview before merging                                          | Sprint 1 retro                                                          |
+| Stop by 3 AM; write the stop time in each daily note                                         | Sprint 0 and Sprint 1 retros                                            |
+
+### Setup before US-15
+
+1. PayMongo account in test mode: `sk_test_` and `pk_test_` keys; GCash enabled
+2. `PAYMONGO_SECRET_KEY`, `PAYMONGO_PUBLIC_KEY`, `PAYMONGO_WEBHOOK_SECRET` in Vercel (Production, Preview, Development) and `.env.local`
+3. Webhook for production at `/api/webhooks/paymongo` on the production domain
+4. Tunnel (ngrok or cloudflared) and a separate webhook for local development
+
+## Daily Notes
+
+### Dec 16
+
+- Done: Sprint 1 notes; Sprint 2 planning and decisions; moved `sprint-00.md` into `docs/sprints/`
+- Next: TS-14
+- Blocked: —
+- Stopped at:
+
+## Review
+
+## Retrospective

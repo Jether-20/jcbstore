@@ -1,16 +1,21 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/server/auth/session";
 import { isSimulatedCheckoutId } from "@/server/payments/simulated";
+import { signPayload } from "@/server/payments/signature";
+import type { PaymentEvent } from "@/server/payments/events";
+import { handlePaymentWebhook, webhookSecret } from "@/server/services/payment-webhook";
 
 export type SimulatedOutcome = "paid" | "failed";
 
 /**
- * "Pay" or "Cancel" on the simulated GCash page (US-15). Only the order's customer can answer, and
- * only while the order is `PENDING`. The customer then returns to the result page, which waits for
- * confirmation. US-16 sends the signed "payment paid" or "payment failed" event from here.
+ * "Pay" or "Cancel" on the simulated GCash page (US-15, US-16). Only the order's customer can answer,
+ * and only while the order is `PENDING`. Like a payment company, it sends a signed "payment paid" or
+ * "payment failed" event to the webhook handler (in-process: previews block the app calling its own
+ * URL), then returns the customer to the result page, which shows the new status.
  */
 export async function simulatePaymentAction(checkoutId: string, outcome: SimulatedOutcome) {
   const user = await requireUser(`/checkout/pay/${checkoutId}`);
@@ -18,8 +23,26 @@ export async function simulatePaymentAction(checkoutId: string, outcome: Simulat
 
   const order = await prisma.order.findFirst({
     where: { paymongoCheckoutId: checkoutId, customerId: user.id },
-    select: { orderNumber: true },
+    select: { orderNumber: true, status: true },
   });
   if (!order) redirect("/");
+
+  if (order.status === "PENDING") {
+    const now = new Date();
+    const event: PaymentEvent = {
+      id: `evt_${randomUUID()}`,
+      type: outcome === "paid" ? "payment.paid" : "payment.failed",
+      data: { checkoutId },
+      createdAt: now.toISOString(),
+    };
+    const body = JSON.stringify(event);
+    try {
+      const { result } = await handlePaymentWebhook(body, signPayload(body, webhookSecret(), now), now);
+      if (result !== "processed") console.warn(`simulated payment: event ${event.id} ${result}`);
+    } catch (err) {
+      // The result page keeps waiting; the order stays PENDING.
+      console.error("simulated payment: could not send the event", err);
+    }
+  }
   redirect(`/checkout/result?order=${encodeURIComponent(order.orderNumber)}`);
 }

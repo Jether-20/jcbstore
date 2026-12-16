@@ -46,6 +46,9 @@ If the sprint runs late, US-11b and US-19 move to a later sprint first (US-18 is
 | US-14: checkout is refused if the total changed since the page opened                                        | The customer never orders at a total they did not see                                                              |
 | US-14: checkout is refused while the cart has out-of-stock items or the buyer's own products                 | The customer removes them in the cart first, so the order matches what they see                                    |
 | Simulated GCash instead of PayMongo, behind a `PaymentProvider` interface                                    | An unactivated PayMongo account is deactivated after 30 days and would break the demo; PayMongo can be added later |
+| US-16: if stock ran out before payment, nothing changes; the event is stored `FAILED` and logged             | Flagging for admin refund (FR-ORD-11, Should) needs the admin refund story                                         |
+| US-16: only the bought products leave the cart after payment                                                 | Products added while paying stay in the cart                                                                       |
+| US-16: same `PAYMENT_WEBHOOK_SECRET` locally and in Vercel                                                   | Product Owner choice; acceptable for a demo with simulated payments                                                |
 | US-13: Checkout button stays disabled until US-14                                                            | Checkout is built in US-14                                                                                         |
 
 ### Setup before US-16

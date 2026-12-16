@@ -60,13 +60,10 @@ test("a guest logs in at checkout and places one order with a merchant order per
   const payUrl = page.url();
   await expect(page.getByText("Test payment. No real money is charged.")).toBeVisible();
   await expect(page.getByText("₱1,115.00", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Pay ₱1,115.00" }).click();
+  await expect(page.getByRole("button", { name: "Pay ₱1,115.00" })).toBeVisible();
 
-  // Returning never marks the order paid: it waits for the payment event (US-16).
-  await expect(page).toHaveURL(/\/checkout\/result\?order=JCB-\d{8}-\d{4,}/);
-  await expect(page.getByRole("heading", { name: "Waiting for confirmation" })).toBeVisible();
-
-  const orderNumber = new URL(page.url()).searchParams.get("order")!;
+  // US-14: one PENDING order with one merchant order per store, before any payment.
+  const orderNumber = (await page.getByText(/^Order JCB-\d{8}-\d{4,}$/).textContent())!.replace("Order ", "");
   const rows = await findOrder(orderNumber);
   expect(rows).toEqual([
     expect.objectContaining({
@@ -79,6 +76,11 @@ test("a guest logs in at checkout and places one order with a merchant order per
     }),
     expect.objectContaining({ merchant_order_status: "AWAITING_PAYMENT", subtotal_centavos: 95_000, items: 1 }),
   ]);
+
+  // Cancel, so the seeded stock is never used up (paying is tested in payment.spec.ts).
+  await page.getByRole("button", { name: "Cancel payment" }).click();
+  await expect(page).toHaveURL(`/checkout/result?order=${orderNumber}`);
+  await expect(page.getByRole("heading", { name: "Payment not completed" })).toBeVisible();
 
   // Another customer cannot open this payment page.
   await page.context().clearCookies();

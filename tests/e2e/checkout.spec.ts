@@ -1,7 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { findOrder } from "./helpers/db";
 
-// US-14 Checkout creates order and merchant orders. Uses two seeded products of different merchants.
+// US-14 Checkout creates order and merchant orders; US-15 Pay with GCash (simulated).
+// Uses two seeded products of different merchants.
 const unique = (local: string) => `${local}+e2e${Date.now()}${Math.floor(Math.random() * 1000)}@jcbstore.test`;
 const randomIp = () => `198.51.${Math.floor(Math.random() * 256)}.${Math.floor(Math.random() * 256)}`;
 const PASSWORD = "secret123";
@@ -48,14 +49,22 @@ test("a guest logs in at checkout and places one order with a merchant order per
   await page.getByLabel("Full name").fill("Juan Dela Cruz");
   await page.getByLabel("Address").fill("123 Rizal St., Brgy. Lahug, Cebu City");
   await page.getByLabel("Mobile number").fill("12345");
-  await page.getByRole("button", { name: "Place order" }).click();
+  await page.getByRole("button", { name: "Pay with GCash" }).click();
   await expect(page.getByText("Enter a mobile number like 0917 123 4567.")).toBeVisible();
 
   await page.getByLabel("Mobile number").fill("0917 123 4567");
-  await page.getByRole("button", { name: "Place order" }).click();
+  await page.getByRole("button", { name: "Pay with GCash" }).click();
+
+  // The simulated GCash page (US-15): test payment, total and order number.
+  await expect(page).toHaveURL(/\/checkout\/pay\/sim_[0-9a-f-]{36}$/);
+  const payUrl = page.url();
+  await expect(page.getByText("Test payment. No real money is charged.")).toBeVisible();
+  await expect(page.getByText("₱1,115.00", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Pay ₱1,115.00" }).click();
+
+  // Returning never marks the order paid: it waits for the payment event (US-16).
   await expect(page).toHaveURL(/\/checkout\/result\?order=JCB-\d{8}-\d{4,}/);
-  await expect(page.getByRole("heading", { name: "Order placed" })).toBeVisible();
-  await expect(page.getByText("Pending")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Waiting for confirmation" })).toBeVisible();
 
   const orderNumber = new URL(page.url()).searchParams.get("order")!;
   const rows = await findOrder(orderNumber);
@@ -70,6 +79,18 @@ test("a guest logs in at checkout and places one order with a merchant order per
     }),
     expect.objectContaining({ merchant_order_status: "AWAITING_PAYMENT", subtotal_centavos: 95_000, items: 1 }),
   ]);
+
+  // Another customer cannot open this payment page.
+  await page.context().clearCookies();
+  await page.goto("/register");
+  await page.getByLabel("Email").fill(unique("checkout.intruder"));
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await page.getByLabel("Confirm password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page).toHaveURL("/");
+  await page.goto(payUrl);
+  await expect(page.getByText("This page could not be found.")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Pay / })).toHaveCount(0);
 });
 
 test("another customer's order number is not found", async ({ page }) => {
@@ -83,7 +104,7 @@ test("another customer's order number is not found", async ({ page }) => {
   // The page streams behind a loading skeleton, so the status is 200; the not-found page is shown.
   await page.goto("/checkout/result?order=JCB-20261216-0001");
   await expect(page.getByText("This page could not be found.")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Order placed" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Waiting for confirmation" })).toHaveCount(0);
 });
 
 test("an empty cart goes back to the cart page", async ({ page }) => {

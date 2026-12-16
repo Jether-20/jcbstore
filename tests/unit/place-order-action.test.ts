@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   getCart: vi.fn(),
   findMerchant: vi.fn(),
   createPendingOrder: vi.fn(),
+  startPayment: vi.fn(),
   revalidatePath: vi.fn(),
   redirect: vi.fn((path: string) => {
     throw new Error(`REDIRECT:${path}`);
@@ -16,6 +17,7 @@ vi.mock("@/server/auth/session", () => ({ requireUser: mocks.requireUser }));
 vi.mock("@/lib/cart", () => ({ getCart: mocks.getCart }));
 vi.mock("@/lib/db", () => ({ prisma: { merchantProfile: { findUnique: mocks.findMerchant } } }));
 vi.mock("@/server/services/orders", () => ({ createPendingOrder: mocks.createPendingOrder }));
+vi.mock("@/server/services/payments", () => ({ startPayment: mocks.startPayment }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
 
@@ -50,14 +52,22 @@ beforeEach(() => {
   mocks.requireUser.mockResolvedValue({ id: "user-1" });
   mocks.getCart.mockResolvedValue(cartOf(2));
   mocks.findMerchant.mockResolvedValue(null);
-  mocks.createPendingOrder.mockResolvedValue({ id: "order-1", orderNumber: "JCB-20261216-0001" });
+  mocks.createPendingOrder.mockResolvedValue({
+    id: "order-1",
+    orderNumber: "JCB-20261216-0001",
+    totalCentavos: 33_000,
+  });
+  mocks.startPayment.mockResolvedValue("/checkout/pay/sim_x");
 });
 
 describe("placeOrderAction", () => {
-  it("creates a pending order from the server's cart and shows the result", async () => {
-    await expect(placeOrderAction(undefined, form(valid))).rejects.toThrow(
-      "REDIRECT:/checkout/result?order=JCB-20261216-0001",
-    );
+  it("creates a pending order from the server's cart and opens the GCash payment", async () => {
+    await expect(placeOrderAction(undefined, form(valid))).rejects.toThrow("REDIRECT:/checkout/pay/sim_x");
+    expect(mocks.startPayment).toHaveBeenCalledWith({
+      id: "order-1",
+      orderNumber: "JCB-20261216-0001",
+      totalCentavos: 33_000,
+    });
     expect(mocks.createPendingOrder).toHaveBeenCalledWith(
       "user-1",
       {
@@ -106,6 +116,13 @@ describe("placeOrderAction", () => {
     mocks.createPendingOrder.mockRejectedValue(new Error("db down"));
     expect((await placeOrderAction(undefined, form(valid)))?.formError).toBe(
       "Could not place your order. Please try again.",
+    );
+  });
+
+  it("says so when the payment cannot be opened", async () => {
+    mocks.startPayment.mockRejectedValue(new Error("provider down"));
+    expect((await placeOrderAction(undefined, form(valid)))?.formError).toBe(
+      "Could not open the GCash payment. Please try again.",
     );
   });
 });

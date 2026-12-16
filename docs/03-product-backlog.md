@@ -2,7 +2,7 @@
 
 |                   |                                                    |
 | ----------------- | -------------------------------------------------- |
-| **Version**       | 1.10                                               |
+| **Version**       | 1.16                                               |
 | **Date**          | December 16, 2026                                  |
 | **Product Owner** | Jether Bagor                                       |
 | **Related**       | `01-project-charter.md` (v1.1), `02-srs.md` (v1.1) |
@@ -176,8 +176,8 @@
 | US-12  | View product detail page                                | FR-CAT-02, 07                                        | M   | 2   |
 | US-13  | Cart with items from many merchants                     | FR-CART-01–04                                        | M   | 5   |
 | US-14  | Checkout creates order and merchant orders              | FR-ORD-01–03, 08                                     | M   | 5   |
-| US-15  | Pay with GCash via PayMongo                             | FR-ORD-04                                            | M   | 5   |
-| US-16  | PayMongo webhook confirms payment                       | FR-ORD-05–07, BR-06, NFR-SEC-04, 05, NFR-DATA-01, 02 | M   | 8   |
+| US-15  | Pay with GCash (simulated)                              | FR-ORD-04                                            | M   | 5   |
+| US-16  | Payment webhook confirms payment                        | FR-ORD-05–07, BR-06, NFR-SEC-04, 05, NFR-DATA-01, 02 | M   | 8   |
 | US-17  | Order history and order detail                          | FR-ORD-09, 10                                        | M   | 3   |
 | US-18  | Sort products by newest and price                       | FR-CAT-06                                            | S   | 1   |
 | US-19  | Guest cart moves to account on login                    | FR-CART-05                                           | S   | 2   |
@@ -260,12 +260,15 @@
 
 **US-15** — _As a customer, I want to pay with GCash, so that I can use my usual payment method._
 
-- "Pay with GCash" sends the customer to the PayMongo test payment page
+- "Pay with GCash" places the order and sends the customer to the simulated GCash page, clearly marked as a test payment (no real money)
+- The page shows the order number and total; only the customer who placed the order can open it, and only while the order is `PENDING`
+- The payment step is behind a payment provider interface, so PayMongo can be added later without changing checkout
 - After paying (or failing), the customer returns to a payment result page
 - The result page shows "Waiting for confirmation" until the webhook updates the order
 
-**US-16** — _As the platform, I want payments confirmed only by PayMongo, so that nobody can fake a paid order._
+**US-16** — _As the platform, I want payments confirmed only by signed payment events, so that nobody can fake a paid order._
 
+- "Pay" on the simulated GCash page sends a signed "payment paid" event and "Cancel" a "payment failed" event, through the same handler as `POST /api/webhooks/payment`
 - Webhook signature is verified; invalid calls are rejected and logged
 - On success, in one transaction: order → `PAID`, stock reduced, prices and rates locked, merchant orders → `TO_SHIP`
 - On failure or expiry: order → `CANCELLED`; there is no scheduled cleanup of unpaid `PENDING` orders in v1
@@ -412,21 +415,22 @@ If a sprint runs late, drop its **Should** and **Could** stories first and move 
 
 ## Change Log
 
-| Version | Date         | Change                                                                                                                                                                                                   | Reason                                                                 |
-| ------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| 1.0     | Dec 9, 2026  | Initial backlog                                                                                                                                                                                          | Based on SRS v1.1                                                      |
-| 1.1     | Dec 9, 2026  | US-09 updated to follow `seed-data.md` (5 approved + 1 pending merchant, 45 products); added TS-13 demo activity seed                                                                                    | Final seed plan                                                        |
-| 1.2     | Dec 11, 2026 | US-02: added login lock, remember me, forgot password placeholder, logout in account menu                                                                                                                | Product Owner decision during US-02 planning                           |
-| 1.3     | Dec 12, 2026 | Added US-03a personal information and US-03b profile picture                                                                                                                                             | Product Owner decision after US-03                                     |
-| 1.4     | Dec 13, 2026 | US-05: names unique ignoring case, slug follows renames, no delete in v1                                                                                                                                 | Product Owner decision during US-05 planning                           |
-| 1.5     | Dec 13, 2026 | US-06: unique store name ignoring case, PH mobile numbers, reapply after rejection, no admin applications, no edits while pending                                                                        | Product Owner decision during US-06 planning                           |
-| 1.6     | Dec 13, 2026 | US-07: suspend reason, reactivate, audit of decisions, no `MERCHANT` role; hiding suspended merchants' products moved to US-08                                                                           | Product Owner decision during US-07 planning                           |
-| 1.7     | Dec 13, 2026 | US-08: images are uploaded (Vercel Blob, checked and re-encoded) and stored as URLs; products are deactivated, never deleted; slug fixed at creation; old demo products removed until US-09              | Product Owner decisions during US-08 planning                          |
-| 1.8     | Dec 14, 2026 | US-09: only merchant owner accounts are seeded (no admin, customer or affiliate demo accounts); the seed only creates what is missing                                                                    | Product Owner decision during US-09 planning                           |
-| 1.9     | Dec 14, 2026 | US-03b: pictures at least 256 × 256; remove asks first; `/api/auth/update-user` closed                                                                                                                   | Product Owner decisions during US-03b planning                         |
-| 1.10    | Dec 16, 2026 | Sprint 2 starts Dec 16; added TS-14 (replace legacy order schema); guest cart in a cookie; US-16 earnings and commissions moved to US-24; no cleanup job for unpaid orders; summary counts US-03a/US-03b | Product Owner decisions during Sprint 2 planning                       |
-| 1.11    | Dec 15, 2026 | US-10 acceptance criteria: newest first, invalid pages redirect, unknown category shows all                                                                                                              | Product Owner decisions during US-10 planning                          |
-| 1.12    | Dec 15, 2026 | US-18 acceptance criteria: three sort options, sort kept across category and page                                                                                                                        | Product Owner decisions during US-18 planning                          |
-| 1.13    | Dec 16, 2026 | US-11 acceptance criteria: header search, all categories, name contains, ignoring case                                                                                                                   | Product Owner decisions during US-11 planning                          |
-| 1.14    | Dec 16, 2026 | Added US-11b smart search (Should, 3 pts) after US-11                                                                                                                                                    | Product Owner wants search to be intelligent; AI search left for later |
-| 1.15    | Dec 16, 2026 | US-12 acceptance criteria: gallery, stock, quantity up to stock (max 10), affiliate box moved to US-22                                                                                                   | Product Owner decisions during US-12 planning                          |
+| Version | Date         | Change                                                                                                                                                                                                   | Reason                                                                               |
+| ------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| 1.0     | Dec 9, 2026  | Initial backlog                                                                                                                                                                                          | Based on SRS v1.1                                                                    |
+| 1.1     | Dec 9, 2026  | US-09 updated to follow `seed-data.md` (5 approved + 1 pending merchant, 45 products); added TS-13 demo activity seed                                                                                    | Final seed plan                                                                      |
+| 1.2     | Dec 11, 2026 | US-02: added login lock, remember me, forgot password placeholder, logout in account menu                                                                                                                | Product Owner decision during US-02 planning                                         |
+| 1.3     | Dec 12, 2026 | Added US-03a personal information and US-03b profile picture                                                                                                                                             | Product Owner decision after US-03                                                   |
+| 1.4     | Dec 13, 2026 | US-05: names unique ignoring case, slug follows renames, no delete in v1                                                                                                                                 | Product Owner decision during US-05 planning                                         |
+| 1.5     | Dec 13, 2026 | US-06: unique store name ignoring case, PH mobile numbers, reapply after rejection, no admin applications, no edits while pending                                                                        | Product Owner decision during US-06 planning                                         |
+| 1.6     | Dec 13, 2026 | US-07: suspend reason, reactivate, audit of decisions, no `MERCHANT` role; hiding suspended merchants' products moved to US-08                                                                           | Product Owner decision during US-07 planning                                         |
+| 1.7     | Dec 13, 2026 | US-08: images are uploaded (Vercel Blob, checked and re-encoded) and stored as URLs; products are deactivated, never deleted; slug fixed at creation; old demo products removed until US-09              | Product Owner decisions during US-08 planning                                        |
+| 1.8     | Dec 14, 2026 | US-09: only merchant owner accounts are seeded (no admin, customer or affiliate demo accounts); the seed only creates what is missing                                                                    | Product Owner decision during US-09 planning                                         |
+| 1.9     | Dec 14, 2026 | US-03b: pictures at least 256 × 256; remove asks first; `/api/auth/update-user` closed                                                                                                                   | Product Owner decisions during US-03b planning                                       |
+| 1.10    | Dec 16, 2026 | Sprint 2 starts Dec 16; added TS-14 (replace legacy order schema); guest cart in a cookie; US-16 earnings and commissions moved to US-24; no cleanup job for unpaid orders; summary counts US-03a/US-03b | Product Owner decisions during Sprint 2 planning                                     |
+| 1.11    | Dec 15, 2026 | US-10 acceptance criteria: newest first, invalid pages redirect, unknown category shows all                                                                                                              | Product Owner decisions during US-10 planning                                        |
+| 1.12    | Dec 15, 2026 | US-18 acceptance criteria: three sort options, sort kept across category and page                                                                                                                        | Product Owner decisions during US-18 planning                                        |
+| 1.13    | Dec 16, 2026 | US-11 acceptance criteria: header search, all categories, name contains, ignoring case                                                                                                                   | Product Owner decisions during US-11 planning                                        |
+| 1.14    | Dec 16, 2026 | Added US-11b smart search (Should, 3 pts) after US-11                                                                                                                                                    | Product Owner wants search to be intelligent; AI search left for later               |
+| 1.15    | Dec 16, 2026 | US-12 acceptance criteria: gallery, stock, quantity up to stock (max 10), affiliate box moved to US-22                                                                                                   | Product Owner decisions during US-12 planning                                        |
+| 1.16    | Dec 16, 2026 | US-15 and US-16: simulated GCash and signed payment events instead of PayMongo                                                                                                                           | Product Owner decision: an unactivated PayMongo account is deactivated after 30 days |

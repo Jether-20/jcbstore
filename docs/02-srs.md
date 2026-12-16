@@ -3,7 +3,7 @@
 |             |                                                              |
 | ----------- | ------------------------------------------------------------ |
 | **Project** | jcbstore — Multi-Merchant Marketplace with Affiliate Program |
-| **Version** | 1.1                                                          |
+| **Version** | 1.4                                                          |
 | **Date**    | December 8, 2026                                             |
 | **Author**  | Jether Bagor                                                 |
 | **Related** | `01-project-charter.md` (v1.1)                               |
@@ -35,7 +35,7 @@ jcbstore is a general online marketplace where approved merchants sell products,
 | Attribution          | Linking an order to the affiliate who referred it                                                   |
 | Attribution window   | How long a referral stays valid after a click (30 days)                                             |
 | Return window        | Days after delivery before earnings can be approved (7 days)                                        |
-| Webhook              | A server-to-server message from PayMongo confirming a payment                                       |
+| Webhook              | A signed server-to-server message from the payment provider confirming a payment (simulated GCash)  |
 | Centavos             | Money stored as whole numbers (₱1.00 = 100)                                                         |
 
 ### 1.4 Priority (MoSCoW)
@@ -64,12 +64,12 @@ A user account has a base role (`CUSTOMER` or `ADMIN`). Merchant and Affiliate a
 
 - Modern browsers (Chrome, Edge, Firefox, Safari), latest two versions
 - Responsive: mobile (375px), tablet (768px), desktop (1280px+)
-- Hosted on Vercel; database on Neon PostgreSQL; payments through PayMongo
+- Hosted on Vercel; database on Neon PostgreSQL; payments through a simulated GCash provider
 
 ### 2.3 Constraints
 
 - Stack fixed by the Project Charter, Section 6
-- Free tiers of Vercel and Neon; PayMongo **test mode** only
+- Free tiers of Vercel and Neon; payments are **simulated** only (no real money, no payment account)
 - GCash is the only payment method
 - Launch by January 15, 2027
 
@@ -137,19 +137,19 @@ A user account has a base role (`CUSTOMER` or `ADMIN`). Merchant and Affiliate a
 
 ### 3.5 Checkout, Payment, and Orders (ORD)
 
-| ID        | Requirement                                                                                                                         | Priority |
-| --------- | ----------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| FR-ORD-01 | Only logged-in users can check out.                                                                                                 | M        |
-| FR-ORD-02 | Checkout collects shipping name, address, and phone.                                                                                | M        |
-| FR-ORD-03 | At checkout, the system creates an order with status `PENDING` and one merchant order per merchant.                                 | M        |
-| FR-ORD-04 | The customer pays with **GCash through PayMongo** (test mode) and is redirected back to the store.                                  | M        |
-| FR-ORD-05 | An order becomes `PAID` **only** when a verified PayMongo webhook confirms payment. The redirect alone never marks an order paid.   | M        |
-| FR-ORD-06 | When paid: stock is reduced, item prices and rates are saved, and earnings and commissions are created.                             | M        |
-| FR-ORD-07 | If payment fails or expires, the order becomes `CANCELLED`.                                                                         | M        |
-| FR-ORD-08 | Prices and totals are calculated on the server, never from client data.                                                             | M        |
-| FR-ORD-09 | Customers can view order history and details, including status per merchant order.                                                  | M        |
-| FR-ORD-10 | Order statuses: `PENDING`, `PAID`, `CANCELLED`, `REFUNDED`. Merchant order statuses: `TO_SHIP`, `SHIPPED`, `DELIVERED`, `REFUNDED`. | M        |
-| FR-ORD-11 | If stock ran out between checkout and payment, the order is flagged for admin refund.                                               | S        |
+| ID        | Requirement                                                                                                                                                                                       | Priority |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| FR-ORD-01 | Only logged-in users can check out.                                                                                                                                                               | M        |
+| FR-ORD-02 | Checkout collects shipping name, address, and phone.                                                                                                                                              | M        |
+| FR-ORD-03 | At checkout, the system creates an order with status `PENDING` and one merchant order per merchant.                                                                                               | M        |
+| FR-ORD-04 | The customer pays with **GCash on a simulated payment page** (no real money) and is redirected back to the store. The payment step is behind a provider interface so PayMongo can be added later. | M        |
+| FR-ORD-05 | An order becomes `PAID` **only** when a verified payment webhook event confirms payment. The redirect alone never marks an order paid.                                                            | M        |
+| FR-ORD-06 | When paid: stock is reduced, item prices and rates are saved, and earnings and commissions are created.                                                                                           | M        |
+| FR-ORD-07 | If payment fails or expires, the order becomes `CANCELLED`.                                                                                                                                       | M        |
+| FR-ORD-08 | Prices and totals are calculated on the server, never from client data.                                                                                                                           | M        |
+| FR-ORD-09 | Customers can view order history and details, including status per merchant order.                                                                                                                | M        |
+| FR-ORD-10 | Order statuses: `PENDING`, `PAID`, `CANCELLED`, `REFUNDED`. Merchant order statuses: `TO_SHIP`, `SHIPPED`, `DELIVERED`, `REFUNDED`.                                                               | M        |
+| FR-ORD-11 | If stock ran out between checkout and payment, the order is flagged for admin refund.                                                                                                             | S        |
 
 ### 3.6 Affiliate Program (AFF)
 
@@ -225,9 +225,9 @@ A user account has a base role (`CUSTOMER` or `ADMIN`). Merchant and Affiliate a
 | NFR-SEC-01 | Passwords are hashed (Better Auth); never stored in plain text.                                                                                                                                  |
 | NFR-SEC-02 | Role and ownership checks happen on the server for every protected page and action (e.g. a merchant can only edit their own products).                                                           |
 | NFR-SEC-03 | All user input is validated with Zod on the server.                                                                                                                                              |
-| NFR-SEC-04 | PayMongo webhook signatures are verified; unverified webhook calls are rejected and logged.                                                                                                      |
+| NFR-SEC-04 | Payment webhook signatures are verified; unverified webhook calls are rejected and logged.                                                                                                       |
 | NFR-SEC-05 | Webhook handling is idempotent: the same event received twice does not create duplicate earnings.                                                                                                |
-| NFR-SEC-06 | Secrets (database, auth, PayMongo keys) live in environment variables only; `.env*` is never committed.                                                                                          |
+| NFR-SEC-06 | Secrets (database, auth, payment webhook secret) live in environment variables only; `.env*` is never committed.                                                                                 |
 | NFR-SEC-07 | Referral click tracking is rate-limited per visitor; visitor IPs are stored only as a hash.                                                                                                      |
 | NFR-SEC-08 | Users can only see their own orders, earnings, commissions, and payouts. GCash payout numbers and personal information (date of birth, marital status) are visible only to the owner and admins. |
 | NFR-SEC-09 | Login is locked for 15 minutes after 3 failed attempts for one email, or 10 from one IP address. Emails and IPs are stored only as a hash.                                                       |
@@ -273,11 +273,11 @@ A user account has a base role (`CUSTOMER` or `ADMIN`). Merchant and Affiliate a
 
 ## 6. External Interfaces
 
-| System                   | Use                                                     |
-| ------------------------ | ------------------------------------------------------- |
-| PayMongo API (test mode) | Create GCash payment/checkout; receive payment webhooks |
-| Neon PostgreSQL          | Main database                                           |
-| Vercel                   | Hosting, environment variables, preview deployments     |
+| System                     | Use                                                                             |
+| -------------------------- | ------------------------------------------------------------------------------- |
+| Simulated GCash (built in) | GCash payment page and signed payment events; PayMongo API can replace it later |
+| Neon PostgreSQL            | Main database                                                                   |
+| Vercel                     | Hosting, environment variables, preview deployments                             |
 
 ---
 
@@ -301,9 +301,10 @@ Each user story in `03-product-backlog.md` must reference at least one FR or NFR
 
 ## 9. Change Log
 
-| Version | Date         | Change                                                                                                                                                                             | Reason                              |
-| ------- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| 1.0     | Dec 8, 2026  | Initial SRS                                                                                                                                                                        | —                                   |
-| 1.1     | Dec 8, 2026  | Added Merchant role (MER), money split (PAY), merchant orders, GCash via PayMongo with webhook, email-only registration with name suggestion, separate merchant/affiliate profiles | Charter v1.1                        |
-| 1.2     | Dec 11, 2026 | Added NFR-SEC-09 login lock                                                                                                                                                        | Product Owner decision during US-02 |
-| 1.3     | Dec 12, 2026 | Added FR-AUTH-08 personal information and FR-AUTH-09 profile picture; NFR-SEC-08 covers personal information                                                                       | Product Owner decision after US-03  |
+| Version | Date         | Change                                                                                                                                                                             | Reason                                                                                            |
+| ------- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| 1.0     | Dec 8, 2026  | Initial SRS                                                                                                                                                                        | —                                                                                                 |
+| 1.1     | Dec 8, 2026  | Added Merchant role (MER), money split (PAY), merchant orders, GCash via PayMongo with webhook, email-only registration with name suggestion, separate merchant/affiliate profiles | Charter v1.1                                                                                      |
+| 1.2     | Dec 11, 2026 | Added NFR-SEC-09 login lock                                                                                                                                                        | Product Owner decision during US-02                                                               |
+| 1.3     | Dec 12, 2026 | Added FR-AUTH-08 personal information and FR-AUTH-09 profile picture; NFR-SEC-08 covers personal information                                                                       | Product Owner decision after US-03                                                                |
+| 1.4     | Dec 16, 2026 | FR-ORD-04/05, NFR-SEC-04/06 and external interfaces: simulated GCash instead of PayMongo test mode                                                                                 | Product Owner decision before US-15: an unactivated PayMongo account is deactivated after 30 days |

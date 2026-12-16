@@ -2,7 +2,7 @@
 
 |             |                                                    |
 | ----------- | -------------------------------------------------- |
-| **Version** | 1.17                                               |
+| **Version** | 1.19                                               |
 | **Date**    | December 16, 2026                                  |
 | **Author**  | Jether Bagor                                       |
 | **Related** | `02-srs.md` (v1.1), `03-product-backlog.md` (v1.0) |
@@ -15,21 +15,21 @@
 flowchart LR
     B[Browser] -->|pages, server actions| N[Next.js 16 app on Vercel]
     N -->|Prisma + Neon adapter| D[(Neon PostgreSQL)]
-    N -->|create GCash checkout| P[PayMongo API - test mode]
+    N -->|create GCash checkout| P[Payment provider: simulated GCash]
     P -->|redirect back| B
-    P -->|webhook: payment result| N
+    P -->|signed webhook event: payment result| N
 ```
 
 | Layer              | Choice                     | Notes                                                                                                                             |
 | ------------------ | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | Rendering          | React Server Components    | Pages read data on the server; little client JS                                                                                   |
 | Mutations          | Server Actions             | Forms (register, products, checkout, admin actions)                                                                               |
-| External endpoints | Route Handlers             | `/api/auth/[...all]` (Better Auth), `/api/webhooks/paymongo`, `/api/referrals/click`                                              |
+| External endpoints | Route Handlers             | `/api/auth/[...all]` (Better Auth), `/api/webhooks/payment`, `/api/referrals/click`                                               |
 | Route guard        | `proxy.ts`                 | Fast redirect for logged-out users. **Real permission checks are always repeated on the server** in each page, action, and route. |
 | Database           | Neon PostgreSQL + Prisma 7 | Pooled URL for the app, unpooled URL for migrations                                                                               |
 | Region             | Singapore                  | Neon in `ap-southeast-1`; Vercel Functions in `sin1` (`vercel.json`) so each query stays in the same region                       |
 | Auth               | Better Auth                | Email + password, database sessions                                                                                               |
-| Payments           | PayMongo test mode         | GCash only; payment confirmed only by verified webhook                                                                            |
+| Payments           | Simulated GCash            | GCash only, no real money; behind a `PaymentProvider` interface (PayMongo can be added); paid only by a verified webhook event    |
 
 ---
 
@@ -48,7 +48,7 @@ src/
                           # orders, earnings, payouts, settings
     api/
       auth/[...all]/      # Better Auth handler
-      webhooks/paymongo/  # payment webhook
+      webhooks/payment/   # payment webhook
       referrals/click/    # records referral clicks, sets cookie
   components/
     ui/                   # shadcn/ui
@@ -66,7 +66,7 @@ src/
   lib/
     db.ts                 # Prisma client (Neon adapter)
     auth.ts               # Better Auth config
-    paymongo.ts           # PayMongo client + webhook signature check
+    payments/             # PaymentProvider interface, simulated GCash provider, event signing
     validation/           # Zod schemas
   proxy.ts
 prisma/
@@ -212,10 +212,10 @@ erDiagram
 | totalCentavos                                | Int                                             | Calculated on the server                                    |
 | affiliateId                                  | → AffiliateProfile?                             | Set from referral cookie at checkout; re-checked at payment |
 | shippingName, shippingAddress, shippingPhone | String                                          |                                                             |
-| paymongoCheckoutId                           | String?, unique                                 |                                                             |
+| paymongoCheckoutId                           | String?, unique                                 | The payment provider's checkout id (simulated: `sim_…`)     |
 | paidAt, cancelledAt, refundedAt              | DateTime?                                       |                                                             |
 
-- Checkout (US-14) at `/checkout` (logged-in users; a guest logs in and returns, US-19 moves the cart). `placeOrderAction` reads the cart again on the server and refuses an empty cart, out-of-stock items and the buyer's own products (BR-03, `checkoutProblem` in `src/server/domain/checkout.ts`). The form sends only shipping details (name, address, PH mobile number) and the total the customer saw; if the server's total differs, nothing is saved and the page shows the new total. `createPendingOrder` (`src/server/services/orders.ts`) saves the `PENDING` order, one `AWAITING_PAYMENT` merchant order per merchant and the items (name, price, quantity, line total) in one transaction. The order number is the next of the day in Philippine time (`JCB-YYYYMMDD-0001`); a clash on the unique index retries with the next number. Stock is not reduced and the cart is kept until payment (US-16). The customer then sees `/checkout/result?order=…` (their own orders only); US-15 adds GCash there.
+- Checkout (US-14) at `/checkout` (logged-in users; a guest logs in and returns, US-19 moves the cart). `placeOrderAction` reads the cart again on the server and refuses an empty cart, out-of-stock items and the buyer's own products (BR-03, `checkoutProblem` in `src/server/domain/checkout.ts`). The form sends only shipping details (name, address, PH mobile number) and the total the customer saw; if the server's total differs, nothing is saved and the page shows the new total. `createPendingOrder` (`src/server/services/orders.ts`) saves the `PENDING` order, one `AWAITING_PAYMENT` merchant order per merchant and the items (name, price, quantity, line total) in one transaction. The order number is the next of the day in Philippine time (`JCB-YYYYMMDD-0001`); a clash on the unique index retries with the next number. Stock is not reduced and the cart is kept until payment (US-16). The button is "Pay with GCash": after the order is saved, `startPayment` (`src/server/services/payments.ts`) asks the payment provider for a checkout, saves its id and sends the customer there (US-15). `/checkout/result?order=…` (their own orders only) shows "Waiting for confirmation" and re-renders every 3 seconds for about 2 minutes until a payment event changes the status.
 
 **MerchantOrder**
 
@@ -281,14 +281,14 @@ erDiagram
 
 **WebhookEvent** (audit + idempotency)
 
-| Field      | Type                                  | Notes                                                                        |
-| ---------- | ------------------------------------- | ---------------------------------------------------------------------------- |
-| id         | String, PK                            | PayMongo event ID — a duplicate insert fails, so the event is processed once |
-| type       | String                                |                                                                              |
-| payload    | Json                                  |                                                                              |
-| status     | Enum `PROCESSED`, `IGNORED`, `FAILED` |                                                                              |
-| error      | String?                               |                                                                              |
-| receivedAt | DateTime                              |                                                                              |
+| Field      | Type                                  | Notes                                                                       |
+| ---------- | ------------------------------------- | --------------------------------------------------------------------------- |
+| id         | String, PK                            | Payment event ID — a duplicate insert fails, so the event is processed once |
+| type       | String                                |                                                                             |
+| payload    | Json                                  |                                                                             |
+| status     | Enum `PROCESSED`, `IGNORED`, `FAILED` |                                                                             |
+| error      | String?                               |                                                                             |
+| receivedAt | DateTime                              |                                                                             |
 
 **Setting** (single row)
 
@@ -319,14 +319,14 @@ sequenceDiagram
     actor C as Customer
     participant A as jcbstore
     participant DB as Database
-    participant P as PayMongo
+    participant P as Simulated GCash
 
     C->>A: Checkout (shipping details)
     A->>DB: Read cart, prices, stock (server side)
     A->>DB: Create Order PENDING + MerchantOrders + OrderItems
     A->>P: Create checkout session (GCash, orderId in metadata)
     P-->>A: checkout URL
-    A-->>C: Redirect to PayMongo
+    A-->>C: Redirect to the simulated GCash page
     C->>P: Pay with GCash (test page)
     P-->>C: Redirect to /checkout/result
     C->>A: View result page ("Waiting for confirmation")
@@ -351,9 +351,7 @@ Steps 5 and 6 are added by US-24 (Sprint 3); Sprint 2 (US-16) builds steps 1–4
 
 Failed or expired payment → order `CANCELLED`, merchant orders `CANCELLED`. Stock is never reduced before payment. There is no scheduled cleanup in v1: an order with no failed or expired event stays `PENDING`, which is harmless because it holds no stock.
 
-**Webhook environments:** one PayMongo webhook per environment, each with its own `PAYMONGO_WEBHOOK_SECRET`. Local development uses a tunnel to `/api/webhooks/paymongo`; production uses the production domain. Preview deployments are not registered (Deployment Protection blocks them), so preview QA of payment stops at "Waiting for confirmation".
-
-> Check the exact PayMongo event names and signature format with context7 before implementing US-15 and US-16.
+**Simulated GCash (US-15, US-16):** payments are simulated so the demo never depends on a payment account. `PaymentProvider` (`src/server/payments/`) has one method used by checkout, `createCheckout(order)`, which returns the page to send the customer to and the provider's checkout id (saved in `paymongoCheckoutId`). The simulated provider sends the customer to `/checkout/pay/[checkoutId]`, a test page (no real money) that only the order's customer can open while the order is `PENDING`. "Pay" and "Cancel" (US-16) build a payment event, sign it with HMAC-SHA256 and `PAYMENT_WEBHOOK_SECRET`, and give it to the same webhook handler that `POST /api/webhooks/payment` uses; the handler is called in-process because previews are behind Deployment Protection, which blocks the app calling its own URL. A real gateway (PayMongo) can be added as another provider; its webhook would post to the same route.
 
 ### 4.2 Referral tracking and attribution
 
@@ -430,7 +428,7 @@ Status only moves forward; the merchant cannot skip or go back.
 | Ownership         | Every merchant/affiliate query filters by the current profile ID (e.g. `where: { id, merchantId }`)                                                                                                                                                                                                                                                                                       |
 | Input             | Zod schema for every form and route; reject unknown fields                                                                                                                                                                                                                                                                                                                                |
 | Money             | Calculated only in `server/domain/`; client sends IDs and quantities only, never prices                                                                                                                                                                                                                                                                                                   |
-| Payments          | Webhook signature verified with the PayMongo webhook secret; idempotent through `WebhookEvent.id`; redirect page never changes order status                                                                                                                                                                                                                                               |
+| Payments          | Webhook signature verified with `PAYMENT_WEBHOOK_SECRET` (HMAC-SHA256); idempotent through `WebhookEvent.id`; redirect page never changes order status                                                                                                                                                                                                                                    |
 | Referral fraud    | Approved-only codes, self-referral blocked, click rate limit, hashed visitor IDs                                                                                                                                                                                                                                                                                                          |
 | Secrets           | Environment variables only (section 7); `.env*` ignored by git                                                                                                                                                                                                                                                                                                                            |
 | Sensitive fields  | `gcashNumber`, shipping details, and personal information (date of birth, marital status) shown only to owner, the related merchant (shipping), and admin                                                                                                                                                                                                                                 |
@@ -439,33 +437,32 @@ Status only moves forward; the merchant cannot skip or go back.
 
 ## 6. Pages and Access
 
-| Route                                                          | Access                    |
-| -------------------------------------------------------------- | ------------------------- |
-| `/`, `/products`, `/products/[slug]`, `/store/[slug]`, `/cart` | Public                    |
-| `/login`, `/register`                                          | Logged-out users          |
-| `/forgot-password`                                             | Public ("Coming soon")    |
-| `/account/*`, `/checkout/*`                                    | Logged-in users           |
-| `/merchant/*`                                                  | Approved merchant         |
-| `/affiliate/*`                                                 | Approved affiliate        |
-| `/admin/*`                                                     | `ADMIN`                   |
-| `/api/webhooks/paymongo`                                       | PayMongo only (signature) |
+| Route                                                          | Access                       |
+| -------------------------------------------------------------- | ---------------------------- |
+| `/`, `/products`, `/products/[slug]`, `/store/[slug]`, `/cart` | Public                       |
+| `/login`, `/register`                                          | Logged-out users             |
+| `/forgot-password`                                             | Public ("Coming soon")       |
+| `/account/*`, `/checkout/*`                                    | Logged-in users              |
+| `/merchant/*`                                                  | Approved merchant            |
+| `/affiliate/*`                                                 | Approved affiliate           |
+| `/admin/*`                                                     | `ADMIN`                      |
+| `/api/webhooks/payment`                                        | Payment provider (signature) |
 
 ---
 
 ## 7. Environment Variables
 
-| Name                      | Used for                                                                | Where                                         |
-| ------------------------- | ----------------------------------------------------------------------- | --------------------------------------------- |
-| `DATABASE_URL`            | Pooled DB connection (app)                                              | Vercel (Neon)                                 |
-| `DATABASE_URL_UNPOOLED`   | Direct DB connection (migrations)                                       | Vercel (Neon)                                 |
-| `BETTER_AUTH_SECRET`      | Session signing                                                         | Vercel                                        |
-| `BETTER_AUTH_URL`         | App base URL                                                            | Vercel (per environment)                      |
-| `PAYMONGO_SECRET_KEY`     | Server API calls (`sk_test_...`)                                        | Vercel                                        |
-| `PAYMONGO_PUBLIC_KEY`     | If needed on client (`pk_test_...`)                                     | Vercel                                        |
-| `PAYMONGO_WEBHOOK_SECRET` | Verify webhook signatures                                               | Vercel                                        |
-| `REFERRAL_HASH_SALT`      | Hash visitor IPs                                                        | Vercel                                        |
-| `SEED_DEMO_PASSWORD`      | Password of the seeded merchant accounts (16+ characters in production) | Local; passed by hand when seeding production |
-| `BLOB_READ_WRITE_TOKEN`   | Product image uploads (Vercel Blob)                                     | Vercel (Blob store)                           |
+| Name                     | Used for                                                                | Where                                         |
+| ------------------------ | ----------------------------------------------------------------------- | --------------------------------------------- |
+| `DATABASE_URL`           | Pooled DB connection (app)                                              | Vercel (Neon)                                 |
+| `DATABASE_URL_UNPOOLED`  | Direct DB connection (migrations)                                       | Vercel (Neon)                                 |
+| `BETTER_AUTH_SECRET`     | Session signing                                                         | Vercel                                        |
+| `BETTER_AUTH_URL`        | App base URL                                                            | Vercel (per environment)                      |
+| `PAYMENT_PROVIDER`       | `simulated` (default); room for `paymongo` later                        | Vercel (optional)                             |
+| `PAYMENT_WEBHOOK_SECRET` | Sign and verify payment webhook events (32+ random characters)          | Vercel, `.env.local` (from US-16)             |
+| `REFERRAL_HASH_SALT`     | Hash visitor IPs                                                        | Vercel                                        |
+| `SEED_DEMO_PASSWORD`     | Password of the seeded merchant accounts (16+ characters in production) | Local; passed by hand when seeding production |
+| `BLOB_READ_WRITE_TOKEN`  | Product image uploads (Vercel Blob)                                     | Vercel (Blob store)                           |
 
 All names (without values) are listed in `.env.example`.
 
@@ -485,23 +482,25 @@ All names (without values) are listed in `.env.example`.
 
 ## 9. Change Log
 
-| Version | Date         | Change                                                                                                                                                                                                                      | Reason                                                                     |
-| ------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| 1.0     | Dec 9, 2026  | Initial system design                                                                                                                                                                                                       | Based on SRS v1.1                                                          |
-| 1.1     | Dec 9, 2026  | IDs changed from CUID to UUID v7 (native `uuid` type)                                                                                                                                                                       | Product Owner decision: standard format, better PostgreSQL support         |
-| 1.2     | Dec 11, 2026 | Added `LoginThrottle` table, login brute-force lock, `/forgot-password` placeholder                                                                                                                                         | US-02, NFR-SEC-09                                                          |
-| 1.3     | Dec 12, 2026 | Route protection: `proxy.ts` cookie filter, server guards, API 401/403, profiles                                                                                                                                            | US-04; "become affiliate" page moved from `/affiliate` to `/account`       |
-| 1.4     | Dec 12, 2026 | `/account/profile` edits first and last name (letters, spaces, `' ’ - .`, max 50 each); toasts (Sonner)                                                                                                                     | US-03, FR-AUTH-03                                                          |
-| 1.5     | Dec 12, 2026 | User gets `middleName`, `birthDate`, `maritalStatus`; profile form at `/account/profile`; personal information visible to owner and admins only                                                                             | US-03a, FR-AUTH-08                                                         |
-| 1.6     | Dec 13, 2026 | `Category` table (case-insensitive unique name, generated slug); `Product.category` text replaced by `categoryId` (Restrict); admin sidebar layout; production admin made with `npm run admin:promote` (no stored password) | US-05, FR-ADM-03                                                           |
-| 1.7     | Dec 13, 2026 | Merchant application at `/account/become-merchant`; store name unique ignoring case; rejected applicants can apply again; admins cannot apply; mobile numbers stored as `09XXXXXXXXX`; `StatusBadge` follows docs/05 2.5    | US-06, FR-MER-01, FR-MER-02                                                |
-| 1.8     | Dec 13, 2026 | Merchant review: `/admin/merchants`, status transitions, `reviewedById`/`reviewedAt`, `rejectionReason` used as the status reason, no `MERCHANT` role                                                                       | US-07, FR-ADM-01                                                           |
-| 1.9     | Dec 13, 2026 | Merchant products: `/merchant/products`, `Product` gets `merchantId`, `imageUrls`, `isActive`, docs field names; `Setting` table (one row); images on Vercel Blob; store shows only active products of approved merchants   | US-08, FR-MER-03/04/05                                                     |
-| 1.10    | Dec 14, 2026 | Seed (US-09): settings, categories, 6 merchants with owner accounts and 45 products from `docs/seed-data.md`; create-only and idempotent; no admin, customer or affiliate accounts; `npm run db:seed:production`            | US-09, NFR-DATA-04                                                         |
-| 1.11    | Dec 14, 2026 | Profile pictures: 512×512 WebP in Blob under `avatars/<userId>/`, shown in the profile page and header (initials without one); `/api/auth/update-user` disabled                                                             | US-03b, FR-AUTH-09                                                         |
-| 1.12    | Dec 16, 2026 | Guest cart in a cookie; webhook builds earnings and commissions in Sprint 3; no cleanup job for unpaid orders; one webhook per environment (local tunnel and production, not preview)                                       | Sprint 2 planning decisions                                                |
-| 1.13    | Dec 16, 2026 | Legacy order tables replaced by `CartItem`, `Order`, `MerchantOrder`, `OrderItem`, `WebhookEvent`; `OrderItem` rate and split fields null until payment; legacy demo orders dropped                                         | TS-14                                                                      |
-| 1.14    | Dec 16, 2026 | Vercel Functions run in `sin1` (Singapore), next to the Neon database                                                                                                                                                       | Pages were slow: functions ran in `iad1` (US East), about 200 ms per query |
-| 1.15    | Dec 16, 2026 | Cart: account cart in `CartItem`, guest cart in a cookie, grouped by merchant with server totals; 10 units per product, 30 products per cart                                                                                | US-13                                                                      |
-| 1.16    | Dec 16, 2026 | Guest cart moves to the account on login and registration (quantities added, within stock and limits; cookie cleared)                                                                                                       | US-19                                                                      |
-| 1.17    | Dec 16, 2026 | Checkout: server-side cart check (empty, out of stock, own products), total check, `PENDING` order with merchant orders and items in one transaction, daily order numbers in Philippine time                                | US-14                                                                      |
+| Version | Date         | Change                                                                                                                                                                                                                      | Reason                                                                                            |
+| ------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| 1.0     | Dec 9, 2026  | Initial system design                                                                                                                                                                                                       | Based on SRS v1.1                                                                                 |
+| 1.1     | Dec 9, 2026  | IDs changed from CUID to UUID v7 (native `uuid` type)                                                                                                                                                                       | Product Owner decision: standard format, better PostgreSQL support                                |
+| 1.2     | Dec 11, 2026 | Added `LoginThrottle` table, login brute-force lock, `/forgot-password` placeholder                                                                                                                                         | US-02, NFR-SEC-09                                                                                 |
+| 1.3     | Dec 12, 2026 | Route protection: `proxy.ts` cookie filter, server guards, API 401/403, profiles                                                                                                                                            | US-04; "become affiliate" page moved from `/affiliate` to `/account`                              |
+| 1.4     | Dec 12, 2026 | `/account/profile` edits first and last name (letters, spaces, `' ’ - .`, max 50 each); toasts (Sonner)                                                                                                                     | US-03, FR-AUTH-03                                                                                 |
+| 1.5     | Dec 12, 2026 | User gets `middleName`, `birthDate`, `maritalStatus`; profile form at `/account/profile`; personal information visible to owner and admins only                                                                             | US-03a, FR-AUTH-08                                                                                |
+| 1.6     | Dec 13, 2026 | `Category` table (case-insensitive unique name, generated slug); `Product.category` text replaced by `categoryId` (Restrict); admin sidebar layout; production admin made with `npm run admin:promote` (no stored password) | US-05, FR-ADM-03                                                                                  |
+| 1.7     | Dec 13, 2026 | Merchant application at `/account/become-merchant`; store name unique ignoring case; rejected applicants can apply again; admins cannot apply; mobile numbers stored as `09XXXXXXXXX`; `StatusBadge` follows docs/05 2.5    | US-06, FR-MER-01, FR-MER-02                                                                       |
+| 1.8     | Dec 13, 2026 | Merchant review: `/admin/merchants`, status transitions, `reviewedById`/`reviewedAt`, `rejectionReason` used as the status reason, no `MERCHANT` role                                                                       | US-07, FR-ADM-01                                                                                  |
+| 1.9     | Dec 13, 2026 | Merchant products: `/merchant/products`, `Product` gets `merchantId`, `imageUrls`, `isActive`, docs field names; `Setting` table (one row); images on Vercel Blob; store shows only active products of approved merchants   | US-08, FR-MER-03/04/05                                                                            |
+| 1.10    | Dec 14, 2026 | Seed (US-09): settings, categories, 6 merchants with owner accounts and 45 products from `docs/seed-data.md`; create-only and idempotent; no admin, customer or affiliate accounts; `npm run db:seed:production`            | US-09, NFR-DATA-04                                                                                |
+| 1.11    | Dec 14, 2026 | Profile pictures: 512×512 WebP in Blob under `avatars/<userId>/`, shown in the profile page and header (initials without one); `/api/auth/update-user` disabled                                                             | US-03b, FR-AUTH-09                                                                                |
+| 1.12    | Dec 16, 2026 | Guest cart in a cookie; webhook builds earnings and commissions in Sprint 3; no cleanup job for unpaid orders; one webhook per environment (local tunnel and production, not preview)                                       | Sprint 2 planning decisions                                                                       |
+| 1.13    | Dec 16, 2026 | Legacy order tables replaced by `CartItem`, `Order`, `MerchantOrder`, `OrderItem`, `WebhookEvent`; `OrderItem` rate and split fields null until payment; legacy demo orders dropped                                         | TS-14                                                                                             |
+| 1.14    | Dec 16, 2026 | Vercel Functions run in `sin1` (Singapore), next to the Neon database                                                                                                                                                       | Pages were slow: functions ran in `iad1` (US East), about 200 ms per query                        |
+| 1.15    | Dec 16, 2026 | Cart: account cart in `CartItem`, guest cart in a cookie, grouped by merchant with server totals; 10 units per product, 30 products per cart                                                                                | US-13                                                                                             |
+| 1.16    | Dec 16, 2026 | Guest cart moves to the account on login and registration (quantities added, within stock and limits; cookie cleared)                                                                                                       | US-19                                                                                             |
+| 1.17    | Dec 16, 2026 | Checkout: server-side cart check (empty, out of stock, own products), total check, `PENDING` order with merchant orders and items in one transaction, daily order numbers in Philippine time                                | US-14                                                                                             |
+| 1.18    | Dec 16, 2026 | Payments: simulated GCash behind a `PaymentProvider` interface; `/api/webhooks/payment`; `PAYMENT_PROVIDER`, `PAYMENT_WEBHOOK_SECRET` replace the PayMongo variables                                                        | Product Owner decision before US-15: an unactivated PayMongo account is deactivated after 30 days |
+| 1.19    | Dec 16, 2026 | Pay with GCash: `startPayment`, simulated GCash page `/checkout/pay/[checkoutId]` (owner only, `PENDING` only), result page waits for confirmation                                                                          | US-15                                                                                             |

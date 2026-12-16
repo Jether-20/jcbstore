@@ -100,7 +100,7 @@ test("ranks a name match first, a chosen sort still wins, and hidden products ar
 
 test("suggests products while typing; arrows and Enter open one", async ({ page }) => {
   await page.goto("/");
-  const box = page.getByRole("combobox", { name: "Search products" }).first();
+  const box = page.getByRole("combobox", { name: "Search products" });
   await box.fill("cerramic");
   const list = page.getByRole("listbox", { name: "Product suggestions" });
   await expect(list.getByRole("option", { name: /Ceramic Mug Set \(2\)/ })).toBeVisible();
@@ -114,7 +114,7 @@ test("suggests products while typing; arrows and Enter open one", async ({ page 
 
 test("Enter searches, Esc closes the list, and no match says so", async ({ page }) => {
   await page.goto("/");
-  const box = page.getByRole("combobox", { name: "Search products" }).first();
+  const box = page.getByRole("combobox", { name: "Search products" });
   await box.fill(`${RUN} nothing-like-this`);
   await expect(page.getByText(`No products match “${RUN} nothing-like-this”.`)).toBeVisible();
 
@@ -133,7 +133,7 @@ test("Enter searches, Esc closes the list, and no match says so", async ({ page 
 test("suggestions work in the mobile search", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 800 });
   await page.goto("/");
-  await page.getByRole("button", { name: "Search products" }).click();
+  // The search bar is always shown under the header, also on mobile.
   await page.getByRole("combobox", { name: "Search products" }).fill("ensaymda");
   await page.getByRole("option", { name: /Ensaymada \(6\)/ }).click();
   await expect(page).toHaveURL("/products/ensaymada");

@@ -104,7 +104,7 @@ export default async function OrderDetailPage(props: PageProps<"/account/orders/
           ))}
         </div>
 
-        <aside className="space-y-4 lg:sticky lg:top-24">
+        <aside className="space-y-4 lg:sticky lg:top-36">
           <section aria-labelledby="total-title" className="space-y-3 rounded-xl bg-white p-4 shadow-sm md:p-6">
             <h2 id="total-title" className="text-lg font-semibold text-neutral-900">
               Summary

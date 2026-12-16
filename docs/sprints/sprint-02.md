@@ -39,6 +39,9 @@ If the sprint runs late, US-11b and US-19 move to a later sprint first (US-18 is
 | QA every story on its Vercel preview before merging                                          | Sprint 1 retro                                                                |
 | US-11b smart search added after US-11 as a Should story; AI search left for later            | Product Owner wants intelligent search; Must stories (cart, GCash) come first |
 | Stop by 3 AM; write the stop time in each daily note                                         | Sprint 0 and Sprint 1 retros                                                  |
+| US-13: at most 30 different products per cart (and 10 units per product)                     | Keeps the guest cart cookie under 4 KB; can change in version 2               |
+| US-13: a guest cart is not shown while logged in until US-19                                 | US-19 moves it to the account; it is kept, not lost                           |
+| US-13: Checkout button stays disabled until US-14                                            | Checkout is built in US-14                                                    |
 
 ### Setup before US-15
 

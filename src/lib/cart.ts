@@ -1,33 +1,48 @@
 import "server-only";
 import { cookies } from "next/headers";
+import { prisma } from "./db";
 import { parseId } from "./format";
-import { getProductsByIds, type Product } from "./products";
-import { MAX_QUANTITY_PER_PRODUCT as MAX_QTY } from "@/server/domain/cart-quantity";
+import { getProductsByIds, visibleProduct, type Product } from "./products";
+import { getCurrentUser, getVerifiedUser } from "@/server/auth/session";
+import { MAX_QUANTITY_PER_PRODUCT as MAX_QTY, maxQuantity } from "@/server/domain/cart-quantity";
+import { buildCart, MAX_CART_LINES, type Cart, type CartLine } from "@/server/domain/cart";
 
+export type { CartLine } from "@/server/domain/cart";
+
+/**
+ * Where a cart lives (docs/04 3.3, US-13): a logged-in user's cart is in `CartItem` rows; a guest's
+ * cart is in this cookie. Both hold product ids and quantities only. A guest cart moves to the
+ * account on login with US-19; until then it is not shown while logged in.
+ */
 export const CART_COOKIE = "jcb_cart";
 
-/** The cookie only stores product ids and quantities. Prices always come from the database. */
-export type CartLine = { productId: string; qty: number };
-export type CartItem = { product: Product; qty: number; lineTotal: number };
+/** The cart owner: a user id, or null for a guest. */
+type Owner = string | null;
 
-export async function readCart(): Promise<CartLine[]> {
+// ---------------------------------------------------------------- guest cookie
+
+async function readCookieCart(): Promise<CartLine[]> {
   const raw = (await cookies()).get(CART_COOKIE)?.value;
   if (!raw) return [];
   try {
-    const parsed = JSON.parse(raw);
+    const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed
-      .filter((l): l is CartLine => parseId(l?.productId) !== null && Number.isInteger(l?.qty) && l.qty > 0)
-      .map((l) => ({ productId: l.productId, qty: Math.min(l.qty, MAX_QTY) }));
+    const seen = new Set<string>();
+    const lines: CartLine[] = [];
+    for (const l of parsed) {
+      const productId = parseId(l?.productId);
+      if (!productId || seen.has(productId) || !Number.isInteger(l?.qty) || l.qty <= 0) continue;
+      seen.add(productId);
+      lines.push({ productId, qty: Math.min(l.qty, MAX_QTY) });
+    }
+    return lines.slice(0, MAX_CART_LINES);
   } catch {
     return [];
   }
 }
 
-/** Call only from a Server Action or Route Handler. */
-export async function writeCart(lines: CartLine[]) {
-  const clean = lines.filter((l) => l.qty > 0).map((l) => ({ productId: l.productId, qty: Math.min(l.qty, MAX_QTY) }));
-  (await cookies()).set(CART_COOKIE, JSON.stringify(clean), {
+async function writeCookieCart(lines: CartLine[]) {
+  (await cookies()).set(CART_COOKIE, JSON.stringify(lines), {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
@@ -36,22 +51,74 @@ export async function writeCart(lines: CartLine[]) {
   });
 }
 
-export async function getCartDetails(): Promise<{ items: CartItem[]; subtotal: number; count: number }> {
-  const lines = await readCart();
-  const products = new Map((await getProductsByIds(lines.map((l) => l.productId))).map((p) => [p.id, p]));
-  const items: CartItem[] = [];
-  for (const line of lines) {
-    const product = products.get(line.productId);
-    if (!product) continue;
-    items.push({ product, qty: line.qty, lineTotal: product.priceCentavos * line.qty });
+// ---------------------------------------------------------------- store
+
+async function readLines(owner: Owner): Promise<CartLine[]> {
+  if (!owner) return readCookieCart();
+  const rows = await prisma.cartItem.findMany({
+    where: { userId: owner },
+    select: { productId: true, quantity: true },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+  });
+  return rows.map((r) => ({ productId: r.productId, qty: r.quantity }));
+}
+
+/**
+ * Sets one product's quantity in the owner's cart; 0 removes it. The caller has already lowered `qty`
+ * to the stock and the limit of 10. Call only from a Server Action or Route Handler (the guest cart
+ * writes a cookie).
+ */
+async function writeLine(owner: Owner, productId: string, qty: number) {
+  if (owner) {
+    if (qty === 0) await prisma.cartItem.deleteMany({ where: { userId: owner, productId } });
+    else
+      await prisma.cartItem.upsert({
+        where: { userId_productId: { userId: owner, productId } },
+        create: { userId: owner, productId, quantity: qty },
+        update: { quantity: qty },
+      });
+    return;
   }
+  const lines = await readCookieCart();
+  const line = lines.find((l) => l.productId === productId);
+  if (line) line.qty = qty;
+  else lines.push({ productId, qty });
+  await writeCookieCart(lines.filter((l) => l.qty > 0));
+}
+
+/**
+ * The cart of the visitor making this request, for Server Actions. The user is read from the database
+ * (not the session cookie cache), so a cart is never written after a logout elsewhere.
+ */
+export async function getCartStore() {
+  const owner = (await getVerifiedUser())?.id ?? null;
   return {
-    items,
-    subtotal: items.reduce((s, i) => s + i.lineTotal, 0),
-    count: items.reduce((s, i) => s + i.qty, 0),
+    lines: () => readLines(owner),
+    set: (productId: string, qty: number) => writeLine(owner, productId, qty),
   };
 }
 
+// ---------------------------------------------------------------- read for pages
+
+/** The visitor's cart with database prices and stock, grouped by merchant (cart page). */
+export async function getCart(): Promise<Cart<Product>> {
+  const owner = (await getVerifiedUser())?.id ?? null;
+  const lines = await readLines(owner);
+  return buildCart(lines, await getProductsByIds(lines.map((l) => l.productId)));
+}
+
+/** Units in the cart that can be bought now (header badge). Uses the session cookie cache: display only. */
 export async function getCartCount(): Promise<number> {
-  return (await readCart()).reduce((s, l) => s + l.qty, 0);
+  const owner = (await getCurrentUser())?.id ?? null;
+  const lines = await readLines(owner);
+  if (lines.length === 0) return 0;
+  const stock = new Map(
+    (
+      await prisma.product.findMany({
+        where: { id: { in: lines.map((l) => l.productId) }, ...visibleProduct },
+        select: { id: true, stock: true },
+      })
+    ).map((p) => [p.id, p.stock]),
+  );
+  return lines.reduce((sum, l) => sum + Math.min(l.qty, maxQuantity(stock.get(l.productId) ?? 0)), 0);
 }

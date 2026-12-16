@@ -42,7 +42,7 @@ export async function createPendingOrder(customerId: string, shipping: Shipping,
               })),
             },
           },
-          select: { id: true, orderNumber: true },
+          select: { id: true, orderNumber: true, totalCentavos: true },
         });
       });
     } catch (err) {

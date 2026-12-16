@@ -142,11 +142,11 @@ export function CheckoutForm({
             <AlertDescription>{state.formError}</AlertDescription>
           </Alert>
         )}
-        {/* US-15 turns this into "Pay with GCash". */}
         <Button size="lg" className="h-12 w-full text-base" disabled={pending}>
           {pending && <LoaderCircle className="animate-spin" aria-hidden />}
-          Place order
+          Pay with GCash
         </Button>
+        <p className="text-center text-xs text-neutral-600">Test payment only. No real money is charged.</p>
       </aside>
     </form>
   );

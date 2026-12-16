@@ -9,6 +9,7 @@ import { checkoutSchema, type CheckoutField } from "@/lib/validation/checkout";
 import { requireUser } from "@/server/auth/session";
 import { CHECKOUT_PROBLEM_MESSAGE, checkoutProblem, orderDraft } from "@/server/domain/checkout";
 import { createPendingOrder } from "@/server/services/orders";
+import { startPayment } from "@/server/services/payments";
 
 export type CheckoutValues = Record<CheckoutField, string>;
 
@@ -26,12 +27,14 @@ export type CheckoutState =
 const PAGE = "/checkout";
 const FIELDS: CheckoutField[] = ["shippingName", "shippingAddress", "shippingPhone"];
 const SAVE_FAILED = "Could not place your order. Please try again.";
+const PAYMENT_FAILED = "Could not open the GCash payment. Please try again.";
 const CART_CHANGED = "Your cart changed since you opened this page. Check the new total, then place your order.";
 
 /**
- * Places an order (US-14, FR-ORD-01–03, 08). The cart, prices and stock are read again on the server;
- * the form only sends shipping details and the total the customer saw. The order is `PENDING` until
- * PayMongo confirms the payment (US-15, US-16); the cart is kept until then.
+ * Places an order and opens the GCash payment (US-14, US-15, FR-ORD-01–04, 08). The cart, prices and
+ * stock are read again on the server; the form only sends shipping details and the total the customer
+ * saw. The order is `PENDING` until a verified payment event confirms it (US-16); the cart is kept
+ * until then.
  */
 export async function placeOrderAction(_prev: CheckoutState, formData: FormData): Promise<CheckoutState> {
   const user = await requireUser(PAGE);
@@ -64,12 +67,21 @@ export async function placeOrderAction(_prev: CheckoutState, formData: FormData)
     return { formError: CART_CHANGED, values };
   }
 
-  let orderNumber: string;
+  let order: Awaited<ReturnType<typeof createPendingOrder>>;
   try {
-    ({ orderNumber } = await createPendingOrder(user.id, shipping, orderDraft(cart)));
+    order = await createPendingOrder(user.id, shipping, orderDraft(cart));
   } catch (err) {
     console.error("placeOrderAction: save failed", err);
     return { formError: SAVE_FAILED, values };
   }
-  redirect(`/checkout/result?order=${encodeURIComponent(orderNumber)}`);
+
+  // If this fails the order stays PENDING with no payment; it holds no stock (docs/04 4.1).
+  let paymentUrl: string;
+  try {
+    paymentUrl = await startPayment(order);
+  } catch (err) {
+    console.error("placeOrderAction: payment start failed", err);
+    return { formError: PAYMENT_FAILED, values };
+  }
+  redirect(paymentUrl);
 }

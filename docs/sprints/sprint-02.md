@@ -7,52 +7,50 @@
 
 Stories in build order:
 
-| Story                                        | Title                                                   | Pts | Depends on                     |
-| -------------------------------------------- | ------------------------------------------------------- | --- | ------------------------------ |
-| TS-14                                        | Replace the legacy order schema with the design tables  | 3   | —                              |
-| US-10                                        | Browse product list with category filter and pagination | 3   | US-09                          |
-| US-18                                        | Sort products by newest and price (Should)              | 1   | US-10                          |
-| US-11                                        | Search products by name                                 | 2   | US-10                          |
-| US-12                                        | View product detail page                                | 2   | US-10                          |
-| US-13                                        | Cart with items from many merchants                     | 5   | TS-14, US-12                   |
-| US-19                                        | Guest cart moves to account on login (Should)           | 2   | US-13                          |
-| US-14                                        | Checkout creates order and merchant orders              | 5   | TS-14, US-13                   |
-| US-15                                        | Pay with GCash via PayMongo                             | 5   | US-14, PayMongo setup          |
-| US-16                                        | PayMongo webhook confirms payment                       | 8   | US-15, webhook setup           |
-| US-17                                        | Order history and order detail                          | 3   | US-14 (paid status from US-16) |
-| US-11b                                       | Smart search: typos, more fields, relevance (Should)    | 3   | US-11                          |
+| Story                                        | Title                                                   | Pts | Depends on                      |
+| -------------------------------------------- | ------------------------------------------------------- | --- | ------------------------------- |
+| TS-14                                        | Replace the legacy order schema with the design tables  | 3   | —                               |
+| US-10                                        | Browse product list with category filter and pagination | 3   | US-09                           |
+| US-18                                        | Sort products by newest and price (Should)              | 1   | US-10                           |
+| US-11                                        | Search products by name                                 | 2   | US-10                           |
+| US-12                                        | View product detail page                                | 2   | US-10                           |
+| US-13                                        | Cart with items from many merchants                     | 5   | TS-14, US-12                    |
+| US-19                                        | Guest cart moves to account on login (Should)           | 2   | US-13                           |
+| US-14                                        | Checkout creates order and merchant orders              | 5   | TS-14, US-13                    |
+| US-15                                        | Pay with GCash (simulated)                              | 5   | US-14                           |
+| US-16                                        | Payment webhook confirms payment                        | 8   | US-15, `PAYMENT_WEBHOOK_SECRET` |
+| US-17                                        | Order history and order detail                          | 3   | US-14 (paid status from US-16)  |
+| US-11b                                       | Smart search: typos, more fields, relevance (Should)    | 3   | US-11                           |
 | **Committed points:** 42 (36 Must, 6 Should) |
 
 If the sprint runs late, US-11b and US-19 move to a later sprint first (US-18 is done).
 
 ### Decisions (December 16)
 
-| Decision                                                                                                     | Reason                                                                          |
-| ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
-| New TS-14 replaces the legacy order schema before any cart or checkout story                                 | Clean, reviewable PR; later stories build on the design tables                  |
-| Legacy `/products`, `/products/[slug]`, `/cart`, `/orders/[id]` pages are rebuilt                            | They do not follow the UI design, and the legacy checkout skips payment         |
-| Webhook builds stock, `PAID`, locked values, `TO_SHIP`; earnings and commissions in US-24                    | Matches the backlog; keeps US-16 focused                                        |
-| `Order.affiliateId` points to `AffiliateProfile` now; legacy `Affiliate` removed in Sprint 3                 | Smallest change that keeps the order table final                                |
-| Guest cart in a cookie                                                                                       | The server can compute guest totals and stock (FR-ORD-08)                       |
-| No cleanup job for unpaid `PENDING` orders                                                                   | They hold no stock; failed and expired events still cancel orders               |
-| Webhooks tested locally (tunnel) and in production, not on previews                                          | Deployment Protection blocks PayMongo on previews                               |
-| QA every story on its Vercel preview before merging                                                          | Sprint 1 retro                                                                  |
-| US-11b smart search added after US-11 as a Should story; AI search left for later                            | Product Owner wants intelligent search; Must stories (cart, GCash) come first   |
-| Stop by 3 AM; write the stop time in each daily note                                                         | Sprint 0 and Sprint 1 retros                                                    |
-| US-13: at most 30 different products per cart (and 10 units per product)                                     | Keeps the guest cart cookie under 4 KB; can change in version 2                 |
-| US-13: a guest cart is not shown while logged in until US-19                                                 | US-19 moves it to the account; it is kept, not lost                             |
-| US-19: written acceptance criteria; a product in both carts gets both quantities added (within stock and 10) | The backlog had none; adding keeps everything the shopper picked                |
-| US-14: the button says "Place order" and the result page says the order waits for payment                    | GCash comes with US-15, which renames the button to "Pay with GCash"            |
-| US-14: checkout is refused if the total changed since the page opened                                        | The customer never orders at a total they did not see                           |
-| US-14: checkout is refused while the cart has out-of-stock items or the buyer's own products                 | The customer removes them in the cart first, so the order matches what they see |
-| US-13: Checkout button stays disabled until US-14                                                            | Checkout is built in US-14                                                      |
+| Decision                                                                                                     | Reason                                                                                                             |
+| ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| New TS-14 replaces the legacy order schema before any cart or checkout story                                 | Clean, reviewable PR; later stories build on the design tables                                                     |
+| Legacy `/products`, `/products/[slug]`, `/cart`, `/orders/[id]` pages are rebuilt                            | They do not follow the UI design, and the legacy checkout skips payment                                            |
+| Webhook builds stock, `PAID`, locked values, `TO_SHIP`; earnings and commissions in US-24                    | Matches the backlog; keeps US-16 focused                                                                           |
+| `Order.affiliateId` points to `AffiliateProfile` now; legacy `Affiliate` removed in Sprint 3                 | Smallest change that keeps the order table final                                                                   |
+| Guest cart in a cookie                                                                                       | The server can compute guest totals and stock (FR-ORD-08)                                                          |
+| No cleanup job for unpaid `PENDING` orders                                                                   | They hold no stock; failed and expired events still cancel orders                                                  |
+| Webhooks tested locally, on previews and in production (simulated GCash delivers events in-process)          | No tunnel or payment account needed; previews can be QA'd end to end                                               |
+| QA every story on its Vercel preview before merging                                                          | Sprint 1 retro                                                                                                     |
+| US-11b smart search added after US-11 as a Should story; AI search left for later                            | Product Owner wants intelligent search; Must stories (cart, GCash) come first                                      |
+| Stop by 3 AM; write the stop time in each daily note                                                         | Sprint 0 and Sprint 1 retros                                                                                       |
+| US-13: at most 30 different products per cart (and 10 units per product)                                     | Keeps the guest cart cookie under 4 KB; can change in version 2                                                    |
+| US-13: a guest cart is not shown while logged in until US-19                                                 | US-19 moves it to the account; it is kept, not lost                                                                |
+| US-19: written acceptance criteria; a product in both carts gets both quantities added (within stock and 10) | The backlog had none; adding keeps everything the shopper picked                                                   |
+| US-14: the button says "Place order" and the result page says the order waits for payment                    | GCash comes with US-15, which renames the button to "Pay with GCash"                                               |
+| US-14: checkout is refused if the total changed since the page opened                                        | The customer never orders at a total they did not see                                                              |
+| US-14: checkout is refused while the cart has out-of-stock items or the buyer's own products                 | The customer removes them in the cart first, so the order matches what they see                                    |
+| Simulated GCash instead of PayMongo, behind a `PaymentProvider` interface                                    | An unactivated PayMongo account is deactivated after 30 days and would break the demo; PayMongo can be added later |
+| US-13: Checkout button stays disabled until US-14                                                            | Checkout is built in US-14                                                                                         |
 
-### Setup before US-15
+### Setup before US-16
 
-1. PayMongo account in test mode: `sk_test_` and `pk_test_` keys; GCash enabled
-2. `PAYMONGO_SECRET_KEY`, `PAYMONGO_PUBLIC_KEY`, `PAYMONGO_WEBHOOK_SECRET` in Vercel (Production, Preview, Development) and `.env.local`
-3. Webhook for production at `/api/webhooks/paymongo` on the production domain
-4. Tunnel (ngrok or cloudflared) and a separate webhook for local development
+1. `PAYMENT_WEBHOOK_SECRET` (32+ random characters) in Vercel (Production, Preview, Development) and `.env.local`
 
 ## Daily Notes
 

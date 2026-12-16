@@ -5,7 +5,6 @@ import { getCartCount } from "@/lib/cart";
 import { AccountMenu } from "@/components/AccountMenu";
 import { LoginLink } from "@/components/LoginLink";
 import { SearchForm } from "@/components/SearchForm";
-import { MobileSearch } from "@/components/MobileSearch";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
@@ -31,10 +30,7 @@ export async function Header() {
             </Button>
           )}
         </nav>
-        {/* docs/05 Store layout: search in the center on desktop, an icon on mobile. */}
-        <SearchForm id="header-search" className="mx-auto hidden w-full max-w-sm md:block" />
-        <div className="ml-auto flex items-center gap-1 md:ml-0">
-          <MobileSearch />
+        <div className="ml-auto flex items-center gap-1">
           {user ? <AccountMenu name={user.name} email={user.email} image={user.image} /> : <LoginLink />}
           <Button asChild className="ml-2">
             <Link href="/cart">
@@ -46,6 +42,11 @@ export async function Header() {
             </Link>
           </Button>
         </div>
+      </div>
+      {/* docs/05 Store layout: the search bar sits under the header row on every page and screen size,
+          and stays with the sticky header. */}
+      <div className="mx-auto max-w-6xl px-4 pb-3 sm:px-6">
+        <SearchForm id="header-search" className="mx-auto w-full max-w-2xl" />
       </div>
     </header>
   );

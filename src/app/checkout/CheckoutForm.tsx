@@ -132,7 +132,7 @@ export function CheckoutForm({
 
       <aside
         aria-labelledby="summary-title"
-        className="space-y-4 rounded-xl bg-white p-4 shadow-sm md:p-6 lg:sticky lg:top-24"
+        className="space-y-4 rounded-xl bg-white p-4 shadow-sm md:p-6 lg:sticky lg:top-36"
       >
         {summary}
         <input type="hidden" name="expectedTotal" value={expectedTotal} />

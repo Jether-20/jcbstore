@@ -26,7 +26,7 @@ const clean = (text: string) => text.replace(/\s+/g, " ").trim().slice(0, MAX_QU
  * last key, the best matching products show under the box; a newer search cancels an older
  * request. ↑/↓ choose, Enter opens the chosen product (or searches), Esc closes the list.
  */
-function Fields({ id, value, autoFocus }: { id: string; value: string; autoFocus?: boolean }) {
+function Fields({ id, value }: { id: string; value: string }) {
   const router = useRouter();
   const [text, setText] = useState(value);
   const [suggestions, setSuggestions] = useState<Suggestions | null>(null);
@@ -81,7 +81,7 @@ function Fields({ id, value, autoFocus }: { id: string; value: string; autoFocus
       }
       // Otherwise the form searches (also when "See all results" is chosen: same URL).
     } else if (e.key === "Escape" && shown) {
-      // Close only the list (not the mobile search panel, and do not clear the box).
+      // Close only the list (do not clear the box).
       e.preventDefault();
       e.stopPropagation();
       setOpen(false);
@@ -115,7 +115,6 @@ function Fields({ id, value, autoFocus }: { id: string; value: string; autoFocus
         }}
         onFocus={() => setOpen(true)}
         onKeyDown={onKeyDown}
-        autoFocus={autoFocus}
         maxLength={MAX_QUERY_LENGTH}
         placeholder="Search products"
         autoComplete="off"
@@ -202,23 +201,23 @@ function Fields({ id, value, autoFocus }: { id: string; value: string; autoFocus
 }
 
 /** The current search, shown in the box while on /products. */
-function CurrentFields({ id, autoFocus }: { id: string; autoFocus?: boolean }) {
+function CurrentFields({ id }: { id: string }) {
   const pathname = usePathname();
   const params = useSearchParams();
   const value = pathname === "/products" ? (params.get("q") ?? "") : "";
   // Remount when the search in the URL changes, so the box shows it.
-  return <Fields key={value} id={id} autoFocus={autoFocus} value={value} />;
+  return <Fields key={value} id={id} value={value} />;
 }
 
 /**
  * Product search (US-11, docs/05 Store layout). Submits to /products?q=… with client-side
  * navigation; a new search covers all categories, so only `q` is sent.
  */
-export function SearchForm({ id, className, autoFocus }: { id: string; className?: string; autoFocus?: boolean }) {
+export function SearchForm({ id, className }: { id: string; className?: string }) {
   return (
     <Form action="/products" role="search" className={cn("relative", className)}>
-      <Suspense fallback={<Fields id={id} value="" autoFocus={autoFocus} />}>
-        <CurrentFields id={id} autoFocus={autoFocus} />
+      <Suspense fallback={<Fields id={id} value="" />}>
+        <CurrentFields id={id} />
       </Suspense>
     </Form>
   );

@@ -71,6 +71,55 @@ If the sprint runs late, US-11b and US-19 move to a later sprint first (US-18 is
 - Blocked: — (the US-12 preview failed once because the Neon free plan's 10 branches were full; deleting old preview branches fixed it)
 - Stopped at: 3:20 AM, past the 3 AM limit from the Sprint 0 retro
 
+### Dec 17
+
+- Done: US-13 cart (PR #43); US-19 guest cart merge (PR #44); footer note removed (PR #45); US-14 checkout (PR #46); US-15 simulated GCash (PR #47) and result-page spinner fix (PR #48); US-16 payment webhook with security-review fixes (PR #49); US-17 order history (PR #50); US-11b smart search with live suggestions (PR #51). 12 of 12 stories done, 44 points.
+- Next: Sprint 2 review and retrospective, then Sprint 3 planning
+- Blocked: —
+- Stopped at: not recorded
+
 ## Review
 
+| Story                          | Result   | Notes                                                                                    |
+| ------------------------------ | -------- | ---------------------------------------------------------------------------------------- |
+| TS-14                          | Accepted | PR #32                                                                                   |
+| US-10                          | Accepted | PR #33                                                                                   |
+| US-18                          | Accepted | PR #34                                                                                   |
+| US-11                          | Accepted | PR #37                                                                                   |
+| US-12                          | Accepted | PR #39                                                                                   |
+| US-13                          | Accepted | PR #43                                                                                   |
+| US-19                          | Accepted | PR #44                                                                                   |
+| US-14                          | Accepted | PR #46                                                                                   |
+| US-15                          | Accepted | PR #47, spinner fix PR #48; simulated GCash instead of PayMongo (Product Owner decision) |
+| US-16                          | Accepted | PR #49; security review: one Medium and five Low findings, all fixed before merge        |
+| US-17                          | Accepted | PR #50                                                                                   |
+| US-11b                         | Accepted | PR #51; grew from 3 to 5 points mid-sprint (live suggestions)                            |
+| **Completed points:** 44 of 44 |
+
+**Sprint goal met:** yes, seven days early (planned end: December 24).
+
+**Open items carried into Sprint 3:**
+
+- Unpaid `PENDING` orders never expire (no cleanup job yet)
+- Payment webhook: no rate limit and no IP in logs; a real provider needs its own secret
+- A real payment provider (PayMongo) can be added behind `PaymentProvider` later
+- 13 files fail `prettier --check` on `master` (mostly generated shadcn/ui files); CI does not run Prettier
+
 ## Retrospective
+
+- **Went well:**
+  - All 12 stories, including both Should stories, merged in 2 days
+  - Every story was QA'd on its Vercel preview before merging (the change from the Sprint 1 retro)
+  - The payment work got a security review before merge; its findings were fixed and tested on the same branch
+  - Scope changes were decided and written down when they happened (simulated GCash, live suggestions)
+- **Did not go well:**
+  - Stopped at 3:20 AM on December 16, past the 3 AM limit
+  - An e2e test (`merchant-products.spec.ts`) had been failing since US-12 without anyone noticing, because CI runs only unit tests
+  - The Neon free plan's 10-branch limit blocked one preview deployment
+- **Change next sprint:**
+  - Get to know the tools better: Vercel environment variables and the other dashboard pages the project depends on, and Neon (running queries in the SQL editor, deleting old branches)
+- **What I learned:**
+  - Webhook idempotency: store each event id in the same transaction as its effects, so a repeated or concurrent delivery changes nothing
+  - Smart search with `pg_trgm`: trigram similarity finds products despite typos, and a GIN index keeps it fast
+  - Running migrations and seeding data in production safely
+  - A separate Neon dev branch makes testing worry-free: production data is never touched

@@ -126,9 +126,9 @@ export default async function CartPage() {
               <dd className="tabular-nums">{formatPeso(totalCentavos)}</dd>
             </div>
           </dl>
-          {/* Checkout comes with US-14 (order) and US-15 (GCash). */}
-          <Button size="lg" className="w-full" disabled>
-            Checkout opens soon
+          {/* A guest goes to login first (proxy), then back to /checkout. */}
+          <Button asChild size="lg" className="h-12 w-full text-base">
+            <Link href="/checkout">Checkout</Link>
           </Button>
         </aside>
       </div>

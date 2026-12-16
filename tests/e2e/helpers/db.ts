@@ -96,6 +96,25 @@ export async function deleteProducts(slugPrefix: string) {
   );
 }
 
+/** An order with its merchant orders and items (US-14), or undefined. */
+export async function findOrder(orderNumber: string) {
+  const { rows } = await db().query<{
+    status: string;
+    total_centavos: number;
+    shipping_phone: string;
+    merchant_order_status: string;
+    subtotal_centavos: number;
+    items: number;
+  }>(
+    `SELECT o.status, o.total_centavos, o.shipping_phone, mo.status AS merchant_order_status, mo.subtotal_centavos,
+            (SELECT count(*)::int FROM order_items oi WHERE oi.merchant_order_id = mo.id) AS items
+     FROM orders o JOIN merchant_orders mo ON mo.order_id = o.id
+     WHERE o.order_number = $1 ORDER BY mo.subtotal_centavos`,
+    [orderNumber],
+  );
+  return rows.length ? rows : undefined;
+}
+
 /** Close the pool. Spec files share one pool per worker, so the next call opens a new one. */
 export async function disconnect() {
   const current = pool;

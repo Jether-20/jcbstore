@@ -2,7 +2,7 @@
 
 |             |                                                    |
 | ----------- | -------------------------------------------------- |
-| **Version** | 1.16                                               |
+| **Version** | 1.17                                               |
 | **Date**    | December 16, 2026                                  |
 | **Author**  | Jether Bagor                                       |
 | **Related** | `02-srs.md` (v1.1), `03-product-backlog.md` (v1.0) |
@@ -214,6 +214,8 @@ erDiagram
 | shippingName, shippingAddress, shippingPhone | String                                          |                                                             |
 | paymongoCheckoutId                           | String?, unique                                 |                                                             |
 | paidAt, cancelledAt, refundedAt              | DateTime?                                       |                                                             |
+
+- Checkout (US-14) at `/checkout` (logged-in users; a guest logs in and returns, US-19 moves the cart). `placeOrderAction` reads the cart again on the server and refuses an empty cart, out-of-stock items and the buyer's own products (BR-03, `checkoutProblem` in `src/server/domain/checkout.ts`). The form sends only shipping details (name, address, PH mobile number) and the total the customer saw; if the server's total differs, nothing is saved and the page shows the new total. `createPendingOrder` (`src/server/services/orders.ts`) saves the `PENDING` order, one `AWAITING_PAYMENT` merchant order per merchant and the items (name, price, quantity, line total) in one transaction. The order number is the next of the day in Philippine time (`JCB-YYYYMMDD-0001`); a clash on the unique index retries with the next number. Stock is not reduced and the cart is kept until payment (US-16). The customer then sees `/checkout/result?order=…` (their own orders only); US-15 adds GCash there.
 
 **MerchantOrder**
 
@@ -502,3 +504,4 @@ All names (without values) are listed in `.env.example`.
 | 1.14    | Dec 16, 2026 | Vercel Functions run in `sin1` (Singapore), next to the Neon database                                                                                                                                                       | Pages were slow: functions ran in `iad1` (US East), about 200 ms per query |
 | 1.15    | Dec 16, 2026 | Cart: account cart in `CartItem`, guest cart in a cookie, grouped by merchant with server totals; 10 units per product, 30 products per cart                                                                                | US-13                                                                      |
 | 1.16    | Dec 16, 2026 | Guest cart moves to the account on login and registration (quantities added, within stock and limits; cookie cleared)                                                                                                       | US-19                                                                      |
+| 1.17    | Dec 16, 2026 | Checkout: server-side cart check (empty, out of stock, own products), total check, `PENDING` order with merchant orders and items in one transaction, daily order numbers in Philippine time                                | US-14                                                                      |

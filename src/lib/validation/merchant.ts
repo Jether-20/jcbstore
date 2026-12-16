@@ -14,7 +14,7 @@ const STORE_NAME_PATTERN = /^[\p{L}\p{N}][\p{L}\p{M}\p{N} &'’,.!-]*$/u;
 export const UNSAFE_TEXT = /[<>\u0000-\u0009\u000B-\u001F\u007F]/u;
 
 /** Trim, collapse runs of spaces, and use one Unicode form so "é" is always stored the same way. */
-const cleanLine = (value: string) => value.normalize("NFC").trim().replace(/\s+/g, " ");
+export const cleanLine = (value: string) => value.normalize("NFC").trim().replace(/\s+/g, " ");
 
 /** Like cleanLine, but keeps line breaks (at most one empty line in a row). */
 export const cleanText = (value: string) =>
@@ -28,7 +28,7 @@ export const cleanText = (value: string) =>
     .trim();
 
 const MOBILE = "Enter a mobile number like 0917 123 4567.";
-const phMobile = (required: string) =>
+export const phMobile = (required: string) =>
   z
     .string()
     .transform((value) => value.trim())

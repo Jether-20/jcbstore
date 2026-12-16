@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CircleCheck, CircleX, LoaderCircle } from "lucide-react";
+import { CircleCheck, CircleX } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/server/auth/session";
 import { formatPeso } from "@/server/domain/money";
 import { Button } from "@/components/ui/button";
-import { RefreshWhilePending } from "./RefreshWhilePending";
+import { WaitingForConfirmation } from "./WaitingForConfirmation";
 
 export const metadata: Metadata = { title: "Payment" };
 
@@ -28,25 +28,13 @@ export default async function CheckoutResultPage(props: PageProps<"/checkout/res
 
   return (
     <div className="mx-auto max-w-md space-y-6 rounded-xl bg-white p-6 text-center shadow-sm" aria-live="polite">
-      {order.status === "PENDING" && (
-        <>
-          <LoaderCircle className="mx-auto size-10 animate-spin text-neutral-600" aria-hidden />
-          <div className="space-y-2">
-            <h1 className="text-2xl font-semibold text-neutral-900">Waiting for confirmation</h1>
-            <p className="text-neutral-600">
-              Confirming your GCash payment for order{" "}
-              <span className="font-medium text-neutral-900 tabular-nums">{order.orderNumber}</span>…
-            </p>
-          </div>
-          <RefreshWhilePending />
-        </>
-      )}
+      {order.status === "PENDING" && <WaitingForConfirmation orderNumber={order.orderNumber} />}
       {order.status === "PAID" && (
         <>
           <CircleCheck className="mx-auto size-10 text-success-600" aria-hidden />
           <div className="space-y-2">
             <h1 className="text-2xl font-semibold text-neutral-900">Payment received!</h1>
-            <p className="font-medium text-neutral-900 tabular-nums">Order {order.orderNumber}</p>
+            <p className="font-medium whitespace-nowrap text-neutral-900 tabular-nums">Order {order.orderNumber}</p>
             <p className="text-neutral-600 tabular-nums">{formatPeso(order.totalCentavos)} paid with GCash.</p>
           </div>
         </>
@@ -57,8 +45,8 @@ export default async function CheckoutResultPage(props: PageProps<"/checkout/res
           <div className="space-y-2">
             <h1 className="text-2xl font-semibold text-neutral-900">Payment not completed</h1>
             <p className="text-neutral-600">
-              Order <span className="tabular-nums">{order.orderNumber}</span> was cancelled. Your cart is still there if
-              you want to try again.
+              Order <span className="whitespace-nowrap tabular-nums">{order.orderNumber}</span> was cancelled. Your cart
+              is still there if you want to try again.
             </p>
           </div>
           <Button asChild>

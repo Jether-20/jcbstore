@@ -54,7 +54,7 @@ export function AdminNav({ pendingMerchants = 0 }: { pendingMerchants?: number }
   return (
     <>
       <nav aria-label="Admin" className="hidden w-60 shrink-0 md:block">
-        <div className="sticky top-36 rounded-xl border border-neutral-200 bg-white p-3">
+        <div className="sticky top-8 rounded-xl border border-neutral-200 bg-white p-3">
           <p className="px-3 pb-2 text-xs font-medium text-neutral-600">Admin</p>
           <NavLinks pendingMerchants={pendingMerchants} />
         </div>

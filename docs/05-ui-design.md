@@ -2,7 +2,7 @@
 
 |                      |                                                  |
 | -------------------- | ------------------------------------------------ |
-| **Version**          | 1.3                                              |
+| **Version**          | 1.4                                              |
 | **Date**             | December 9, 2026                                 |
 | **Author**           | Jether Bagor                                     |
 | **Design approach**  | Refactoring UI principles                        |
@@ -153,7 +153,8 @@ Shadows are warm-tinted (based on neutral 900 at low opacity), never pure black.
 
 ### Store layout
 
-- **Header:** logo left; cart icon with count and account menu right. The search bar sits in its own row under them, centered (up to `max-w-2xl`), on every page and screen size, with live suggestions under it. Header and search row are sticky together, white, bottom border neutral 200. Sticky side panels sit below it (`top-36`).
+- **Header:** logo left; cart icon with count and account menu right. Sticky, white, bottom border neutral 200.
+- **Search bar:** not part of the header. It sits under the header on the page background, centered (up to `max-w-2xl`), on every page and screen size, with live suggestions under it, and scrolls away with the page.
 - **Footer:** neutral 900 background, neutral 300 text; links: About, Become a merchant, Become an affiliate.
 - **Product grid:** 2 columns (mobile), 3 (tablet), 4 (desktop); gap 16 / 24.
 
@@ -268,8 +269,8 @@ Sizes: `sm` (32px), `md` (40px, default), `lg` (48px, checkout). Loading state s
 ```
 ┌───────────────────────────────────────────────────────────┐
 │ jcbstore                                       🛒 2   👤   │
-│           [ Search products...                  ]         │
 ├───────────────────────────────────────────────────────────┤
+│           [ Search products...                  ]         │
 │ ┌───────────────────────────────┬───────────────────────┐ │
 │ │                               │                       │ │
 │ │  Local finds, from café       │   hero image          │ │
@@ -457,3 +458,4 @@ Checkout                                Payment result
 | 1.1     | Dec 9, 2026  | Home hero changed to split layout with portrait image; hero copy updated for a general store (food + home, fashion, tech) | Final hero image is portrait; store is no longer food-only |
 | 1.2     | Dec 13, 2026 | Added the admin categories empty state                                                                                    | US-05                                                      |
 | 1.3     | Dec 17, 2026 | Search bar moved to its own row under the header on every screen size; the mobile search icon is removed                  | Product Owner request                                      |
+| 1.4     | Dec 17, 2026 | Search bar moved out of the header: under it on the page background, scrolls with the page                                | Product Owner request                                      |

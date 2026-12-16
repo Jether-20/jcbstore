@@ -76,7 +76,7 @@ If the sprint runs late, US-11b and US-19 move to a later sprint first (US-18 is
 - Done: US-13 cart (PR #43); US-19 guest cart merge (PR #44); footer note removed (PR #45); US-14 checkout (PR #46); US-15 simulated GCash (PR #47) and result-page spinner fix (PR #48); US-16 payment webhook with security-review fixes (PR #49); US-17 order history (PR #50); US-11b smart search with live suggestions (PR #51). 12 of 12 stories done, 44 points.
 - Next: Sprint 2 review and retrospective, then Sprint 3 planning
 - Blocked: —
-- Stopped at: not recorded
+- Stopped at: 4:00 AM, past the 3 AM limit
 
 ## Review
 
@@ -96,7 +96,7 @@ If the sprint runs late, US-11b and US-19 move to a later sprint first (US-18 is
 | US-11b                         | Accepted | PR #51; grew from 3 to 5 points mid-sprint (live suggestions)                            |
 | **Completed points:** 44 of 44 |
 
-**Sprint goal met:** yes, seven days early (planned end: December 24).
+**Sprint goal met:** yes, on December 17 at 1:50 AM, seven days early (planned end: December 24).
 
 **Open items carried into Sprint 3:**
 
@@ -113,7 +113,7 @@ If the sprint runs late, US-11b and US-19 move to a later sprint first (US-18 is
   - The payment work got a security review before merge; its findings were fixed and tested on the same branch
   - Scope changes were decided and written down when they happened (simulated GCash, live suggestions)
 - **Did not go well:**
-  - Stopped at 3:20 AM on December 16, past the 3 AM limit
+  - Worked past the 3 AM limit both days: stopped at 3:20 AM and 4:00 AM
   - An e2e test (`merchant-products.spec.ts`) had been failing since US-12 without anyone noticing, because CI runs only unit tests
   - The Neon free plan's 10-branch limit blocked one preview deployment
 - **Change next sprint:**

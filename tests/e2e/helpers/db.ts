@@ -115,6 +115,54 @@ export async function findOrder(orderNumber: string) {
   return rows.length ? rows : undefined;
 }
 
+/** Hide products an e2e test created (by slug prefix); products with orders cannot be deleted. */
+export async function deactivateProducts(slugPrefix: string) {
+  await db().query(`UPDATE products SET is_active = false WHERE slug LIKE $1 || '%'`, [slugPrefix]);
+}
+
+export async function deactivateProduct(id: string) {
+  await db().query(`UPDATE products SET is_active = false WHERE id = $1`, [id]);
+}
+
+export async function productStock(id: string): Promise<number> {
+  const { rows } = await db().query<{ stock: number }>(`SELECT stock FROM products WHERE id = $1`, [id]);
+  return rows[0].stock;
+}
+
+/** What the payment webhook changed on an order (US-16). */
+export async function paymentState(orderNumber: string) {
+  const { rows } = await db().query<{
+    status: string;
+    paid: boolean;
+    cancelled: boolean;
+    checkout_id: string;
+    merchant_order_status: string;
+    platform_fee_bps: number | null;
+    commission_rate_bps: number | null;
+    platform_fee_centavos: number | null;
+    commission_centavos: number | null;
+    merchant_earning_centavos: number | null;
+  }>(
+    `SELECT o.status, o.paid_at IS NOT NULL AS paid, o.cancelled_at IS NOT NULL AS cancelled,
+            o.paymongo_checkout_id AS checkout_id, mo.status AS merchant_order_status,
+            oi.platform_fee_bps, oi.commission_rate_bps, oi.platform_fee_centavos, oi.commission_centavos,
+            oi.merchant_earning_centavos
+     FROM orders o JOIN merchant_orders mo ON mo.order_id = o.id JOIN order_items oi ON oi.merchant_order_id = mo.id
+     WHERE o.order_number = $1`,
+    [orderNumber],
+  );
+  return rows;
+}
+
+/** Stored payment events for a checkout (US-16). */
+export async function webhookEvents(checkoutId: string) {
+  const { rows } = await db().query<{ id: string; type: string; status: string }>(
+    `SELECT id, type, status FROM webhook_events WHERE payload->'data'->>'checkoutId' = $1 ORDER BY received_at`,
+    [checkoutId],
+  );
+  return rows;
+}
+
 /** Close the pool. Spec files share one pool per worker, so the next call opens a new one. */
 export async function disconnect() {
   const current = pool;

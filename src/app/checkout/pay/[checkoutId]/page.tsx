@@ -5,6 +5,7 @@ import { FlaskConical } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/server/auth/session";
 import { formatPeso } from "@/server/domain/money";
+import { getPaymentProvider } from "@/server/payments/provider";
 import { isSimulatedCheckoutId } from "@/server/payments/simulated";
 import { Button } from "@/components/ui/button";
 import { simulatePaymentAction } from "./actions";
@@ -18,7 +19,8 @@ export const metadata: Metadata = { title: "GCash payment (test)" };
 export default async function SimulatedPaymentPage(props: PageProps<"/checkout/pay/[checkoutId]">) {
   const { checkoutId } = await props.params;
   const user = await requireUser(`/checkout/pay/${checkoutId}`);
-  if (!isSimulatedCheckoutId(checkoutId)) notFound();
+  // Only while simulated GCash is the payment provider (security review of US-16).
+  if (getPaymentProvider().name !== "simulated" || !isSimulatedCheckoutId(checkoutId)) notFound();
 
   const order = await prisma.order.findFirst({
     where: { paymongoCheckoutId: checkoutId, customerId: user.id },

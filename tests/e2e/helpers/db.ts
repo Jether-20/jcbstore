@@ -74,16 +74,32 @@ export async function createCategory(name: string, slug: string): Promise<string
 /** A product owned by this user's merchant profile, made directly in the database (US-08). */
 export async function createProduct(
   email: string,
-  product: { name: string; slug: string; categoryId: string; priceCentavos?: number; stock?: number },
+  product: {
+    name: string;
+    slug: string;
+    categoryId: string;
+    priceCentavos?: number;
+    stock?: number;
+    description?: string;
+  },
 ): Promise<string> {
   const id = randomUUID();
   await db().query(
     `INSERT INTO products (id, merchant_id, slug, name, description, category_id, price_centavos, stock,
                            commission_rate_bps, image_urls)
-     SELECT $1, m.id, $3, $4, 'Created by an e2e test for US-08.', $5::uuid, $6, $7, 1000,
+     SELECT $1, m.id, $3, $4, $8, $5::uuid, $6, $7, 1000,
             ARRAY['/images/products/sweet-crumbs-bakery/ube-cheesecake.webp']
      FROM merchant_profiles m JOIN "user" u ON u.id = m.user_id WHERE u.email = $2`,
-    [id, email, product.slug, product.name, product.categoryId, product.priceCentavos ?? 95000, product.stock ?? 10],
+    [
+      id,
+      email,
+      product.slug,
+      product.name,
+      product.categoryId,
+      product.priceCentavos ?? 95000,
+      product.stock ?? 10,
+      product.description ?? "Created by an e2e test for US-08.",
+    ],
   );
   return id;
 }

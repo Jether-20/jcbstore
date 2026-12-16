@@ -1,14 +1,30 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Store queries (US-08): only active products of APPROVED merchants are ever read.
-const mocks = vi.hoisted(() => ({ findMany: vi.fn(), findFirst: vi.fn(), count: vi.fn(), categoryFindMany: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  findMany: vi.fn(),
+  findFirst: vi.fn(),
+  count: vi.fn(),
+  categoryFindMany: vi.fn(),
+  executeRaw: vi.fn(),
+  queryRaw: vi.fn(),
+}));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({
   prisma: {
     product: { findMany: mocks.findMany, findFirst: mocks.findFirst, count: mocks.count },
     category: { findMany: mocks.categoryFindMany },
+    $executeRaw: mocks.executeRaw,
+    $queryRaw: mocks.queryRaw,
+    $transaction: (steps: Promise<unknown>[]) => Promise.all(steps),
   },
 }));
+
+/** The SQL text and values of the last search query (smart search, US-11b). */
+function lastSearch(): { sql: string; values: unknown[] } {
+  const query = mocks.queryRaw.mock.calls.at(-1)![0];
+  return { sql: query.sql.replace(/\s+/g, " "), values: query.values };
+}
 
 const {
   visibleProduct,
@@ -69,23 +85,42 @@ describe("visible products", () => {
     expect(mocks.findMany.mock.calls[2][0].orderBy[0]).toEqual({ priceCentavos: "desc" });
   });
 
-  it("searches visible product names, ignoring case (US-11)", async () => {
+  it("searches only visible products, every word on its own (US-11b)", async () => {
+    mocks.queryRaw.mockResolvedValue([{ count: BigInt(2) }]);
+    expect(await countProducts({ q: "Ceramic mug", category: "home-and-living" })).toBe(2);
+    const { sql, values } = lastSearch();
+    expect(sql).toContain("WHERE p.is_active AND m.status = 'APPROVED'");
+    expect(sql).toContain("AND c.slug = ");
+    expect(values).toContain("home-and-living");
+    // Each word is searched as written in the name, category, store and description.
+    expect(values.filter((v) => v === "%ceramic%")).toHaveLength(4);
+    expect(values.filter((v) => v === "%mug%")).toHaveLength(4);
+    expect(mocks.count).not.toHaveBeenCalled();
+  });
+
+  it("allows typos only in words of 4+ letters, with the threshold set for this query only", async () => {
+    mocks.queryRaw.mockResolvedValue([{ count: BigInt(0) }]);
     await countProducts({ q: "mug" });
-    expect(mocks.count.mock.calls[0][0].where).toEqual({
-      ...VISIBLE,
-      name: { contains: "mug", mode: "insensitive" },
-    });
-    await listProductPage(1, 12, { category: "home-and-living", q: "mug" });
-    expect(mocks.findMany.mock.calls[0][0].where).toEqual({
-      ...VISIBLE,
-      category: { slug: "home-and-living" },
-      name: { contains: "mug", mode: "insensitive" },
-    });
+    expect(lastSearch().sql).not.toContain("<%");
+    await countProducts({ q: "lether" });
+    expect(lastSearch().sql.match(/<%/g)).toHaveLength(3); // name, category, store name
+    expect(mocks.executeRaw.mock.calls.at(-1)!.slice(1)).toEqual(["0.45"]);
   });
 
   it("searches % and _ as text, not as wildcards (US-11)", async () => {
+    mocks.queryRaw.mockResolvedValue([{ count: BigInt(0) }]);
     await countProducts({ q: "50%_" });
-    expect(mocks.count.mock.calls[0][0].where.name).toEqual({ contains: "50\\%\\_", mode: "insensitive" });
+    expect(lastSearch().values).toContain("%50\\%\\_%");
+  });
+
+  it("orders search results by relevance unless another sort is chosen, keeping that order", async () => {
+    mocks.queryRaw.mockResolvedValue([{ id: "b" }, { id: "a" }]);
+    mocks.findMany.mockResolvedValue([{ id: "a" }, { id: "b" }]);
+    expect(await listProductPage(2, 12, { q: "mug" }, "relevance")).toEqual([{ id: "b" }, { id: "a" }]);
+    expect(lastSearch().sql).toContain("ORDER BY score DESC, p.created_at DESC, p.id DESC LIMIT");
+    expect(lastSearch().values.slice(-2)).toEqual([12, 12]);
+    await listProductPage(1, 12, { q: "mug" }, "price-asc");
+    expect(lastSearch().sql).toContain("ORDER BY p.price_centavos ASC");
   });
 
   it("returns undefined for a hidden product (the page shows 404)", async () => {

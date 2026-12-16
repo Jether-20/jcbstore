@@ -234,6 +234,9 @@ model Product {
   @@index([isActive, categoryId])
   @@index([merchantId])
   @@index([name])
+  /// Smart search (US-11b): trigram indexes for typo-tolerant matching (pg_trgm).
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "products_name_trgm_idx")
+  @@index([description(ops: raw("gin_trgm_ops"))], type: Gin, map: "products_description_trgm_idx")
   @@map("products")
 }
 

@@ -2,7 +2,7 @@
 
 |                   |                                                    |
 | ----------------- | -------------------------------------------------- |
-| **Version**       | 1.16                                               |
+| **Version**       | 1.17                                               |
 | **Date**          | December 16, 2026                                  |
 | **Product Owner** | Jether Bagor                                       |
 | **Related**       | `01-project-charter.md` (v1.1), `02-srs.md` (v1.1) |
@@ -168,20 +168,20 @@
 
 **Sprint goal:** A customer can find products, add from several merchants to one cart, and pay with GCash (test mode).
 
-| ID     | Story                                                   | Refs                                                 | Pri | Pts |
-| ------ | ------------------------------------------------------- | ---------------------------------------------------- | --- | --- |
-| TS-14  | Replace the legacy order schema with the design tables  | FR-ORD-10, NFR-DATA-01                               | M   | 3   |
-| US-10  | Browse product list with category filter and pagination | FR-CAT-01, 03, 05, 08                                | M   | 3   |
-| US-11  | Search products by name                                 | FR-CAT-04                                            | M   | 2   |
-| US-12  | View product detail page                                | FR-CAT-02, 07                                        | M   | 2   |
-| US-13  | Cart with items from many merchants                     | FR-CART-01–04                                        | M   | 5   |
-| US-14  | Checkout creates order and merchant orders              | FR-ORD-01–03, 08                                     | M   | 5   |
-| US-15  | Pay with GCash (simulated)                              | FR-ORD-04                                            | M   | 5   |
-| US-16  | Payment webhook confirms payment                        | FR-ORD-05–07, BR-06, NFR-SEC-04, 05, NFR-DATA-01, 02 | M   | 8   |
-| US-17  | Order history and order detail                          | FR-ORD-09, 10                                        | M   | 3   |
-| US-18  | Sort products by newest and price                       | FR-CAT-06                                            | S   | 1   |
-| US-19  | Guest cart moves to account on login                    | FR-CART-05                                           | S   | 2   |
-| US-11b | Smart search: typos, more fields, relevance             | FR-CAT-04                                            | S   | 3   |
+| ID     | Story                                                         | Refs                                                 | Pri | Pts |
+| ------ | ------------------------------------------------------------- | ---------------------------------------------------- | --- | --- |
+| TS-14  | Replace the legacy order schema with the design tables        | FR-ORD-10, NFR-DATA-01                               | M   | 3   |
+| US-10  | Browse product list with category filter and pagination       | FR-CAT-01, 03, 05, 08                                | M   | 3   |
+| US-11  | Search products by name                                       | FR-CAT-04                                            | M   | 2   |
+| US-12  | View product detail page                                      | FR-CAT-02, 07                                        | M   | 2   |
+| US-13  | Cart with items from many merchants                           | FR-CART-01–04                                        | M   | 5   |
+| US-14  | Checkout creates order and merchant orders                    | FR-ORD-01–03, 08                                     | M   | 5   |
+| US-15  | Pay with GCash (simulated)                                    | FR-ORD-04                                            | M   | 5   |
+| US-16  | Payment webhook confirms payment                              | FR-ORD-05–07, BR-06, NFR-SEC-04, 05, NFR-DATA-01, 02 | M   | 8   |
+| US-17  | Order history and order detail                                | FR-ORD-09, 10                                        | M   | 3   |
+| US-18  | Sort products by newest and price                             | FR-CAT-06                                            | S   | 1   |
+| US-19  | Guest cart moves to account on login                          | FR-CART-05                                           | S   | 2   |
+| US-11b | Smart search: typos, more fields, relevance, live suggestions | FR-CAT-04                                            | S   | 5   |
 
 **TS-14** — _As a developer, I want the database to match the system design, so that cart, checkout, and payment stories build on the right tables._
 
@@ -220,6 +220,10 @@
 - Only visible products are found; no external service or extra cost
 - A trigram index keeps search fast as the catalog grows
 - Ranking and matching rules have tests
+- Live suggestions: from 2 characters, about 250 ms after the shopper stops typing, up to 6 matching products show under the search box (image, name, store, price), using the same smart search
+- Clicking a suggestion opens the product; Enter or "See all results" opens the full results page (`/products?q=…`)
+- Works with the keyboard (↑/↓ to choose, Enter to open, Esc to close) and screen readers (combobox), on desktop and in the mobile search
+- No match shows "No products match …"; only the latest search is shown while typing fast
 
 **US-18** — _As a shopper, I want to sort products, so that I can find the newest or cheapest ones._
 
@@ -390,7 +394,7 @@
 | -------- | -------- | ---------------- |
 | Sprint 0 | 15       | 0                |
 | Sprint 1 | 24       | 5                |
-| Sprint 2 | 36       | 6                |
+| Sprint 2 | 36       | 8                |
 | Sprint 3 | 22       | 1                |
 | Sprint 4 | 22       | 8                |
 | Sprint 5 | 22       | 4                |
@@ -434,3 +438,4 @@ If a sprint runs late, drop its **Should** and **Could** stories first and move 
 | 1.14    | Dec 16, 2026 | Added US-11b smart search (Should, 3 pts) after US-11                                                                                                                                                    | Product Owner wants search to be intelligent; AI search left for later               |
 | 1.15    | Dec 16, 2026 | US-12 acceptance criteria: gallery, stock, quantity up to stock (max 10), affiliate box moved to US-22                                                                                                   | Product Owner decisions during US-12 planning                                        |
 | 1.16    | Dec 16, 2026 | US-15 and US-16: simulated GCash and signed payment events instead of PayMongo                                                                                                                           | Product Owner decision: an unactivated PayMongo account is deactivated after 30 days |
+| 1.17    | Dec 17, 2026 | US-11b: live search suggestions under the search box; 3 to 5 points                                                                                                                                      | Product Owner wants products to show while typing                                    |

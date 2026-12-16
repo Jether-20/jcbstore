@@ -1,5 +1,9 @@
-/** Sort orders of the store product list (US-18, FR-CAT-06). Newest is the default. */
+/**
+ * Sort orders of the store product list (US-18, FR-CAT-06). Newest is the default; with a search,
+ * "Best match" (relevance, US-11b) is the default and only offered then.
+ */
 export const PRODUCT_SORTS = [
+  { value: "relevance", label: "Best match" },
   { value: "newest", label: "Newest" },
   { value: "price-asc", label: "Price: low to high" },
   { value: "price-desc", label: "Price: high to low" },
@@ -7,9 +11,19 @@ export const PRODUCT_SORTS = [
 
 export type ProductSort = (typeof PRODUCT_SORTS)[number]["value"];
 
-/** The `?sort=` value as a sort order; missing or unknown means newest. */
-export function parseSort(raw: string | string[] | undefined): ProductSort {
-  return PRODUCT_SORTS.find((s) => s.value === raw)?.value ?? "newest";
+/** The default sort: best match while searching (US-11b), else newest. */
+export function defaultSort(q?: string): ProductSort {
+  return q ? "relevance" : "newest";
+}
+
+/** Sorts to offer: "Best match" only while searching. */
+export function sortOptions(q?: string) {
+  return PRODUCT_SORTS.filter((s) => q || s.value !== "relevance");
+}
+
+/** The `?sort=` value as a sort order; missing or unknown (or "relevance" without a search) means the default. */
+export function parseSort(raw: string | string[] | undefined, q?: string): ProductSort {
+  return sortOptions(q).find((s) => s.value === raw)?.value ?? defaultSort(q);
 }
 
 /** Longest search text kept (US-11); longer input is cut. */
@@ -33,12 +47,13 @@ export function escapeLike(text: string): string {
 /**
  * URL of a product list page. Defaults are left out (no ?page=1, no ?sort=newest), so each page
  * has one URL. Changing the category or the sort links to page 1; the search is kept.
+ * The default sort depends on the search (newest, or best match while searching).
  */
 export function productsHref({
   q,
   category,
   page = 1,
-  sort = "newest",
+  sort = defaultSort(q),
 }: {
   q?: string;
   category?: string;
@@ -48,7 +63,8 @@ export function productsHref({
   const params = new URLSearchParams();
   if (q) params.set("q", q);
   if (category) params.set("category", category);
-  if (sort !== "newest") params.set("sort", sort);
+  // "relevance" without a search is not a sort (it falls back to newest), so it is left out too.
+  if (sort !== defaultSort(q) && (q || sort !== "relevance")) params.set("sort", sort);
   if (page > 1) params.set("page", String(page));
   const query = params.toString();
   return query ? `/products?${query}` : "/products";
@@ -57,6 +73,7 @@ export function productsHref({
 /** The URL of each sort option for a search and category (the Sort dropdown); each starts at page 1. */
 export function sortHrefs({ q, category }: { q?: string; category?: string } = {}): Record<ProductSort, string> {
   return {
+    relevance: productsHref({ q, category, sort: "relevance" }),
     newest: productsHref({ q, category, sort: "newest" }),
     "price-asc": productsHref({ q, category, sort: "price-asc" }),
     "price-desc": productsHref({ q, category, sort: "price-desc" }),

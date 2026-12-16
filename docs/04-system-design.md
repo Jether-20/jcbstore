@@ -2,7 +2,7 @@
 
 |             |                                                    |
 | ----------- | -------------------------------------------------- |
-| **Version** | 1.21                                               |
+| **Version** | 1.22                                               |
 | **Date**    | December 16, 2026                                  |
 | **Author**  | Jether Bagor                                       |
 | **Related** | `02-srs.md` (v1.1), `03-product-backlog.md` (v1.0) |
@@ -216,6 +216,8 @@ erDiagram
 | paidAt, cancelledAt, refundedAt              | DateTime?                                       |                                                             |
 
 - Checkout (US-14) at `/checkout` (logged-in users; a guest logs in and returns, US-19 moves the cart). `placeOrderAction` reads the cart again on the server and refuses an empty cart, out-of-stock items and the buyer's own products (BR-03, `checkoutProblem` in `src/server/domain/checkout.ts`). The form sends only shipping details (name, address, PH mobile number) and the total the customer saw; if the server's total differs, nothing is saved and the page shows the new total. `createPendingOrder` (`src/server/services/orders.ts`) saves the `PENDING` order, one `AWAITING_PAYMENT` merchant order per merchant and the items (name, price, quantity, line total) in one transaction. The order number is the next of the day in Philippine time (`JCB-YYYYMMDD-0001`); a clash on the unique index retries with the next number. Stock is not reduced and the cart is kept until payment (US-16). The button is "Pay with GCash": after the order is saved, `startPayment` (`src/server/services/payments.ts`) asks the payment provider for a checkout, saves its id and sends the customer there (US-15). `/checkout/result?order=…` (their own orders only) shows "Waiting for confirmation" and re-renders every 3 seconds for about 2 minutes until a payment event changes the status.
+
+- Order history (US-17) at `/account/orders`: the customer's own orders, newest first, 10 per page (order number, date and time in Philippine time, status, total). `/account/orders/[orderNumber]` shows the items grouped by merchant with each merchant order's status, the total and the shipping details. Queries filter on `customerId` (`src/server/services/orders.ts`), so another customer's order number is "not found". Item names and prices are the checkout snapshot. The account menu, the account page and the "Payment received!" page link here.
 
 **MerchantOrder**
 
@@ -514,3 +516,4 @@ All names (without values) are listed in `.env.example`.
 | 1.19    | Dec 16, 2026 | Pay with GCash: `startPayment`, simulated GCash page `/checkout/pay/[checkoutId]` (owner only, `PENDING` only), result page waits for confirmation                                                                                      | US-15                                                                                             |
 | 1.20    | Dec 16, 2026 | Payment webhook: signature format and replay window, event stored in the same transaction, paid/failed effects, split per item, stock-out leaves the order `PENDING` with a `FAILED` event; only bought products leave the cart         | US-16                                                                                             |
 | 1.21    | Dec 17, 2026 | Payment webhook hardening: amount must equal the order total, products re-checked at payment, items locked in product-id order, safe retry and failure storing, 64 KB body limit, simulated page only while the provider is `simulated` | Security review of US-16                                                                          |
+| 1.22    | Dec 17, 2026 | Order history and detail at `/account/orders`, owner-only, 10 per page, Philippine time                                                                                                                                                 | US-17                                                                                             |

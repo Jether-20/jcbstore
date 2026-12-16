@@ -19,6 +19,9 @@ export default async function AccountPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" asChild>
+            <Link href="/account/orders">My orders</Link>
+          </Button>
+          <Button variant="outline" asChild>
             <Link href="/account/profile">Edit profile</Link>
           </Button>
           {/* Admins cannot apply as merchants (US-06). */}

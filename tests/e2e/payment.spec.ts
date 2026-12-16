@@ -13,7 +13,7 @@ import {
 } from "./helpers/db";
 import { signPayload } from "../../src/server/payments/signature";
 
-// US-16 Payment webhook confirms payment. Each run makes its own merchant and product, so the
+// US-16 Payment webhook confirms payment; US-17 order history and detail. Each run makes its own merchant and product, so the
 // seeded stock is never used up. The secret is the one in .env.local (loaded by helpers/db).
 const unique = (local: string) => `${local}+e2e${Date.now()}${Math.floor(Math.random() * 1000)}@jcbstore.test`;
 const randomIp = () => `198.51.${Math.floor(Math.random() * 256)}.${Math.floor(Math.random() * 256)}`;
@@ -97,6 +97,34 @@ test("paying marks the order paid, reduces stock, locks values and empties the c
     commission_centavos: 0,
     merchant_earning_centavos: 31_539,
   });
+
+  // US-17: the order is in the history and its detail shows the store and its status.
+  await page.getByRole("link", { name: "View order" }).click();
+  await expect(page).toHaveURL(`/account/orders/${orderNumber}`);
+  await expect(page.getByRole("heading", { name: `Order ${orderNumber}` })).toBeVisible();
+  const store = page.getByRole("region", { name: /^E2E Store/ });
+  await expect(store.getByText("To ship")).toBeVisible();
+  await expect(store.getByText(PRODUCT.name)).toBeVisible();
+  await expect(store.getByText("₱165.99 × 2")).toBeVisible();
+  await expect(page.getByText("0917 123 4567")).toBeVisible();
+
+  await page.goto("/account/orders");
+  const listRow = page.getByRole("row", { name: new RegExp(orderNumber) });
+  await expect(listRow.getByText("Paid")).toBeVisible();
+  await expect(listRow.getByText("₱331.98")).toBeVisible();
+
+  // Another customer cannot open it.
+  const other = await register(browser, "pay.other");
+  await other.page.goto(`/account/orders/${orderNumber}`);
+  await expect(other.page.getByText("This page could not be found.")).toBeVisible();
+  await expect(other.page.getByText(PRODUCT.name)).toHaveCount(0);
+});
+
+test("a new customer has no orders yet", async ({ browser }) => {
+  const { page } = await register(browser, "orders.empty");
+  await page.goto("/account/orders");
+  await expect(page.getByText("No orders yet.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Start shopping" })).toBeVisible();
 });
 
 test("cancelling marks the order cancelled and keeps the stock and cart", async ({ browser }) => {

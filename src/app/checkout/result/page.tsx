@@ -37,6 +37,9 @@ export default async function CheckoutResultPage(props: PageProps<"/checkout/res
             <p className="font-medium whitespace-nowrap text-neutral-900 tabular-nums">Order {order.orderNumber}</p>
             <p className="text-neutral-600 tabular-nums">{formatPeso(order.totalCentavos)} paid with GCash.</p>
           </div>
+          <Button asChild>
+            <Link href={`/account/orders/${encodeURIComponent(order.orderNumber)}`}>View order</Link>
+          </Button>
         </>
       )}
       {order.status === "CANCELLED" && (

@@ -120,6 +120,10 @@ export async function deactivateProducts(slugPrefix: string) {
   await db().query(`UPDATE products SET is_active = false WHERE slug LIKE $1 || '%'`, [slugPrefix]);
 }
 
+export async function deactivateProduct(id: string) {
+  await db().query(`UPDATE products SET is_active = false WHERE id = $1`, [id]);
+}
+
 export async function productStock(id: string): Promise<number> {
   const { rows } = await db().query<{ stock: number }>(`SELECT stock FROM products WHERE id = $1`, [id]);
   return rows[0].stock;

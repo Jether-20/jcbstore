@@ -3,6 +3,7 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import {
   createCategory,
   createProduct,
+  deactivateProduct,
   deactivateProducts,
   disconnect,
   paymentState,
@@ -20,7 +21,9 @@ const PASSWORD = "secret123";
 const RUN = `zz${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
 
 let productId: string;
+let hiddenLaterId: string;
 const PRODUCT = { name: `Zz ${RUN} Ensaymada`, slug: `${RUN}-ensaymada`, priceCentavos: 16_599, stock: 10 };
+const HIDDEN_LATER = { name: `Zz ${RUN} Pandesal`, slug: `${RUN}-pandesal`, priceCentavos: 5_000, stock: 10 };
 
 test.describe.configure({ timeout: 120_000, mode: "serial" });
 
@@ -42,6 +45,7 @@ test.beforeAll(async ({ browser }) => {
   await setMerchantStatus(merchant.email, "APPROVED");
   const categoryId = await createCategory(`Zz ${RUN} Bread`, `${RUN}-bread`);
   productId = await createProduct(merchant.email, { ...PRODUCT, categoryId });
+  hiddenLaterId = await createProduct(merchant.email, { ...HIDDEN_LATER, categoryId });
   await merchant.page.context().close();
 });
 
@@ -51,8 +55,12 @@ test.afterAll(async () => {
 });
 
 /** Adds `qty` of the test product, checks out and stops on the simulated GCash page. */
-async function checkoutToPaymentPage(page: Page, qty: number): Promise<{ orderNumber: string; checkoutId: string }> {
-  await page.goto(`/products/${PRODUCT.slug}`);
+async function checkoutToPaymentPage(
+  page: Page,
+  qty: number,
+  slug = PRODUCT.slug,
+): Promise<{ orderNumber: string; checkoutId: string }> {
+  await page.goto(`/products/${slug}`);
   for (let i = 1; i < qty; i++) await page.getByRole("button", { name: "Increase quantity" }).click();
   await page.getByRole("button", { name: "Add to cart" }).click();
   await expect(page.getByText(/Added to cart/)).toBeVisible();
@@ -114,7 +122,7 @@ test("the webhook refuses bad signatures and handles the same event only once", 
   const body = JSON.stringify({
     id: `evt_${randomUUID()}`,
     type: "payment.paid",
-    data: { checkoutId },
+    data: { checkoutId, amountCentavos: PRODUCT.priceCentavos, currency: "PHP" },
     createdAt: now.toISOString(),
   });
   const post = (signature: string) =>
@@ -150,7 +158,7 @@ test("the same event delivered twice at the same moment is processed once", asyn
   const body = JSON.stringify({
     id: `evt_${randomUUID()}`,
     type: "payment.paid",
-    data: { checkoutId },
+    data: { checkoutId, amountCentavos: PRODUCT.priceCentavos, currency: "PHP" },
     createdAt: now.toISOString(),
   });
   const headers = {
@@ -164,4 +172,56 @@ test("the same event delivered twice at the same moment is processed once", asyn
   const results = await Promise.all(responses.map(async (r) => (await r.json()).result));
   expect(results.sort()).toEqual(["duplicate", "processed"]);
   expect(await productStock(productId)).toBe(before - 1);
+});
+
+/** A signed paid event for this checkout, posted to the webhook route. */
+async function postPaid(
+  request: import("@playwright/test").APIRequestContext,
+  checkoutId: string,
+  amountCentavos: number,
+) {
+  const now = new Date();
+  const body = JSON.stringify({
+    id: `evt_${randomUUID()}`,
+    type: "payment.paid",
+    data: { checkoutId, amountCentavos, currency: "PHP" },
+    createdAt: now.toISOString(),
+  });
+  const response = await request.post("/api/webhooks/payment", {
+    data: body,
+    headers: {
+      "content-type": "application/json",
+      "x-payment-signature": signPayload(body, process.env.PAYMENT_WEBHOOK_SECRET!, now),
+    },
+  });
+  return { status: response.status(), result: (await response.json()).result };
+}
+
+test("a payment for the wrong amount does not mark the order paid", async ({ browser, request }) => {
+  const { page } = await register(browser, "pay.amount");
+  const before = await productStock(productId);
+  const { orderNumber, checkoutId } = await checkoutToPaymentPage(page, 1);
+
+  expect(await postPaid(request, checkoutId, PRODUCT.priceCentavos - 1)).toEqual({ status: 200, result: "failed" });
+  expect((await paymentState(orderNumber))[0].status).toBe("PENDING");
+  expect(await productStock(productId)).toBe(before);
+  expect(await webhookEvents(checkoutId)).toEqual([expect.objectContaining({ status: "FAILED" })]);
+});
+
+test("a product taken off sale before payment is not sold", async ({ browser, request }) => {
+  const { page } = await register(browser, "pay.hidden");
+  const { orderNumber, checkoutId } = await checkoutToPaymentPage(page, 1, HIDDEN_LATER.slug);
+  await deactivateProduct(hiddenLaterId);
+
+  expect(await postPaid(request, checkoutId, HIDDEN_LATER.priceCentavos)).toEqual({ status: 200, result: "failed" });
+  expect((await paymentState(orderNumber))[0].status).toBe("PENDING");
+  expect(await productStock(hiddenLaterId)).toBe(HIDDEN_LATER.stock);
+});
+
+test("the webhook refuses a body that is too big", async ({ request }) => {
+  const response = await request.post("/api/webhooks/payment", {
+    data: "x".repeat(70 * 1024),
+    headers: { "content-type": "application/json", "x-payment-signature": "t=1,v1=00" },
+  });
+  expect(response.status()).toBe(413);
 });

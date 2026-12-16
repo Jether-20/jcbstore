@@ -8,7 +8,12 @@ import { z } from "zod";
 export const paymentEventSchema = z.object({
   id: z.string().regex(/^evt_[A-Za-z0-9_-]{8,100}$/),
   type: z.enum(["payment.paid", "payment.failed", "payment.expired"]),
-  data: z.object({ checkoutId: z.string().min(1).max(200) }),
+  data: z.object({
+    checkoutId: z.string().min(1).max(200),
+    /** What the customer paid, checked against the order total before an order is marked paid. */
+    amountCentavos: z.number().int().nonnegative(),
+    currency: z.literal("PHP"),
+  }),
   createdAt: z.iso.datetime(),
 });
 

@@ -6,7 +6,16 @@ import { SIGNATURE_HEADER } from "@/server/payments/signature";
  * the signature is checked against exactly what was sent. A payment provider such as PayMongo would
  * post here; the simulated GCash page calls the same handler in-process.
  */
+/** Payment events are small; anything bigger is refused before it is read in full. */
+const MAX_BODY_BYTES = 64 * 1024;
+
 export async function POST(request: Request) {
-  const { status, result } = await handlePaymentWebhook(await request.text(), request.headers.get(SIGNATURE_HEADER));
+  if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) {
+    return Response.json({ result: "rejected" }, { status: 413 });
+  }
+  const body = await request.text();
+  if (Buffer.byteLength(body) > MAX_BODY_BYTES) return Response.json({ result: "rejected" }, { status: 413 });
+
+  const { status, result } = await handlePaymentWebhook(body, request.headers.get(SIGNATURE_HEADER));
   return Response.json({ result }, { status });
 }

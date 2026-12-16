@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/server/auth/session";
+import { getPaymentProvider } from "@/server/payments/provider";
 import { isSimulatedCheckoutId } from "@/server/payments/simulated";
 import { signPayload } from "@/server/payments/signature";
 import type { PaymentEvent } from "@/server/payments/events";
@@ -19,11 +20,13 @@ export type SimulatedOutcome = "paid" | "failed";
  */
 export async function simulatePaymentAction(checkoutId: string, outcome: SimulatedOutcome) {
   const user = await requireUser(`/checkout/pay/${checkoutId}`);
-  if (!isSimulatedCheckoutId(checkoutId) || (outcome !== "paid" && outcome !== "failed")) redirect("/");
+  // Only while simulated GCash is the payment provider: with a real one, this page must not pay orders.
+  if (getPaymentProvider().name !== "simulated" || !isSimulatedCheckoutId(checkoutId)) redirect("/");
+  if (outcome !== "paid" && outcome !== "failed") redirect("/");
 
   const order = await prisma.order.findFirst({
     where: { paymongoCheckoutId: checkoutId, customerId: user.id },
-    select: { orderNumber: true, status: true },
+    select: { orderNumber: true, status: true, totalCentavos: true },
   });
   if (!order) redirect("/");
 
@@ -32,7 +35,7 @@ export async function simulatePaymentAction(checkoutId: string, outcome: Simulat
     const event: PaymentEvent = {
       id: `evt_${randomUUID()}`,
       type: outcome === "paid" ? "payment.paid" : "payment.failed",
-      data: { checkoutId },
+      data: { checkoutId, amountCentavos: order.totalCentavos, currency: "PHP" },
       createdAt: now.toISOString(),
     };
     const body = JSON.stringify(event);

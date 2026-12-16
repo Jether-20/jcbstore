@@ -2,7 +2,7 @@
 
 import { useTransition } from "react";
 import Link from "next/link";
-import { ChevronDown, LogOut, User, UserPen } from "lucide-react";
+import { ChevronDown, LogOut, Package, User, UserPen } from "lucide-react";
 import { logoutAction } from "@/app/(auth)/actions";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/UserAvatar";
@@ -38,6 +38,12 @@ export function AccountMenu({ name, email, image }: { name: string; email: strin
           <Link href="/account">
             <User aria-hidden />
             My account
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link href="/account/orders">
+            <Package aria-hidden />
+            My orders
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild>

@@ -51,6 +51,8 @@ If the sprint runs late, US-11b and US-19 move to a later sprint first (US-18 is
 | US-16: same `PAYMENT_WEBHOOK_SECRET` locally and in Vercel                                                                | Product Owner choice; acceptable for a demo with simulated payments                                                |
 | US-16 security review: fixed the amount check, provider check, retries, lock order, product re-check and body limit       | One Medium and five Low findings; no Critical or High                                                              |
 | Left for later: expiry of unpaid `PENDING` orders, webhook rate limit and IP in logs, a separate secret per real provider | Not needed while payments are simulated (docs/04 4.1)                                                              |
+| US-17: order URLs use the order number (`/account/orders/JCB-…`); 10 orders per page                                      | Readable links; ownership is checked on every request                                                              |
+| US-17: no "Pay now" for a `PENDING` order in the history                                                                  | Not in the acceptance criteria; the customer can check out again from the cart                                     |
 | US-13: Checkout button stays disabled until US-14                                                                         | Checkout is built in US-14                                                                                         |
 
 ### Setup before US-16

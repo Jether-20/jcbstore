@@ -50,3 +50,64 @@ export async function createPendingOrder(customerId: string, shipping: Shipping,
     }
   }
 }
+
+// ---------------------------------------------------------------- customer orders (US-17)
+
+/** Customer order lists show 10 orders per page. */
+export const ORDERS_PER_PAGE = 10;
+
+export function countCustomerOrders(customerId: string) {
+  return prisma.order.count({ where: { customerId } });
+}
+
+/** One page of the customer's own orders, newest first (FR-ORD-09). */
+export function listCustomerOrders(customerId: string, page: number) {
+  return prisma.order.findMany({
+    where: { customerId },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    skip: (page - 1) * ORDERS_PER_PAGE,
+    take: ORDERS_PER_PAGE,
+    select: { orderNumber: true, createdAt: true, totalCentavos: true, status: true },
+  });
+}
+
+/**
+ * One of the customer's own orders with its merchant orders and items, or null. Another customer's
+ * order number gives null, the same as an unknown one (FR-ORD-09, NFR-SEC-02).
+ */
+export function getCustomerOrder(customerId: string, orderNumber: string) {
+  return prisma.order.findFirst({
+    where: { orderNumber, customerId },
+    select: {
+      orderNumber: true,
+      status: true,
+      totalCentavos: true,
+      createdAt: true,
+      paidAt: true,
+      cancelledAt: true,
+      shippingName: true,
+      shippingAddress: true,
+      shippingPhone: true,
+      merchantOrders: {
+        orderBy: { merchant: { storeName: "asc" } },
+        select: {
+          id: true,
+          status: true,
+          subtotalCentavos: true,
+          merchant: { select: { storeName: true } },
+          items: {
+            orderBy: { productName: "asc" },
+            select: {
+              id: true,
+              productName: true,
+              unitPriceCentavos: true,
+              quantity: true,
+              lineTotalCentavos: true,
+              product: { select: { slug: true, imageUrls: true, isActive: true } },
+            },
+          },
+        },
+      },
+    },
+  });
+}

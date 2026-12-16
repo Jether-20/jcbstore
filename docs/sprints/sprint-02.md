@@ -7,21 +7,21 @@
 
 Stories in build order:
 
-| Story                                        | Title                                                   | Pts | Depends on                      |
-| -------------------------------------------- | ------------------------------------------------------- | --- | ------------------------------- |
-| TS-14                                        | Replace the legacy order schema with the design tables  | 3   | —                               |
-| US-10                                        | Browse product list with category filter and pagination | 3   | US-09                           |
-| US-18                                        | Sort products by newest and price (Should)              | 1   | US-10                           |
-| US-11                                        | Search products by name                                 | 2   | US-10                           |
-| US-12                                        | View product detail page                                | 2   | US-10                           |
-| US-13                                        | Cart with items from many merchants                     | 5   | TS-14, US-12                    |
-| US-19                                        | Guest cart moves to account on login (Should)           | 2   | US-13                           |
-| US-14                                        | Checkout creates order and merchant orders              | 5   | TS-14, US-13                    |
-| US-15                                        | Pay with GCash (simulated)                              | 5   | US-14                           |
-| US-16                                        | Payment webhook confirms payment                        | 8   | US-15, `PAYMENT_WEBHOOK_SECRET` |
-| US-17                                        | Order history and order detail                          | 3   | US-14 (paid status from US-16)  |
-| US-11b                                       | Smart search: typos, more fields, relevance (Should)    | 3   | US-11                           |
-| **Committed points:** 42 (36 Must, 6 Should) |
+| Story                                        | Title                                                                  | Pts | Depends on                      |
+| -------------------------------------------- | ---------------------------------------------------------------------- | --- | ------------------------------- |
+| TS-14                                        | Replace the legacy order schema with the design tables                 | 3   | —                               |
+| US-10                                        | Browse product list with category filter and pagination                | 3   | US-09                           |
+| US-18                                        | Sort products by newest and price (Should)                             | 1   | US-10                           |
+| US-11                                        | Search products by name                                                | 2   | US-10                           |
+| US-12                                        | View product detail page                                               | 2   | US-10                           |
+| US-13                                        | Cart with items from many merchants                                    | 5   | TS-14, US-12                    |
+| US-19                                        | Guest cart moves to account on login (Should)                          | 2   | US-13                           |
+| US-14                                        | Checkout creates order and merchant orders                             | 5   | TS-14, US-13                    |
+| US-15                                        | Pay with GCash (simulated)                                             | 5   | US-14                           |
+| US-16                                        | Payment webhook confirms payment                                       | 8   | US-15, `PAYMENT_WEBHOOK_SECRET` |
+| US-17                                        | Order history and order detail                                         | 3   | US-14 (paid status from US-16)  |
+| US-11b                                       | Smart search: typos, more fields, relevance, live suggestions (Should) | 5   | US-11                           |
+| **Committed points:** 44 (36 Must, 8 Should) |
 
 If the sprint runs late, US-11b and US-19 move to a later sprint first (US-18 is done).
 
@@ -53,6 +53,9 @@ If the sprint runs late, US-11b and US-19 move to a later sprint first (US-18 is
 | Left for later: expiry of unpaid `PENDING` orders, webhook rate limit and IP in logs, a separate secret per real provider | Not needed while payments are simulated (docs/04 4.1)                                                              |
 | US-17: order URLs use the order number (`/account/orders/JCB-…`); 10 orders per page                                      | Readable links; ownership is checked on every request                                                              |
 | US-17: no "Pay now" for a `PENDING` order in the history                                                                  | Not in the acceptance criteria; the customer can check out again from the cart                                     |
+| US-11b grows from 3 to 5 points: live suggestions under the search box while typing (Dec 17)                              | Product Owner wants products to show before the search is submitted; added mid-sprint with 10 of 12 stories done   |
+| US-11b: typo matching only for words of 4+ letters; the description matches only as written                               | Short words and long descriptions gave too many loose matches                                                      |
+| US-11b: "Best match" is the default sort while searching and is offered only then                                         | Relevance means nothing without a search                                                                           |
 | US-13: Checkout button stays disabled until US-14                                                                         | Checkout is built in US-14                                                                                         |
 
 ### Setup before US-16

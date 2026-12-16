@@ -66,8 +66,9 @@ function CategoryNav({
 
 export default async function ProductsPage(props: PageProps<"/products">) {
   const { category, page: rawPage, sort: rawSort, q: rawQuery } = await props.searchParams;
-  const sort = parseSort(rawSort);
   const q = parseQuery(rawQuery);
+  // Best match first while searching (US-11b), else newest (US-18).
+  const sort = parseSort(rawSort, q);
   const [categories, active] = await Promise.all([listCategories(), activeCategory(category)]);
   const filter = { category: active?.slug, q };
 
@@ -92,7 +93,7 @@ export default async function ProductsPage(props: PageProps<"/products">) {
             </h1>
             <p className="text-sm text-neutral-600">{q && active ? `${count} in ${active.name}` : count}</p>
           </div>
-          {total > 1 && <SortSelect value={sort} hrefs={sortHrefs(filter)} />}
+          {total > 1 && <SortSelect value={sort} hrefs={sortHrefs(filter)} q={q} />}
         </header>
 
         {products.length === 0 ? (

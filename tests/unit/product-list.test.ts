@@ -6,6 +6,7 @@ import {
   parseSort,
   productsHref,
   sortHrefs,
+  sortOptions,
 } from "@/server/domain/product-list";
 
 describe("parseSort (US-18)", () => {
@@ -17,7 +18,7 @@ describe("parseSort (US-18)", () => {
     expect(parseSort(raw)).toBe(sort);
   });
 
-  it.each([undefined, "", "price", "PRICE-ASC", "oldest"])("falls back to newest for %j", (raw) => {
+  it.each([undefined, "", "price", "PRICE-ASC", "oldest", "relevance"])("falls back to newest for %j", (raw) => {
     expect(parseSort(raw)).toBe("newest");
   });
 
@@ -49,11 +50,48 @@ describe("productsHref (US-10, US-18)", () => {
 describe("sortHrefs (US-18)", () => {
   it("links each sort option to page 1 of the same category", () => {
     expect(sortHrefs({ category: "coffee" })).toEqual({
+      relevance: "/products?category=coffee",
       newest: "/products?category=coffee",
       "price-asc": "/products?category=coffee&sort=price-asc",
       "price-desc": "/products?category=coffee&sort=price-desc",
     });
     expect(sortHrefs().newest).toBe("/products");
+  });
+});
+
+describe("sorting a search (US-11b)", () => {
+  it("is best match by default while searching, and any sort can still be chosen", () => {
+    expect(parseSort(undefined, "mug")).toBe("relevance");
+    expect(parseSort("oldest", "mug")).toBe("relevance");
+    expect(parseSort("relevance", "mug")).toBe("relevance");
+    expect(parseSort("newest", "mug")).toBe("newest");
+    expect(parseSort("price-asc", "mug")).toBe("price-asc");
+  });
+
+  it("offers Best match only while searching", () => {
+    expect(sortOptions("mug").map((s) => s.label)).toEqual([
+      "Best match",
+      "Newest",
+      "Price: low to high",
+      "Price: high to low",
+    ]);
+    expect(sortOptions().map((s) => s.value)).not.toContain("relevance");
+  });
+
+  it("leaves best match out of a search URL and keeps newest in it", () => {
+    expect(productsHref({ q: "mug" })).toBe("/products?q=mug");
+    expect(productsHref({ q: "mug", sort: "relevance" })).toBe("/products?q=mug");
+    expect(productsHref({ q: "mug", sort: "newest" })).toBe("/products?q=mug&sort=newest");
+    expect(sortHrefs({ q: "mug" })).toEqual({
+      relevance: "/products?q=mug",
+      newest: "/products?q=mug&sort=newest",
+      "price-asc": "/products?q=mug&sort=price-asc",
+      "price-desc": "/products?q=mug&sort=price-desc",
+    });
+  });
+
+  it("drops best match when the search is cleared", () => {
+    expect(productsHref({ category: "home", sort: "relevance" })).toBe("/products?category=home");
   });
 });
 

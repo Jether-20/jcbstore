@@ -2,7 +2,7 @@
 
 |             |                                                    |
 | ----------- | -------------------------------------------------- |
-| **Version** | 1.22                                               |
+| **Version** | 1.23                                               |
 | **Date**    | December 16, 2026                                  |
 | **Author**  | Jether Bagor                                       |
 | **Related** | `02-srs.md` (v1.1), `03-product-backlog.md` (v1.0) |
@@ -192,6 +192,8 @@ erDiagram
 - Merchant products (US-08) at `/merchant/products` (list with All/Active/Inactive tabs), `/merchant/products/new` and `/merchant/products/[id]/edit`. Every page and action calls `requireMerchant()` (APPROVED only, read from the database). Products are changed only with `where: { id, merchantId }`; another merchant's product id is "not found", the same as a missing one.
 - Products are deactivated, never deleted (order items point at them). The store shows only `isActive` products of `APPROVED` merchants (`visibleProduct` in `src/lib/products.ts`): lists, product pages, cart and checkout.
 - `slug` is set once from the name (`-2`, `-3`… when taken) and never changes, so shared links keep working.
+- Smart search (US-11b, `src/lib/products.ts`, rules in `src/server/domain/search.ts`): the search is split into words (at most 8) and every word must match, in any order. A word matches when it is in the product name, category, store name or description as written (any case; `%` and `_` are text), or, for words of 4+ letters, when pg_trgm word similarity to the name, category or store name is at least 0.45 (small typos: "cerramic" finds "Ceramic Mug Set"). Only visible products. Relevance: per word, the best of name ×3, category ×2, store ×2 (strict word similarity) and description ×1 (as written), added up, plus 2 when the whole search is in the name and 1 more at its start. With a search the default sort is "Best match"; a chosen sort (newest, price) overrides it. Raw SQL through `$queryRaw` with parameters; the threshold is set per transaction (`set_config(..., true)`). No external service.
+- Live suggestions (US-11b): `GET /api/search/suggest?q=…` (public) returns up to 6 best matches (slug, name, store, price, cover image, in stock) from 2 characters; shared caches keep an answer 30 seconds. The search box (`src/components/SearchForm.tsx`) asks 250 ms after the last key, cancels older requests and shows a combobox list (↑/↓, Enter, Esc) with "See all results".
 - Price is typed in pesos and converted to centavos without floating point (₱1.00 to ₱999,999.99, at most 2 decimals). Stock is a whole number from 0 to 99,999. Commission is a percentage with at most 1 decimal, within the `Setting` min/max. Check constraints in the database: price > 0, stock ≥ 0, commission 0–10000, 1–5 images.
 - Images: uploaded one per request through a server action (at most 4 MB; JPEG, PNG or WebP checked by the file's bytes; at least 800×800; at most about 40 megapixels), center-cropped and re-encoded as a 1200×1200 WebP with `sharp`, then stored in a public Vercel Blob store under `products/<merchantId>/`. Without Blob credentials in development they are written to `public/uploads/` (git-ignored). A product accepts only this merchant's uploaded images and the seeded `/images/products/<merchant-slug>/<product-slug>.webp` files. Removed images are deleted from Blob when the product is saved; uploads for a form that is never saved stay (no cleanup in v1).
 
@@ -305,7 +307,8 @@ erDiagram
 
 ### 3.4 Key indexes
 
-- `Product (isActive, categoryId)`, `Product (merchantId)`, `Product (name)` for search
+- `Product (isActive, categoryId)`, `Product (merchantId)`, `Product (name)`
+- Trigram (GIN, `gin_trgm_ops`, extension `pg_trgm`) on `Product (name)` and `Product (description)` for smart search (US-11b)
 - `Order (customerId, createdAt)`, `MerchantOrder (merchantId, status)`
 - `Commission (affiliateId, status)`, `MerchantEarning (merchantId, status)`
 - `ReferralClick (affiliateId, createdAt)`, `ReferralClick (visitorHash, affiliateId, createdAt)`
@@ -450,6 +453,7 @@ Status only moves forward; the merchant cannot skip or go back.
 | Route                                                          | Access                       |
 | -------------------------------------------------------------- | ---------------------------- |
 | `/`, `/products`, `/products/[slug]`, `/store/[slug]`, `/cart` | Public                       |
+| `/api/search/suggest`                                          | Public (read-only)           |
 | `/login`, `/register`                                          | Logged-out users             |
 | `/forgot-password`                                             | Public ("Coming soon")       |
 | `/account/*`, `/checkout/*`                                    | Logged-in users              |
@@ -517,3 +521,4 @@ All names (without values) are listed in `.env.example`.
 | 1.20    | Dec 16, 2026 | Payment webhook: signature format and replay window, event stored in the same transaction, paid/failed effects, split per item, stock-out leaves the order `PENDING` with a `FAILED` event; only bought products leave the cart         | US-16                                                                                             |
 | 1.21    | Dec 17, 2026 | Payment webhook hardening: amount must equal the order total, products re-checked at payment, items locked in product-id order, safe retry and failure storing, 64 KB body limit, simulated page only while the provider is `simulated` | Security review of US-16                                                                          |
 | 1.22    | Dec 17, 2026 | Order history and detail at `/account/orders`, owner-only, 10 per page, Philippine time                                                                                                                                                 | US-17                                                                                             |
+| 1.23    | Dec 17, 2026 | Smart search with pg_trgm (typos, more fields, any word order, relevance) and live suggestions at `/api/search/suggest`                                                                                                                 | US-11b                                                                                            |

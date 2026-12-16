@@ -113,7 +113,7 @@ test("an approved merchant adds a product and it shows in the store with a peso 
   await expect(card.getByRole("img", { name })).toBeVisible();
   await card.getByText(name).click();
   await expect(page.getByRole("heading", { name })).toBeVisible();
-  await expect(page.getByText(/Sold by E2E Store/)).toBeVisible();
+  await expect(page.getByText(/^by E2E Store/)).toBeVisible();
 });
 
 test("the form rejects 99.999, a fake image and keeps what was typed", async ({ browser }) => {

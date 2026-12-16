@@ -91,3 +91,30 @@ export function quantityToSet(requested: unknown, stock: number): number | null 
   if (typeof n !== "number" || !Number.isInteger(n) || n < 0) return null;
   return Math.min(n, maxQuantity(stock));
 }
+
+/**
+ * The account lines to write when a guest cart moves to the account on login (US-19, FR-CART-05).
+ * A product in both carts gets both quantities added, never above its stock or 10. Guest products that
+ * are hidden or out of stock are skipped. New products are added only while the account cart has
+ * fewer than {@link MAX_CART_LINES} products; the rest are dropped. Account lines are never lowered.
+ */
+export function mergeGuestCart(account: CartLine[], guest: CartLine[], stockById: Map<string, number>): CartLine[] {
+  const current = new Map(account.map((l) => [l.productId, l.qty]));
+  let lineCount = current.size;
+  const writes: CartLine[] = [];
+
+  for (const line of guest) {
+    const max = maxQuantity(stockById.get(line.productId) ?? 0);
+    if (max === 0) continue;
+    const had = current.get(line.productId);
+    if (had === undefined) {
+      if (lineCount >= MAX_CART_LINES) continue;
+      lineCount++;
+    }
+    const qty = Math.min((had ?? 0) + line.qty, max);
+    if (qty <= (had ?? 0)) continue;
+    current.set(line.productId, qty);
+    writes.push({ productId: line.productId, qty });
+  }
+  return writes;
+}

@@ -27,21 +27,22 @@ If the sprint runs late, US-11b and US-19 move to a later sprint first (US-18 is
 
 ### Decisions (December 16)
 
-| Decision                                                                                     | Reason                                                                        |
-| -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| New TS-14 replaces the legacy order schema before any cart or checkout story                 | Clean, reviewable PR; later stories build on the design tables                |
-| Legacy `/products`, `/products/[slug]`, `/cart`, `/orders/[id]` pages are rebuilt            | They do not follow the UI design, and the legacy checkout skips payment       |
-| Webhook builds stock, `PAID`, locked values, `TO_SHIP`; earnings and commissions in US-24    | Matches the backlog; keeps US-16 focused                                      |
-| `Order.affiliateId` points to `AffiliateProfile` now; legacy `Affiliate` removed in Sprint 3 | Smallest change that keeps the order table final                              |
-| Guest cart in a cookie                                                                       | The server can compute guest totals and stock (FR-ORD-08)                     |
-| No cleanup job for unpaid `PENDING` orders                                                   | They hold no stock; failed and expired events still cancel orders             |
-| Webhooks tested locally (tunnel) and in production, not on previews                          | Deployment Protection blocks PayMongo on previews                             |
-| QA every story on its Vercel preview before merging                                          | Sprint 1 retro                                                                |
-| US-11b smart search added after US-11 as a Should story; AI search left for later            | Product Owner wants intelligent search; Must stories (cart, GCash) come first |
-| Stop by 3 AM; write the stop time in each daily note                                         | Sprint 0 and Sprint 1 retros                                                  |
-| US-13: at most 30 different products per cart (and 10 units per product)                     | Keeps the guest cart cookie under 4 KB; can change in version 2               |
-| US-13: a guest cart is not shown while logged in until US-19                                 | US-19 moves it to the account; it is kept, not lost                           |
-| US-13: Checkout button stays disabled until US-14                                            | Checkout is built in US-14                                                    |
+| Decision                                                                                                     | Reason                                                                        |
+| ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| New TS-14 replaces the legacy order schema before any cart or checkout story                                 | Clean, reviewable PR; later stories build on the design tables                |
+| Legacy `/products`, `/products/[slug]`, `/cart`, `/orders/[id]` pages are rebuilt                            | They do not follow the UI design, and the legacy checkout skips payment       |
+| Webhook builds stock, `PAID`, locked values, `TO_SHIP`; earnings and commissions in US-24                    | Matches the backlog; keeps US-16 focused                                      |
+| `Order.affiliateId` points to `AffiliateProfile` now; legacy `Affiliate` removed in Sprint 3                 | Smallest change that keeps the order table final                              |
+| Guest cart in a cookie                                                                                       | The server can compute guest totals and stock (FR-ORD-08)                     |
+| No cleanup job for unpaid `PENDING` orders                                                                   | They hold no stock; failed and expired events still cancel orders             |
+| Webhooks tested locally (tunnel) and in production, not on previews                                          | Deployment Protection blocks PayMongo on previews                             |
+| QA every story on its Vercel preview before merging                                                          | Sprint 1 retro                                                                |
+| US-11b smart search added after US-11 as a Should story; AI search left for later                            | Product Owner wants intelligent search; Must stories (cart, GCash) come first |
+| Stop by 3 AM; write the stop time in each daily note                                                         | Sprint 0 and Sprint 1 retros                                                  |
+| US-13: at most 30 different products per cart (and 10 units per product)                                     | Keeps the guest cart cookie under 4 KB; can change in version 2               |
+| US-13: a guest cart is not shown while logged in until US-19                                                 | US-19 moves it to the account; it is kept, not lost                           |
+| US-19: written acceptance criteria; a product in both carts gets both quantities added (within stock and 10) | The backlog had none; adding keeps everything the shopper picked              |
+| US-13: Checkout button stays disabled until US-14                                                            | Checkout is built in US-14                                                    |
 
 ### Setup before US-15
 

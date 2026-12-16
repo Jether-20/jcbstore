@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildCart, quantityToSet, type CartProduct } from "@/server/domain/cart";
+import { buildCart, MAX_CART_LINES, mergeGuestCart, quantityToSet, type CartProduct } from "@/server/domain/cart";
 
 // buildCart and quantityToSet (US-13, FR-CART-01–04).
 function product(id: string, merchantId: string, priceCentavos: number, stock: number): CartProduct {
@@ -92,5 +92,51 @@ describe("quantityToSet", () => {
     for (const bad of [-1, 1.5, "", " ", "abc", null, undefined, Number.NaN, "2.5"]) {
       expect(quantityToSet(bad, 5)).toBeNull();
     }
+  });
+});
+
+describe("mergeGuestCart (US-19)", () => {
+  const stock = new Map([
+    ["latte", 20],
+    ["beans", 2],
+    ["cake", 5],
+    ["gone", 0],
+  ]);
+
+  it("adds guest products the account does not have", () => {
+    expect(mergeGuestCart([], [{ productId: "cake", qty: 2 }], stock)).toEqual([{ productId: "cake", qty: 2 }]);
+  });
+
+  it("adds both quantities for a product in both carts, within the stock and 10", () => {
+    expect(mergeGuestCart([{ productId: "latte", qty: 3 }], [{ productId: "latte", qty: 4 }], stock)).toEqual([
+      { productId: "latte", qty: 7 },
+    ]);
+    expect(mergeGuestCart([{ productId: "beans", qty: 1 }], [{ productId: "beans", qty: 2 }], stock)).toEqual([
+      { productId: "beans", qty: 2 },
+    ]);
+    expect(mergeGuestCart([{ productId: "latte", qty: 8 }], [{ productId: "latte", qty: 8 }], stock)).toEqual([
+      { productId: "latte", qty: 10 },
+    ]);
+  });
+
+  it("never lowers an account line", () => {
+    expect(mergeGuestCart([{ productId: "beans", qty: 2 }], [{ productId: "beans", qty: 1 }], stock)).toEqual([]);
+  });
+
+  it("skips hidden and out-of-stock guest products", () => {
+    const guest = [
+      { productId: "gone", qty: 1 },
+      { productId: "hidden", qty: 1 },
+    ];
+    expect(mergeGuestCart([], guest, stock)).toEqual([]);
+  });
+
+  it(`adds new products only while the account cart has fewer than ${MAX_CART_LINES}`, () => {
+    const account = Array.from({ length: MAX_CART_LINES - 1 }, (_, i) => ({ productId: `p${i}`, qty: 1 }));
+    const guest = [
+      { productId: "cake", qty: 1 },
+      { productId: "latte", qty: 1 },
+    ];
+    expect(mergeGuestCart(account, guest, stock)).toEqual([{ productId: "cake", qty: 1 }]);
   });
 });

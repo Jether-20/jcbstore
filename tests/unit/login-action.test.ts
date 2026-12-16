@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   signInEmail: vi.fn(),
   reserveLogin: vi.fn(),
   finishLogin: vi.fn(),
+  moveGuestCartToAccount: vi.fn(),
   redirect: vi.fn((path: string) => {
     throw new Error(`REDIRECT:${path}`);
   }),
@@ -14,6 +15,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/auth", () => ({ auth: { api: { signInEmail: mocks.signInEmail } } }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers({ "x-forwarded-for": "203.0.113.7" }) }));
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
+vi.mock("@/lib/cart", () => ({ moveGuestCartToAccount: mocks.moveGuestCartToAccount }));
 vi.mock("@/server/services/login-throttle", () => ({
   clientIp: () => "203.0.113.7",
   throttleKeys: () => [{ key: "email:x", kind: "email" }],
@@ -36,6 +38,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.reserveLogin.mockResolvedValue({ allowed: true, keys: [{ key: "email:x", kind: "email" }] });
   mocks.finishLogin.mockResolvedValue(undefined);
+  mocks.moveGuestCartToAccount.mockResolvedValue(undefined);
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -91,5 +94,25 @@ describe("loginAction", () => {
   it("ignores an off-site next value", async () => {
     mocks.signInEmail.mockResolvedValue({});
     await expect(loginAction(undefined, form({ ...valid, next: "/\\evil.com" }))).rejects.toThrow("REDIRECT:/");
+  });
+});
+
+describe("loginAction moves the guest cart (US-19)", () => {
+  it("moves the guest cart into the account after a successful login", async () => {
+    mocks.signInEmail.mockResolvedValue({ user: { id: "user-1" } });
+    await expect(loginAction(undefined, form(valid))).rejects.toThrow("REDIRECT:/account");
+    expect(mocks.moveGuestCartToAccount).toHaveBeenCalledWith("user-1");
+  });
+
+  it("still logs in when moving the cart fails", async () => {
+    mocks.signInEmail.mockResolvedValue({ user: { id: "user-1" } });
+    mocks.moveGuestCartToAccount.mockRejectedValue(new Error("db down"));
+    await expect(loginAction(undefined, form(valid))).rejects.toThrow("REDIRECT:/account");
+  });
+
+  it("does not touch the cart when the login fails", async () => {
+    mocks.signInEmail.mockRejectedValue(invalidCredentials());
+    await loginAction(undefined, form(valid));
+    expect(mocks.moveGuestCartToAccount).not.toHaveBeenCalled();
   });
 });

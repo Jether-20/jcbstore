@@ -75,3 +75,46 @@ test("a logged-in customer's cart works the same and is kept in the account", as
   await page.goto("/cart");
   await expect(store(page, "Sweet Crumbs Bakery").getByText("Ube Cheesecake")).toBeVisible();
 });
+
+// US-19 Guest cart moves to account on login.
+test("a guest cart moves into the account on login, adding to what is there", async ({ page, context }) => {
+  const email = unique("cart.merge");
+  await page.goto("/register");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await page.getByLabel("Confirm password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page).toHaveURL("/");
+  await add(page, "iced-spanish-latte"); // account cart: 1 latte
+
+  await context.clearCookies(); // now a guest with an empty cart
+  await add(page, "iced-spanish-latte", 2);
+  await add(page, "ube-cheesecake");
+
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await page.getByRole("button", { name: "Log in", exact: true }).click();
+  await expect(page).toHaveURL("/");
+
+  await page.goto("/cart");
+  await expect(store(page, "Brew Haven Coffee").getByText("₱495.00")).toHaveCount(2); // 1 + 2 lattes
+  await expect(store(page, "Sweet Crumbs Bakery").getByText("Ube Cheesecake")).toBeVisible();
+  await expect(page.getByText("Subtotal (4 items)")).toBeVisible();
+
+  // The guest cart cookie is cleared after the move.
+  expect((await context.cookies()).some((c) => c.name === "jcb_cart")).toBe(false);
+});
+
+test("a guest cart moves into a new account on registration", async ({ page }) => {
+  await add(page, "ube-cheesecake", 2);
+  await page.goto("/register");
+  await page.getByLabel("Email").fill(unique("cart.new"));
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await page.getByLabel("Confirm password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page).toHaveURL("/");
+
+  await page.goto("/cart");
+  await expect(store(page, "Sweet Crumbs Bakery").getByText("₱1,900.00")).toHaveCount(2);
+});

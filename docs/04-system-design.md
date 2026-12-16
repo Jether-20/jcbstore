@@ -2,7 +2,7 @@
 
 |             |                                                    |
 | ----------- | -------------------------------------------------- |
-| **Version** | 1.15                                               |
+| **Version** | 1.16                                               |
 | **Date**    | December 16, 2026                                  |
 | **Author**  | Jether Bagor                                       |
 | **Related** | `02-srs.md` (v1.1), `03-product-backlog.md` (v1.0) |
@@ -199,7 +199,7 @@ erDiagram
 
 **CartItem**: `id`, `userId`, `productId`, `quantity` — unique (`userId`, `productId`). Guest carts live in a cookie (product IDs and quantities only; the server reads prices and stock) until login (US-19).
 
-- Cart (US-13) at `/cart`: a logged-in user's cart is in `CartItem`; a guest's is in the `jcb_cart` cookie (httpOnly, 30 days). Until US-19 a guest cart is not shown while logged in. `src/lib/cart.ts` reads and writes either store; `buildCart` in `src/server/domain/cart.ts` groups items by merchant and computes subtotals and the total from database prices on every request. At most 10 units of one product (never above its stock) and 30 different products per cart, so the cookie stays under 4 KB. A quantity above the stock is shown lowered with a note; an out-of-stock item stays listed, counts for nothing, and can only be removed; a hidden product is left out.
+- Cart (US-13) at `/cart`: a logged-in user's cart is in `CartItem`; a guest's is in the `jcb_cart` cookie (httpOnly, 30 days). On login and registration `moveGuestCartToAccount` moves the guest cart into the account cart (US-19): quantities of a product in both are added (never above stock or 10), hidden and out-of-stock products are skipped, new products are added up to 30, account lines are never lowered, and the cookie is cleared. A failure is logged and never blocks the login; the cookie stays for the next login. `src/lib/cart.ts` reads and writes either store; `buildCart` in `src/server/domain/cart.ts` groups items by merchant and computes subtotals and the total from database prices on every request. At most 10 units of one product (never above its stock) and 30 different products per cart, so the cookie stays under 4 KB. A quantity above the stock is shown lowered with a note; an out-of-stock item stays listed, counts for nothing, and can only be removed; a hidden product is left out.
 
 **Order**
 
@@ -501,3 +501,4 @@ All names (without values) are listed in `.env.example`.
 | 1.13    | Dec 16, 2026 | Legacy order tables replaced by `CartItem`, `Order`, `MerchantOrder`, `OrderItem`, `WebhookEvent`; `OrderItem` rate and split fields null until payment; legacy demo orders dropped                                         | TS-14                                                                      |
 | 1.14    | Dec 16, 2026 | Vercel Functions run in `sin1` (Singapore), next to the Neon database                                                                                                                                                       | Pages were slow: functions ran in `iad1` (US East), about 200 ms per query |
 | 1.15    | Dec 16, 2026 | Cart: account cart in `CartItem`, guest cart in a cookie, grouped by merchant with server totals; 10 units per product, 30 products per cart                                                                                | US-13                                                                      |
+| 1.16    | Dec 16, 2026 | Guest cart moves to the account on login and registration (quantities added, within stock and limits; cookie cleared)                                                                                                       | US-19                                                                      |

@@ -5,14 +5,14 @@ import { parseId } from "./format";
 import { getProductsByIds, visibleProduct, type Product } from "./products";
 import { getCurrentUser, getVerifiedUser } from "@/server/auth/session";
 import { MAX_QUANTITY_PER_PRODUCT as MAX_QTY, maxQuantity } from "@/server/domain/cart-quantity";
-import { buildCart, MAX_CART_LINES, type Cart, type CartLine } from "@/server/domain/cart";
+import { buildCart, MAX_CART_LINES, mergeGuestCart, type Cart, type CartLine } from "@/server/domain/cart";
 
 export type { CartLine } from "@/server/domain/cart";
 
 /**
  * Where a cart lives (docs/04 3.3, US-13): a logged-in user's cart is in `CartItem` rows; a guest's
- * cart is in this cookie. Both hold product ids and quantities only. A guest cart moves to the
- * account on login with US-19; until then it is not shown while logged in.
+ * cart is in this cookie. Both hold product ids and quantities only. On login or
+ * registration the guest cart moves into the account cart (US-19, `moveGuestCartToAccount`).
  */
 export const CART_COOKIE = "jcb_cart";
 
@@ -96,6 +96,34 @@ export async function getCartStore() {
     lines: () => readLines(owner),
     set: (productId: string, qty: number) => writeLine(owner, productId, qty),
   };
+}
+
+/**
+ * Moves the guest cart cookie into the account cart, then clears the cookie (US-19). Call only from
+ * a Server Action, right after the user logged in or registered. The rules are in `mergeGuestCart`.
+ * If the database write fails, the error is thrown and the cookie is kept, so the next login retries.
+ */
+export async function moveGuestCartToAccount(userId: string) {
+  const guest = await readCookieCart();
+  if (guest.length > 0) {
+    const stock = await prisma.product.findMany({
+      where: { id: { in: guest.map((l) => l.productId) }, ...visibleProduct },
+      select: { id: true, stock: true },
+    });
+    const writes = mergeGuestCart(await readLines(userId), guest, new Map(stock.map((p) => [p.id, p.stock])));
+    if (writes.length > 0) {
+      await prisma.$transaction(
+        writes.map(({ productId, qty }) =>
+          prisma.cartItem.upsert({
+            where: { userId_productId: { userId, productId } },
+            create: { userId, productId, quantity: qty },
+            update: { quantity: qty },
+          }),
+        ),
+      );
+    }
+  }
+  (await cookies()).delete(CART_COOKIE);
 }
 
 // ---------------------------------------------------------------- read for pages

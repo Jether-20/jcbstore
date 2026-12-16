@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { APIError } from "better-auth/api";
 import { auth } from "@/lib/auth";
+import { moveGuestCartToAccount } from "@/lib/cart";
 import { loginSchema, registerSchema, type RegisterField } from "@/lib/validation/auth";
 import { formFields } from "@/lib/validation/form-data";
 import { fullName, namesFromEmail } from "@/server/domain/names";
@@ -20,6 +21,19 @@ export type RegisterState =
       email?: string;
     }
   | undefined;
+
+/**
+ * Moves the guest cart into the new session's account cart (US-19). A failure never blocks the login:
+ * it is logged and the cookie stays, so the next login tries again.
+ */
+async function keepGuestCart(userId: string | undefined) {
+  if (!userId) return;
+  try {
+    await moveGuestCartToAccount(userId);
+  } catch (err) {
+    console.error("moveGuestCartToAccount failed", err);
+  }
+}
 
 // ---------------------------------------------------------------- register (US-01)
 
@@ -43,10 +57,11 @@ export async function registerAction(_prev: RegisterState, formData: FormData): 
     // Names, role (CUSTOMER) and the final `name` are set on the server by the user.create hook in
     // src/lib/auth.ts; `name` is passed only because Better Auth requires it.
     // autoSignIn is on, so this also starts the session (nextCookies() sets the cookie).
-    await auth.api.signUpEmail({
+    const result = await auth.api.signUpEmail({
       body: { name: fullName(namesFromEmail(email)), email, password },
       headers: await headers(),
     });
+    await keepGuestCart(result?.user?.id);
   } catch (err) {
     // Accepted risk: this tells the visitor the email is registered. US-01 requires the message.
     if (err instanceof APIError && err.body?.code === "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL") {
@@ -106,8 +121,10 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
   }
 
   let signInError: unknown = null;
+  let userId: string | undefined;
   try {
-    await auth.api.signInEmail({ body: { email, password, rememberMe }, headers: requestHeaders });
+    const result = await auth.api.signInEmail({ body: { email, password, rememberMe }, headers: requestHeaders });
+    userId = result?.user?.id;
   } catch (err) {
     signInError = err;
   }
@@ -117,7 +134,10 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
     console.error("loginAction: throttle update failed", err),
   );
 
-  if (signInError === null) redirect(next);
+  if (signInError === null) {
+    await keepGuestCart(userId);
+    redirect(next);
+  }
   if (signInError instanceof APIError && signInError.body?.code === "INVALID_EMAIL_OR_PASSWORD") {
     return { error: BAD_CREDENTIALS, ...kept };
   }

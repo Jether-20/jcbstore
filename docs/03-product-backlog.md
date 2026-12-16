@@ -245,6 +245,13 @@
 - Totals are recalculated on the server
 - Guest carts are kept in a cookie (product IDs and quantities only), so the server can compute guest totals
 
+**US-19** — _As a shopper, I want my guest cart moved to my account when I log in, so that I do not lose what I picked._
+
+- On login and on registration, the guest cart cookie moves into the account cart, then the cookie is cleared
+- A product in both carts gets both quantities added, never above its stock or 10
+- Hidden and out-of-stock guest products are skipped; new products are added only up to 30 per cart
+- If moving the cart fails, the login still works and the cookie is kept for the next login
+
 **US-14** — _As a customer, I want to check out, so that I can place my order._
 
 - Requires login; collects shipping name, address, phone (validated)

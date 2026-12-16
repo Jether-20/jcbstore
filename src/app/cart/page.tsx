@@ -104,7 +104,7 @@ export default async function CartPage() {
 
         <aside
           aria-labelledby="summary-title"
-          className="space-y-4 rounded-xl bg-white p-4 shadow-sm md:p-6 lg:sticky lg:top-36"
+          className="space-y-4 rounded-xl bg-white p-4 shadow-sm md:p-6 lg:sticky lg:top-24"
         >
           <h2 id="summary-title" className="text-lg font-semibold text-neutral-900">
             Order summary

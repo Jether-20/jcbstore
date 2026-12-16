@@ -12,42 +12,44 @@ export async function Header() {
   const [user, cartCount] = await Promise.all([getCurrentUser(), getCartCount()]);
 
   return (
-    <header className="sticky top-0 z-10 border-b bg-background/90 backdrop-blur">
-      <div className="mx-auto flex h-16 max-w-6xl items-center gap-6 px-4 sm:px-6">
-        <Link href="/" className="text-lg font-bold tracking-tight">
-          JCB<span className="text-brand">STORE</span>
-        </Link>
-        <nav className="hidden items-center gap-1 sm:flex">
-          <Button variant="ghost" asChild>
-            <Link href="/products">Shop</Link>
-          </Button>
-          <Button variant="ghost" asChild>
-            <Link href="/account/become-affiliate">Affiliate program</Link>
-          </Button>
-          {user?.role === "ADMIN" && (
+    <>
+      <header className="sticky top-0 z-10 border-b bg-background/90 backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-6xl items-center gap-6 px-4 sm:px-6">
+          <Link href="/" className="text-lg font-bold tracking-tight">
+            JCB<span className="text-brand">STORE</span>
+          </Link>
+          <nav className="hidden items-center gap-1 sm:flex">
             <Button variant="ghost" asChild>
-              <Link href="/admin">Admin</Link>
+              <Link href="/products">Shop</Link>
             </Button>
-          )}
-        </nav>
-        <div className="ml-auto flex items-center gap-1">
-          {user ? <AccountMenu name={user.name} email={user.email} image={user.image} /> : <LoginLink />}
-          <Button asChild className="ml-2">
-            <Link href="/cart">
-              <ShoppingCart />
-              Cart
-              <Badge variant="secondary" className="ml-0.5">
-                {cartCount}
-              </Badge>
-            </Link>
-          </Button>
+            <Button variant="ghost" asChild>
+              <Link href="/account/become-affiliate">Affiliate program</Link>
+            </Button>
+            {user?.role === "ADMIN" && (
+              <Button variant="ghost" asChild>
+                <Link href="/admin">Admin</Link>
+              </Button>
+            )}
+          </nav>
+          <div className="ml-auto flex items-center gap-1">
+            {user ? <AccountMenu name={user.name} email={user.email} image={user.image} /> : <LoginLink />}
+            <Button asChild className="ml-2">
+              <Link href="/cart">
+                <ShoppingCart />
+                Cart
+                <Badge variant="secondary" className="ml-0.5">
+                  {cartCount}
+                </Badge>
+              </Link>
+            </Button>
+          </div>
         </div>
-      </div>
-      {/* docs/05 Store layout: the search bar sits under the header row on every page and screen size,
-          and stays with the sticky header. */}
-      <div className="mx-auto max-w-6xl px-4 pb-3 sm:px-6">
+      </header>
+      {/* docs/05 Store layout: the search bar is not part of the header. It sits under it, on the page
+          background, on every page and screen size, and scrolls away with the page. */}
+      <div className="mx-auto w-full max-w-6xl px-4 pt-6 sm:px-6">
         <SearchForm id="header-search" className="mx-auto w-full max-w-2xl" />
       </div>
-    </header>
+    </>
   );
 }

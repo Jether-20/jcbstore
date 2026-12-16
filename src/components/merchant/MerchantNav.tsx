@@ -48,7 +48,7 @@ export function MerchantNav({ storeName }: { storeName: string }) {
   return (
     <>
       <nav aria-label="Merchant" className="hidden w-60 shrink-0 md:block">
-        <div className="sticky top-36 rounded-xl border border-neutral-200 bg-white p-3">
+        <div className="sticky top-8 rounded-xl border border-neutral-200 bg-white p-3">
           <p className="truncate px-3 pb-2 text-sm font-semibold text-neutral-900">{storeName}</p>
           <NavLinks />
         </div>

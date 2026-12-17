@@ -1,0 +1,159 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ChevronLeft } from "lucide-react";
+import { formatDateTime } from "@/lib/format";
+import { requireAdmin } from "@/server/auth/session";
+import { formatPeso } from "@/server/domain/money";
+import { formatPhMobile } from "@/server/domain/phone";
+import { getAdminOrder } from "@/server/services/admin-orders";
+import { StatusBadge } from "@/components/StatusBadge";
+import { MarkDeliveredButton } from "./MarkDeliveredButton";
+
+export async function generateMetadata(props: PageProps<"/admin/orders/[orderNumber]">): Promise<Metadata> {
+  const { orderNumber } = await props.params;
+  return { title: `Order ${orderNumber}` };
+}
+
+/**
+ * Any order for the admin (US-39, FR-ADM-06, 09): customer, referral, each merchant order with its
+ * dates, items and money split. A shipped merchant order can be marked delivered here.
+ */
+export default async function AdminOrderPage(props: PageProps<"/admin/orders/[orderNumber]">) {
+  await requireAdmin("/admin/orders");
+  const { orderNumber } = await props.params;
+  const order = await getAdminOrder(orderNumber);
+  if (!order) notFound();
+
+  const dates = [
+    `Placed ${formatDateTime(order.createdAt)}`,
+    order.paidAt && `Paid ${formatDateTime(order.paidAt)}`,
+    order.cancelledAt && `Cancelled ${formatDateTime(order.cancelledAt)}`,
+    order.refundedAt && `Refunded ${formatDateTime(order.refundedAt)}`,
+  ].filter(Boolean) as string[];
+
+  return (
+    <div className="space-y-6">
+      <Link
+        href="/admin/orders"
+        className="inline-flex items-center gap-1 text-sm text-neutral-600 hover:text-neutral-900 hover:underline"
+      >
+        <ChevronLeft className="size-4" aria-hidden />
+        Orders
+      </Link>
+
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-semibold whitespace-nowrap text-neutral-900 tabular-nums">
+            Order {order.orderNumber}
+          </h1>
+          {dates.map((line) => (
+            <p key={line} className="text-sm text-neutral-600">
+              {line}
+            </p>
+          ))}
+        </div>
+        <StatusBadge status={order.status} />
+      </div>
+
+      <div className="grid items-start gap-6 lg:grid-cols-[1fr_320px] lg:gap-8">
+        <div className="space-y-4">
+          {order.merchantOrders.map((mo) => (
+            <section
+              key={mo.id}
+              aria-labelledby={`store-${mo.id}`}
+              className="space-y-3 rounded-xl bg-white p-4 shadow-sm md:p-6"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 id={`store-${mo.id}`} className="font-semibold text-neutral-900">
+                  {mo.merchant.storeName}
+                </h2>
+                <div className="flex items-center gap-3">
+                  <StatusBadge status={mo.status} />
+                  {mo.status === "SHIPPED" && order.status === "PAID" && (
+                    <MarkDeliveredButton id={mo.id} storeName={mo.merchant.storeName} />
+                  )}
+                </div>
+              </div>
+              {(mo.shippedAt || mo.deliveredAt) && (
+                <p className="text-sm text-neutral-600">
+                  {mo.shippedAt && `Shipped ${formatDateTime(mo.shippedAt)}`}
+                  {mo.shippedAt && mo.deliveredAt && " · "}
+                  {mo.deliveredAt && `Delivered ${formatDateTime(mo.deliveredAt)}`}
+                </p>
+              )}
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead className="text-left text-xs font-medium text-neutral-600">
+                    <tr>
+                      <th scope="col" className="py-2 pr-4">
+                        Item
+                      </th>
+                      <th scope="col" className="py-2 pr-4 text-right">
+                        Total
+                      </th>
+                      <th scope="col" className="py-2 pr-4 text-right">
+                        Fee
+                      </th>
+                      <th scope="col" className="py-2 pr-4 text-right">
+                        Commission
+                      </th>
+                      <th scope="col" className="py-2 text-right">
+                        Merchant
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-neutral-200 tabular-nums">
+                    {mo.items.map((item) => (
+                      <tr key={item.id}>
+                        <td className="py-2 pr-4 text-neutral-900">
+                          {item.productName}
+                          <span className="block text-neutral-600">
+                            {formatPeso(item.unitPriceCentavos)} × {item.quantity}
+                          </span>
+                        </td>
+                        <td className="py-2 pr-4 text-right">{formatPeso(item.lineTotalCentavos)}</td>
+                        {/* The split is locked at payment; an unpaid item has none yet. */}
+                        <td className="py-2 pr-4 text-right text-neutral-600">
+                          {item.platformFeeCentavos === null ? "—" : formatPeso(item.platformFeeCentavos)}
+                        </td>
+                        <td className="py-2 pr-4 text-right text-neutral-600">
+                          {item.commissionCentavos === null ? "—" : formatPeso(item.commissionCentavos)}
+                        </td>
+                        <td className="py-2 text-right text-neutral-600">
+                          {item.merchantEarningCentavos === null ? "—" : formatPeso(item.merchantEarningCentavos)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          ))}
+        </div>
+
+        <aside className="space-y-4">
+          <section aria-labelledby="summary" className="space-y-2 rounded-xl bg-white p-4 shadow-sm md:p-6">
+            <h2 id="summary" className="font-semibold text-neutral-900">
+              Summary
+            </h2>
+            <div className="flex justify-between font-semibold text-neutral-900">
+              <span>Total</span>
+              <span className="tabular-nums">{formatPeso(order.totalCentavos)}</span>
+            </div>
+            <p className="text-sm text-neutral-600">Customer: {order.customer.email}</p>
+            <p className="text-sm text-neutral-600">Referral: {order.affiliate?.code ?? "none"}</p>
+          </section>
+          <section aria-labelledby="ship-to" className="space-y-1 rounded-xl bg-white p-4 shadow-sm md:p-6">
+            <h2 id="ship-to" className="font-semibold text-neutral-900">
+              Ship to
+            </h2>
+            <p className="text-neutral-900">{order.shippingName}</p>
+            <p className="whitespace-pre-line text-neutral-700">{order.shippingAddress}</p>
+            <p className="text-neutral-700 tabular-nums">{formatPhMobile(order.shippingPhone)}</p>
+          </section>
+        </aside>
+      </div>
+    </div>
+  );
+}

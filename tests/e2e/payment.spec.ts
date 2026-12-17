@@ -13,6 +13,7 @@ import {
   setAffiliateCode,
   setAffiliateStatus,
   setMerchantStatus,
+  setRole,
   webhookEvents,
 } from "./helpers/db";
 import { signPayload } from "../../src/server/payments/signature";
@@ -390,4 +391,45 @@ test("the merchant ships and delivers a paid order; other stores cannot open it"
   await other.page.goto(new URL(detailUrl).pathname);
   await expect(other.page.getByText("This page could not be found.")).toBeVisible();
   await expect(other.page.getByText("123 Rizal St., Brgy. Lahug, Cebu City")).toHaveCount(0);
+});
+
+test("an admin marks a shipped merchant order delivered (US-39)", async ({ browser }) => {
+  const { page } = await register(browser, "admin.buyer");
+  const { orderNumber } = await checkoutToPaymentPage(page, 1);
+  await page.getByRole("button", { name: "Pay ₱165.99" }).click();
+  await expect(page.getByRole("heading", { name: "Payment received!" })).toBeVisible();
+
+  await merchantPage.goto("/merchant/orders");
+  await merchantPage
+    .getByRole("link", { name: `View order ${orderNumber}` })
+    .first()
+    .click();
+  await merchantPage.getByRole("button", { name: "Mark as shipped" }).click();
+  await expect(merchantPage.getByText("Marked as shipped.")).toBeVisible();
+
+  const admin = await register(browser, "admin.orders");
+  await setRole(admin.email, "ADMIN");
+  try {
+    await admin.page.goto("/admin/orders");
+    await admin.page
+      .getByRole("link", { name: `View order ${orderNumber}` })
+      .first()
+      .click();
+    await expect(admin.page.getByRole("heading", { name: `Order ${orderNumber}` })).toBeVisible();
+    // The split locked at payment: ₱165.99, fee 5% → ₱8.29, no referral, merchant ₱157.70.
+    await expect(admin.page.getByText("₱8.29")).toBeVisible();
+    await expect(admin.page.getByText("₱157.70")).toBeVisible();
+
+    await admin.page.getByRole("button", { name: "Mark as delivered" }).click();
+    await admin.page.getByRole("dialog").getByRole("button", { name: "Mark as delivered" }).click();
+    await expect(admin.page.getByText(/Marked as delivered/)).toBeVisible();
+    await expect(admin.page.getByText(/Delivered /)).toBeVisible();
+    await expect(admin.page.getByRole("button", { name: "Mark as delivered" })).toHaveCount(0);
+  } finally {
+    await setRole(admin.email, "CUSTOMER");
+  }
+
+  // A customer cannot open the admin page.
+  await page.goto(`/admin/orders/${orderNumber}`);
+  await expect(page).not.toHaveURL(/\/admin\/orders/);
 });

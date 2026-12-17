@@ -11,7 +11,7 @@ Stories in build order:
 | -------------------------------------------- | ----------------------------------------------------- | --- | ------------ | ---------------------------- |
 | TS-16                                        | Payout table and links from earnings and commissions  | 2   | —            | —                            |
 | US-27                                        | Merchant views and updates own merchant orders        | 3   | —            | Yes (ownership)              |
-| US-39                                        | Admin marks a merchant order delivered (Should)       | 1   | US-27        | —                            |
+| US-39                                        | Admin marks a merchant order delivered (Should)       | 2   | US-27        | —                            |
 | US-29                                        | Earnings and commissions approved after return window | 3   | US-27        | Yes (money)                  |
 | US-33                                        | Admin settings: platform fee and commission rates     | 2   | —            | Yes (money)                  |
 | US-30                                        | Merchant and affiliate request payouts                | 3   | TS-16, US-29 | Yes (money)                  |
@@ -23,26 +23,27 @@ Stories in build order:
 | US-36                                        | Admin dashboard totals (Should)                       | 3   | US-31, US-32 | —                            |
 | US-37                                        | Public merchant store page (Should)                   | 2   | —            | —                            |
 | US-38                                        | Merchant edits store profile (Should)                 | 1   | —            | Yes (user data)              |
-| **Committed points:** 32 (24 Must, 8 Should) |
+| **Committed points:** 33 (24 Must, 9 Should) |
 
 If the sprint runs late, the Should stories (US-35, 36, 37, 38, 39) move to Sprint 5 first.
 
 ### Decisions (December 18)
 
-| Decision                                                                                                            | Reason                                                                         |
-| ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| Sprint 4 starts December 19 instead of January 1                                                                    | Sprint 3 finished six days early                                               |
-| New TS-16 adds the `Payout` table and `payoutId` on earnings and commissions before any payout story                | Clean, reviewable PR, like TS-14 and TS-15                                     |
-| All 13 stories are committed (32 points with TS-16)                                                                 | Sprints 2 and 3 finished early; the Should stories move first if it runs late  |
-| A refund does not put stock back                                                                                    | Items may never come back; the merchant adjusts stock when they do             |
-| A merchant edits the store description, contact number and GCash number; the store name and slug stay               | Links and `/store/[slug]` never break; an open payout keeps its GCash snapshot |
-| Admins approve earnings and commissions by hand (one or all eligible), no scheduled job                             | Matches the backlog; nothing runs in the background                            |
-| A payout request takes every approved, unpaid item; at least ₱500; one open request per merchant or affiliate       | Simple and matches FR-PAY-09; the GCash number is saved on the request         |
-| Settings must keep platform fee + highest commission rate at or below 100% (US-33)                                  | Sprint 3 security review: a merchant earning would go below zero               |
-| The affiliate sidebar gets Commissions and Payouts with US-30                                                       | Carried over from Sprint 3 (docs/05 8.7)                                       |
-| Every story that touches auth, money, payments, referrals or user data gets its security review before it is merged | Sprint 3 retro                                                                 |
-| QA every story on its Vercel preview; delete its `preview/*` Neon branch after merge                                | Neon free plan allows 10 branches; `main`, `dev` and `backup-before-seed` stay |
-| Stop by 3 AM; write the stop time in each daily note                                                                | Sprint 0–3 retros                                                              |
+| Decision                                                                                                                                                     | Reason                                                                                            |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| Sprint 4 starts December 19 instead of January 1                                                                                                             | Sprint 3 finished six days early                                                                  |
+| New TS-16 adds the `Payout` table and `payoutId` on earnings and commissions before any payout story                                                         | Clean, reviewable PR, like TS-14 and TS-15                                                        |
+| All 13 stories are committed (32 points with TS-16)                                                                                                          | Sprints 2 and 3 finished early; the Should stories move first if it runs late                     |
+| A refund does not put stock back                                                                                                                             | Items may never come back; the merchant adjusts stock when they do                                |
+| A merchant edits the store description, contact number and GCash number; the store name and slug stay                                                        | Links and `/store/[slug]` never break; an open payout keeps its GCash snapshot                    |
+| Admins approve earnings and commissions by hand (one or all eligible), no scheduled job                                                                      | Matches the backlog; nothing runs in the background                                               |
+| A payout request takes every approved, unpaid item; at least ₱500; one open request per merchant or affiliate                                                | Simple and matches FR-PAY-09; the GCash number is saved on the request                            |
+| Settings must keep platform fee + highest commission rate at or below 100% (US-33)                                                                           | Sprint 3 security review: a merchant earning would go below zero                                  |
+| The affiliate sidebar gets Commissions and Payouts with US-30                                                                                                | Carried over from Sprint 3 (docs/05 8.7)                                                          |
+| Every story that touches auth, money, payments, referrals or user data gets its security review before it is merged                                          | Sprint 3 retro                                                                                    |
+| QA every story on its Vercel preview; delete its `preview/*` Neon branch after merge                                                                         | Neon free plan allows 10 branches; `main`, `dev` and `backup-before-seed` stay                    |
+| US-39 builds the admin order list and detail page (2 points); US-32 only adds the refund; the admin is not held to the merchant's 24-hour wait (December 19) | The admin needs the orders to mark one delivered; the admin is the remedy when a merchant forgets |
+| Stop by 3 AM; write the stop time in each daily note                                                                                                         | Sprint 0–3 retros                                                                                 |
 
 ### Carried over (not in this sprint; Sprint 5 TS-09 and TS-12)
 

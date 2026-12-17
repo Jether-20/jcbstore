@@ -390,7 +390,7 @@
 | US-36 | Admin dashboard totals                                | FR-ADM-10                   | S   | 3   |
 | US-37 | Public merchant store page                            | FR-MER-09                   | S   | 2   |
 | US-38 | Merchant edits store profile                          | FR-MER-10                   | S   | 1   |
-| US-39 | Admin marks a merchant order delivered                | FR-ADM-09                   | S   | 1   |
+| US-39 | Admin marks a merchant order delivered                | FR-ADM-06, FR-ADM-09        | S   | 2   |
 
 **TS-16** — _As a developer, I want the payout table in place, so that the payout stories build on the right tables._
 
@@ -440,12 +440,11 @@
 
 **US-32** — _As an admin, I want to refund an order, so that problem orders are handled fairly._
 
-- `/admin/orders` lists all orders, newest first, 10 per page; `/admin/orders/[orderNumber]` shows the merchant orders, items and money split
+- Builds on the order pages from US-39
 - Only `PAID` orders can be refunded; refund covers the full order, with a confirm
 - Order and merchant orders → `REFUNDED` with the date; unpaid earnings and commissions → `REVERSED`
 - Already `PAID` items are not changed (shown as a warning before and after)
 - Stock is not put back
-- The admin sidebar gets Orders
 
 **US-33** — _As an admin, I want to set the rates, so that the platform earns what it should._
 
@@ -484,7 +483,10 @@
 
 **US-39** — _As an admin, I want to mark a merchant order delivered, so that earnings do not get stuck when a merchant forgets._
 
-- On `/admin/orders/[orderNumber]` the admin marks a `SHIPPED` merchant order `DELIVERED` with a confirm; the delivered date is saved
+- `/admin/orders` lists all orders, newest first, 10 per page; `/admin/orders/[orderNumber]` shows the customer, referral, merchant orders with their dates, items and money split
+- On that page the admin marks a `SHIPPED` merchant order of a `PAID` order `DELIVERED` with a confirm; the delivered date is saved
+- The merchant's 24-hour wait after shipping does not apply to the admin
+- The admin sidebar gets Orders
 
 ---
 
@@ -514,7 +516,7 @@
 | Sprint 1 | 24       | 5                |
 | Sprint 2 | 36       | 8                |
 | Sprint 3 | 25       | 1                |
-| Sprint 4 | 24       | 8                |
+| Sprint 4 | 24       | 9                |
 | Sprint 5 | 22       | 4                |
 
 If a sprint runs late, drop its **Should** and **Could** stories first and move them to the next sprint or to Future.

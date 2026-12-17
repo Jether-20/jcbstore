@@ -160,6 +160,7 @@ model MerchantProfile {
   products        Product[]
   merchantOrders  MerchantOrder[]
   earnings        MerchantEarning[]
+  payouts         Payout[]
   /// The admin who made the last decision, and when (US-07). Kept if that admin is deleted (SetNull).
   reviewedById    String?           @map("reviewed_by_id") @db.Uuid
   reviewedBy      User?             @relation("MerchantReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
@@ -194,6 +195,7 @@ model AffiliateProfile {
   orders          Order[]
   clicks          ReferralClick[]
   commissions     Commission[]
+  payouts         Payout[]
 
   @@index([status, createdAt])
   @@map("affiliate_profiles")
@@ -415,10 +417,14 @@ model MerchantEarning {
   amountCentavos  Int             @map("amount_centavos")
   status          EarningStatus   @default(PENDING)
   approvedAt      DateTime?       @map("approved_at") @db.Timestamptz
+  /// The payout that took this earning (US-30); set once, never moved to another payout.
+  payoutId        String?         @map("payout_id") @db.Uuid
+  payout          Payout?         @relation(fields: [payoutId], references: [id], onDelete: Restrict)
   createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz
   updatedAt       DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
   @@index([merchantId, status])
+  @@index([payoutId])
   @@map("merchant_earnings")
 }
 
@@ -434,11 +440,57 @@ model Commission {
   amountCentavos  Int              @map("amount_centavos")
   status          EarningStatus    @default(PENDING)
   approvedAt      DateTime?        @map("approved_at") @db.Timestamptz
+  /// The payout that took this commission (US-30); set once, never moved to another payout.
+  payoutId        String?          @map("payout_id") @db.Uuid
+  payout          Payout?          @relation(fields: [payoutId], references: [id], onDelete: Restrict)
   createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz
   updatedAt       DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
   @@index([affiliateId, status])
+  @@index([payoutId])
   @@map("commissions")
+}
+
+// ---------------------------------------------------------------- Payouts (TS-16, docs/04 3.3)
+
+enum PayeeType {
+  MERCHANT
+  AFFILIATE
+}
+
+enum PayoutStatus {
+  REQUESTED
+  PAID
+}
+
+/// A merchant's or affiliate's request to be paid their approved earnings or commissions (US-30),
+/// marked paid by an admin with the GCash reference (US-31). Added in the migration SQL:
+/// - check: exactly one of merchant_id / affiliate_id is set, matching payee_type
+/// - check: amount_centavos >= 0
+/// - partial unique indexes: at most one REQUESTED payout per merchant and per affiliate
+model Payout {
+  id             String            @id @default(uuid(7)) @db.Uuid
+  payeeType      PayeeType         @map("payee_type")
+  merchantId     String?           @map("merchant_id") @db.Uuid
+  merchant       MerchantProfile?  @relation(fields: [merchantId], references: [id], onDelete: Restrict)
+  affiliateId    String?           @map("affiliate_id") @db.Uuid
+  affiliate      AffiliateProfile? @relation(fields: [affiliateId], references: [id], onDelete: Restrict)
+  amountCentavos Int               @map("amount_centavos")
+  /// The payee's GCash number when they asked; later profile changes do not touch it.
+  gcashNumber    String            @map("gcash_number")
+  status         PayoutStatus      @default(REQUESTED)
+  /// The admin's GCash reference number, saved when the payout is marked paid.
+  reference      String?
+  requestedAt    DateTime          @default(now()) @map("requested_at") @db.Timestamptz
+  paidAt         DateTime?         @map("paid_at") @db.Timestamptz
+  updatedAt      DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  earnings       MerchantEarning[]
+  commissions    Commission[]
+
+  @@index([status, requestedAt])
+  @@index([merchantId, requestedAt])
+  @@index([affiliateId, requestedAt])
+  @@map("payouts")
 }
 
 enum WebhookEventStatus {

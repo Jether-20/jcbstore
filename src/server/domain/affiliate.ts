@@ -66,3 +66,18 @@ export function nextReferralCode(base: string, taken: Iterable<string>): string 
   while (used.has(n)) n++;
   return `${base}${String(n).padStart(2, "0")}`;
 }
+
+// ---------------------------------------------------------------- referral links (US-22)
+
+/**
+ * A shareable link: `path` on this site with `?ref=CODE` (FR-AFF-03, FR-AFF-04). `origin` has no
+ * trailing slash; `path` starts with "/" ("/" for the store, "/products/[slug]" for a product).
+ */
+export function referralLink(origin: string, path: string, code: string): string {
+  return `${origin}${path}?ref=${encodeURIComponent(code)}`;
+}
+
+/** What the affiliate earns when one unit sells: price × rate, rounded down (BR-08, docs/04 4.3). */
+export function commissionPerUnit(priceCentavos: number, commissionRateBps: number): number {
+  return Math.floor((priceCentavos * commissionRateBps) / 10_000);
+}

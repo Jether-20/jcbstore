@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { affiliateApplyState, canApply, codeBase, commissionRanges, nextReferralCode } from "@/server/domain/affiliate";
+import {
+  affiliateApplyState,
+  canApply,
+  codeBase,
+  commissionPerUnit,
+  commissionRanges,
+  nextReferralCode,
+  referralLink,
+} from "@/server/domain/affiliate";
 import { affiliateApplicationSchema } from "@/lib/validation/affiliate";
 
 describe("affiliateApplyState (US-20)", () => {
@@ -142,5 +150,32 @@ describe("nextReferralCode (US-21)", () => {
   it("goes past 99", () => {
     const taken = Array.from({ length: 99 }, (_, i) => `JUAN${String(i + 1).padStart(2, "0")}`);
     expect(nextReferralCode("JUAN", taken)).toBe("JUAN100");
+  });
+});
+
+describe("referralLink (US-22)", () => {
+  it("builds the store link", () => {
+    expect(referralLink("https://jcbstore.vercel.app", "/", "MARIA01")).toBe(
+      "https://jcbstore.vercel.app/?ref=MARIA01",
+    );
+  });
+
+  it("builds a product link", () => {
+    expect(referralLink("http://localhost:3000", "/products/ube-cheesecake", "JUAN02")).toBe(
+      "http://localhost:3000/products/ube-cheesecake?ref=JUAN02",
+    );
+  });
+});
+
+describe("commissionPerUnit (US-22)", () => {
+  it("is the price times the rate", () => {
+    // ₱950.00 at 10% → ₱95.00
+    expect(commissionPerUnit(95_000, 1000)).toBe(9_500);
+  });
+
+  it("rounds down to the centavo", () => {
+    // ₱1,890.00 at 5% = ₱94.50; ₱1.99 at 12.5% = 24.875 centavos → 24
+    expect(commissionPerUnit(189_000, 500)).toBe(9_450);
+    expect(commissionPerUnit(199, 1250)).toBe(24);
   });
 });

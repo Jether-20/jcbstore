@@ -26,7 +26,7 @@ vi.mock("@/lib/db", () => {
     },
   };
 });
-const { recordReferralClick, visitorHash } = await import("@/server/services/referrals");
+const { recordReferralClick, referringAffiliateId, visitorHash } = await import("@/server/services/referrals");
 
 describe("parseRefCode (US-23)", () => {
   it("accepts a code and uppercases it", () => {
@@ -188,5 +188,26 @@ describe("shouldRecordClick (US-26)", () => {
     expect(await recordReferralClick(at("2026-12-18T16:00:00Z"))).toEqual({ valid: true, recorded: true });
     // UTC midnight (08:00 in Manila) is still the same Philippine day as 00:00.
     expect(philippineDayStart(new Date("2026-12-19T00:00:00Z"))).toEqual(new Date("2026-12-18T16:00:00Z"));
+  });
+});
+
+describe("referringAffiliateId (US-24)", () => {
+  it("gives the approved affiliate of the cookie's code", async () => {
+    mocks.findFirst.mockResolvedValue({ id: "aff-1", userId: "maria" });
+    expect(await referringAffiliateId("maria01", "juan")).toBe("aff-1");
+    expect(mocks.findFirst).toHaveBeenLastCalledWith(
+      expect.objectContaining({ where: { code: "MARIA01", status: "APPROVED" } }),
+    );
+  });
+
+  it("gives null without a cookie, for a bad or unknown code, and for the buyer's own code", async () => {
+    mocks.findFirst.mockClear();
+    expect(await referringAffiliateId(undefined, "juan")).toBeNull();
+    expect(await referringAffiliateId("not a code", "juan")).toBeNull();
+    expect(mocks.findFirst).not.toHaveBeenCalled();
+    mocks.findFirst.mockResolvedValue(null);
+    expect(await referringAffiliateId("NOPE01", "juan")).toBeNull();
+    mocks.findFirst.mockResolvedValue({ id: "aff-1", userId: "maria" });
+    expect(await referringAffiliateId("MARIA01", "maria")).toBeNull();
   });
 });

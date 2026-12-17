@@ -6,8 +6,11 @@ import {
   deactivateProduct,
   deactivateProducts,
   disconnect,
+  orderMoney,
   paymentState,
   productStock,
+  setAffiliateCode,
+  setAffiliateStatus,
   setMerchantStatus,
   webhookEvents,
 } from "./helpers/db";
@@ -97,6 +100,8 @@ test("paying marks the order paid, reduces stock, locks values and empties the c
     commission_centavos: 0,
     merchant_earning_centavos: 31_539,
   });
+  // US-24: one PENDING merchant earning, no commission.
+  expect(await orderMoney(orderNumber)).toEqual({ affiliate_code: null, earnings: [31_539], commissions: [] });
 
   // US-17: the order is in the history and its detail shows the store and its status.
   await page.getByRole("link", { name: "View order" }).click();
@@ -175,6 +180,8 @@ test("the webhook refuses bad signatures and handles the same event only once", 
   expect(await productStock(productId)).toBe(before - 1);
   expect((await paymentState(orderNumber))[0].status).toBe("PAID");
   expect(await webhookEvents(checkoutId)).toEqual([expect.objectContaining({ status: "PROCESSED" })]);
+  // US-24: the repeated event adds no second earning.
+  expect((await orderMoney(orderNumber)).earnings).toHaveLength(1);
 });
 
 test("the same event delivered twice at the same moment is processed once", async ({ browser, request }) => {
@@ -252,4 +259,68 @@ test("the webhook refuses a body that is too big", async ({ request }) => {
     headers: { "content-type": "application/json", "x-payment-signature": "t=1,v1=00" },
   });
   expect(response.status()).toBe(413);
+});
+
+// ---------------------------------------------------------------- referrals (US-23, US-24)
+
+/** A new approved affiliate with a fresh code, e.g. ZZ483920. */
+async function approvedAffiliate(
+  browser: Browser,
+  local: string,
+): Promise<{ page: Page; email: string; code: string }> {
+  const affiliate = await register(browser, local);
+  const code = `ZZ${String(Math.floor(Math.random() * 1_000_000)).padStart(6, "0")}`;
+  await setAffiliateStatus(affiliate.email, "APPROVED");
+  await setAffiliateCode(affiliate.email, code);
+  return { ...affiliate, code };
+}
+
+/** Opens the product through a referral link; the tracker sends it and drops ?ref from the address bar. */
+async function followLink(page: Page, code: string) {
+  await page.goto(`/products/${PRODUCT.slug}?ref=${code.toLowerCase()}`);
+  await expect(page).toHaveURL(`/products/${PRODUCT.slug}`);
+  await expect.poll(async () => (await page.context().cookies()).find((c) => c.name === "jcb_ref")?.value).toBe(code);
+}
+
+test("a referred order earns the affiliate a pending commission", async ({ browser }) => {
+  const maria = await approvedAffiliate(browser, "ref.affiliate");
+  const { page } = await register(browser, "ref.buyer");
+  await followLink(page, maria.code);
+  const { orderNumber } = await checkoutToPaymentPage(page, 1);
+  await page.getByRole("button", { name: "Pay ₱165.99" }).click();
+  await expect(page.getByRole("heading", { name: "Payment received!" })).toBeVisible();
+
+  // 16,599: fee 5% = 829.95 → 829; commission 10% = 1,659.9 → 1,659; merchant 14,111.
+  expect((await paymentState(orderNumber))[0]).toMatchObject({
+    platform_fee_centavos: 829,
+    commission_centavos: 1_659,
+    merchant_earning_centavos: 14_111,
+  });
+  expect(await orderMoney(orderNumber)).toEqual({
+    affiliate_code: maria.code,
+    earnings: [14_111],
+    commissions: [1_659],
+  });
+});
+
+test("an affiliate buying through their own link earns nothing", async ({ browser }) => {
+  const maria = await approvedAffiliate(browser, "ref.self");
+  await followLink(maria.page, maria.code);
+  const { orderNumber } = await checkoutToPaymentPage(maria.page, 1);
+  await maria.page.getByRole("button", { name: "Pay ₱165.99" }).click();
+  await expect(maria.page.getByRole("heading", { name: "Payment received!" })).toBeVisible();
+  expect(await orderMoney(orderNumber)).toEqual({ affiliate_code: null, earnings: [15_770], commissions: [] });
+});
+
+test("an affiliate suspended before payment earns nothing", async ({ browser }) => {
+  const maria = await approvedAffiliate(browser, "ref.suspended");
+  const { page } = await register(browser, "ref.buyer2");
+  await followLink(page, maria.code);
+  const { orderNumber } = await checkoutToPaymentPage(page, 1);
+  expect((await orderMoney(orderNumber)).affiliate_code).toBe(maria.code);
+
+  await setAffiliateStatus(maria.email, "SUSPENDED");
+  await page.getByRole("button", { name: "Pay ₱165.99" }).click();
+  await expect(page.getByRole("heading", { name: "Payment received!" })).toBeVisible();
+  expect(await orderMoney(orderNumber)).toEqual({ affiliate_code: null, earnings: [15_770], commissions: [] });
 });

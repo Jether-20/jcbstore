@@ -1,7 +1,7 @@
 import "server-only";
 import { createHmac } from "node:crypto";
 import { prisma } from "@/lib/db";
-import { philippineDayStart, shouldRecordClick } from "@/server/domain/referral";
+import { parseRefCode, philippineDayStart, shouldRecordClick } from "@/server/domain/referral";
 
 /**
  * Who clicked, without storing who: the IP and user agent hashed with REFERRAL_HASH_SALT
@@ -65,4 +65,18 @@ export async function recordReferralClick(input: {
       return false;
     });
   return { valid: true, recorded };
+}
+
+/**
+ * The affiliate a checkout is referred by (US-24, docs/04 4.2): the jcb_ref cookie's code, if it is
+ * an approved affiliate's and not the buyer's own. Checked again at payment (BR-10).
+ */
+export async function referringAffiliateId(rawCode: string | undefined, buyerId: string): Promise<string | null> {
+  const code = parseRefCode(rawCode);
+  if (!code) return null;
+  const affiliate = await prisma.affiliateProfile.findFirst({
+    where: { code, status: "APPROVED" },
+    select: { id: true, userId: true },
+  });
+  return affiliate && affiliate.userId !== buyerId ? affiliate.id : null;
 }

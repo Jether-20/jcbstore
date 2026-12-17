@@ -170,6 +170,30 @@ export async function paymentState(orderNumber: string) {
   return rows;
 }
 
+/** Give an e2e affiliate a referral code (US-21 does this on approval). */
+export async function setAffiliateCode(email: string, code: string) {
+  const id = await userId(email);
+  await db().query(`UPDATE affiliate_profiles SET code = $2 WHERE user_id = $1::uuid`, [id, code]);
+}
+
+/** An order's referring affiliate code and its merchant earnings and commissions (US-24). */
+export async function orderMoney(orderNumber: string) {
+  const { rows } = await db().query<{ affiliate_code: string | null; earnings: number[]; commissions: number[] }>(
+    `SELECT a.code AS affiliate_code,
+            COALESCE(array_agg(e.amount_centavos ORDER BY e.id) FILTER (WHERE e.id IS NOT NULL), '{}') AS earnings,
+            COALESCE(array_agg(c.amount_centavos ORDER BY c.id) FILTER (WHERE c.id IS NOT NULL), '{}') AS commissions
+     FROM orders o
+     LEFT JOIN affiliate_profiles a ON a.id = o.affiliate_id
+     JOIN merchant_orders mo ON mo.order_id = o.id
+     LEFT JOIN merchant_earnings e ON e.merchant_order_id = mo.id AND e.status = 'PENDING'
+     LEFT JOIN commissions c ON c.merchant_order_id = mo.id AND c.status = 'PENDING'
+     WHERE o.order_number = $1
+     GROUP BY a.code`,
+    [orderNumber],
+  );
+  return rows[0];
+}
+
 /** Stored payment events for a checkout (US-16). */
 export async function webhookEvents(checkoutId: string) {
   const { rows } = await db().query<{ id: string; type: string; status: string }>(

@@ -169,7 +169,7 @@ erDiagram
 | approvedAt      | DateTime?               |                                       |
 
 - Applying (US-20) happens at `/account/become-affiliate`. Customers and merchants may apply; admins never. Same reapply rule as merchants: `REJECTED` → apply again (same row, back to `PENDING`); `PENDING`, `APPROVED`, `SUSPENDED` → no.
-- Admin review (US-21) at `/admin/affiliates` and `/admin/affiliates/[id]` with the same transitions and guarded update as merchant review.
+- Admin review (US-21) at `/admin/affiliates` and `/admin/affiliates/[id]` with the same transitions, guarded update and audit fields (`reviewedById`, `reviewedAt`) as merchant review; the review dialogs are shared (`components/admin/ReviewActions.tsx`).
 - Code (US-21): created on approval and never changed: first name in capitals (A–Z only, at most 8 letters; `AFF` if none) + the lowest free two-digit number (`MARIA01`, `MARIA02`).
 - Referral links are `?ref=CODE` on any page (no `/r/CODE` route).
 

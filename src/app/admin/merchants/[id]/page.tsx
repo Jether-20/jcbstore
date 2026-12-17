@@ -6,7 +6,7 @@ import { requireAdmin } from "@/server/auth/session";
 import { getMerchantForAdmin } from "@/lib/merchants";
 import { formatDate, parseId } from "@/lib/format";
 import { formatPhMobile } from "@/server/domain/phone";
-import { ReviewButtons } from "../ReviewActions";
+import { ReviewButtons } from "@/components/admin/ReviewActions";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 
@@ -64,8 +64,9 @@ export default async function AdminMerchantPage(props: PageProps<"/admin/merchan
             ))}
           </dl>
           <ReviewButtons
+            kind="merchant"
             id={merchant.id}
-            storeName={merchant.storeName}
+            name={merchant.storeName}
             status={merchant.status}
             seen={merchant.updatedAt.toISOString()}
           />

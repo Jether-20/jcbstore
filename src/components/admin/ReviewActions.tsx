@@ -4,7 +4,9 @@ import { useActionState, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Eye, LoaderCircle, MoreHorizontal } from "lucide-react";
 import { toast } from "sonner";
-import { reviewMerchantAction, type ReviewState } from "./actions";
+import { reviewMerchantAction } from "@/app/admin/merchants/actions";
+import { reviewAffiliateAction } from "@/app/admin/affiliates/actions";
+import type { ReviewState } from "@/lib/review-state";
 import { REASON_MAX, REASON_MIN } from "@/lib/validation/merchant-review";
 import { reviewActionsFor, type MerchantReviewAction, type ProfileStatus } from "@/server/domain/merchant";
 import { cn } from "@/lib/utils";
@@ -27,10 +29,15 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-const COPY: Record<
+export type ReviewServerAction = (prev: ReviewState, formData: FormData) => Promise<ReviewState>;
+
+export type ReviewCopy = Record<
   MerchantReviewAction,
   { label: string; title: string; description: string; danger: boolean; reason: boolean }
-> = {
+>;
+
+/** Dialog text for merchant review (US-07). */
+export const MERCHANT_COPY: ReviewCopy = {
   approve: {
     label: "Approve",
     title: "Approve this merchant?",
@@ -61,10 +68,57 @@ const COPY: Record<
   },
 };
 
+/** Dialog text for affiliate review (US-21). */
+export const AFFILIATE_COPY: ReviewCopy = {
+  approve: {
+    label: "Approve",
+    title: "Approve this affiliate?",
+    description: "They get their referral code and can share links right away.",
+    danger: false,
+    reason: false,
+  },
+  reject: {
+    label: "Reject",
+    title: "Reject this application?",
+    description: "The applicant sees your reason and can update their details and apply again.",
+    danger: true,
+    reason: true,
+  },
+  suspend: {
+    label: "Suspend",
+    title: "Suspend this affiliate?",
+    description: "They lose access to the affiliate dashboard and their links stop earning until reactivated.",
+    danger: true,
+    reason: true,
+  },
+  reactivate: {
+    label: "Reactivate",
+    title: "Reactivate this affiliate?",
+    description: "They can open the affiliate dashboard again and keep the same referral code.",
+    danger: false,
+    reason: false,
+  },
+};
+
+/** What is reviewed: its server action, dialog text, detail page and who reads the reason. */
+const KINDS = {
+  merchant: { review: reviewMerchantAction, copy: MERCHANT_COPY, base: "/admin/merchants" },
+  affiliate: { review: reviewAffiliateAction, copy: AFFILIATE_COPY, base: "/admin/affiliates" },
+} satisfies Record<string, { review: ReviewServerAction; copy: ReviewCopy; base: string }>;
+
+/** The profile being reviewed. `name` is the store name or the affiliate's name. */
+type Props = { kind: keyof typeof KINDS; id: string; name: string; status: ProfileStatus; seen: string };
+type Target = Props & (typeof KINDS)[keyof typeof KINDS] & { who: string; href: string };
+
+const toTarget = (props: Props): Target => ({
+  ...props,
+  ...KINDS[props.kind],
+  who: props.kind,
+  href: `${KINDS[props.kind].base}/${props.id}`,
+});
+
 // docs/05 Buttons: Danger is danger 600 with white text, always behind a confirm dialog.
 const DANGER = "bg-danger-600 text-white hover:bg-danger-600/90";
-
-type Target = { id: string; storeName: string; status: ProfileStatus; seen: string };
 
 function ReviewForm({ target, action, onDone }: { target: Target; action: MerchantReviewAction; onDone: () => void }) {
   // Toasts are shown as soon as the action returns. Every action re-renders the page (the admin
@@ -73,12 +127,12 @@ function ReviewForm({ target, action, onDone }: { target: Target; action: Mercha
   // application changed) also goes to a toast and closes the dialog: the page now shows the
   // current state. Only a reason error stays in the dialog to be fixed.
   const [state, formAction, pending] = useActionState<ReviewState, FormData>(async (prev, formData) => {
-    const result = await reviewMerchantAction(prev, formData);
+    const result = await target.review(prev, formData);
     if (result?.savedAt) toast.success(result.message);
     if (result?.formError) toast.error(result.formError);
     return result;
   }, undefined);
-  const copy = COPY[action];
+  const copy = target.copy[action];
 
   useEffect(() => {
     if (state?.savedAt || state?.formError) onDone();
@@ -108,7 +162,7 @@ function ReviewForm({ target, action, onDone }: { target: Target; action: Mercha
             </p>
           ) : (
             <p id="reason-help" className="text-sm text-muted-foreground">
-              {REASON_MIN} to {REASON_MAX} characters. The merchant sees it.
+              {REASON_MIN} to {REASON_MAX} characters. The {target.who} sees it.
             </p>
           )}
         </div>
@@ -144,9 +198,9 @@ function ReviewDialog({
         {action && (
           <>
             <DialogHeader>
-              <DialogTitle>{COPY[action].title}</DialogTitle>
+              <DialogTitle>{target.copy[action].title}</DialogTitle>
               <DialogDescription>
-                <span className="font-medium text-foreground">{target.storeName}</span>. {COPY[action].description}
+                <span className="font-medium text-foreground">{target.name}</span>. {target.copy[action].description}
               </DialogDescription>
             </DialogHeader>
             {/* Mounted only while open, so it starts fresh each time. */}
@@ -159,7 +213,8 @@ function ReviewDialog({
 }
 
 /** List row: a ghost "⋯" menu with View details and the actions allowed for the status (docs/05 8.8). */
-export function ReviewMenu(target: Target) {
+export function ReviewMenu(props: Props) {
+  const target = toTarget(props);
   const [action, setAction] = useState<MerchantReviewAction | null>(null);
   const onOpenChange = useCallback((open: boolean) => !open && setAction(null), []);
   const actions = reviewActionsFor(target.status);
@@ -167,13 +222,13 @@ export function ReviewMenu(target: Target) {
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" aria-label={`Actions for ${target.storeName}`}>
+          <Button variant="ghost" size="icon" aria-label={`Actions for ${target.name}`}>
             <MoreHorizontal aria-hidden />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem asChild>
-            <Link href={`/admin/merchants/${target.id}`}>
+            <Link href={target.href}>
               <Eye aria-hidden />
               View details
             </Link>
@@ -183,9 +238,9 @@ export function ReviewMenu(target: Target) {
             <DropdownMenuItem
               key={a}
               onSelect={() => setAction(a)}
-              className={cn(COPY[a].danger && "text-danger-800 focus:text-danger-800")}
+              className={cn(target.copy[a].danger && "text-danger-800 focus:text-danger-800")}
             >
-              {COPY[a].label}
+              {target.copy[a].label}
             </DropdownMenuItem>
           ))}
         </DropdownMenuContent>
@@ -196,7 +251,8 @@ export function ReviewMenu(target: Target) {
 }
 
 /** Detail page: the allowed actions as buttons. */
-export function ReviewButtons(target: Target) {
+export function ReviewButtons(props: Props) {
+  const target = toTarget(props);
   const [action, setAction] = useState<MerchantReviewAction | null>(null);
   const onOpenChange = useCallback((open: boolean) => !open && setAction(null), []);
   const actions = reviewActionsFor(target.status);
@@ -204,8 +260,12 @@ export function ReviewButtons(target: Target) {
   return (
     <div className="flex flex-wrap gap-2">
       {actions.map((a) => (
-        <Button key={a} className={cn("h-10 rounded-md px-4", COPY[a].danger && DANGER)} onClick={() => setAction(a)}>
-          {COPY[a].label}
+        <Button
+          key={a}
+          className={cn("h-10 rounded-md px-4", target.copy[a].danger && DANGER)}
+          onClick={() => setAction(a)}
+        >
+          {target.copy[a].label}
         </Button>
       ))}
       <ReviewDialog target={target} action={action} onOpenChange={onOpenChange} />

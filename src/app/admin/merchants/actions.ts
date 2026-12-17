@@ -7,21 +7,9 @@ import { merchantReviewSchema } from "@/lib/validation/merchant-review";
 import { REVIEW_TRANSITIONS, type MerchantReviewAction } from "@/server/domain/merchant";
 import { requireAdmin } from "@/server/auth/session";
 import { statusLabel } from "@/lib/status";
+import type { ReviewState } from "@/lib/review-state";
 
-export type ReviewState =
-  | {
-      /** Shown under the reason field. */
-      reasonError?: string;
-      /** Shown in the dialog. */
-      formError?: string;
-      /** The typed reason, so the dialog keeps it after an error. */
-      reason?: string;
-      /** Set on success; a new value each time, so the dialog shows the toast again. */
-      savedAt?: number;
-      /** Toast text on success. */
-      message?: string;
-    }
-  | undefined;
+export type { ReviewState };
 
 const DONE: Record<MerchantReviewAction, string> = {
   approve: "Merchant approved.",

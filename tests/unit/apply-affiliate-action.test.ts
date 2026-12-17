@@ -80,7 +80,14 @@ describe("applyAsAffiliateAction", () => {
     expect(mocks.create).not.toHaveBeenCalled();
     expect(mocks.updateMany).toHaveBeenCalledWith({
       where: { userId: "user-1", status: "REJECTED" },
-      data: { ...SAVED, status: "PENDING", rejectionReason: null, approvedAt: null },
+      data: {
+        ...SAVED,
+        status: "PENDING",
+        rejectionReason: null,
+        approvedAt: null,
+        reviewedById: null,
+        reviewedAt: null,
+      },
     });
   });
 

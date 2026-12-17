@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { affiliateApplyState, canApply, commissionRanges } from "@/server/domain/affiliate";
+import { affiliateApplyState, canApply, codeBase, commissionRanges, nextReferralCode } from "@/server/domain/affiliate";
 import { affiliateApplicationSchema } from "@/lib/validation/affiliate";
 
 describe("affiliateApplyState (US-20)", () => {
@@ -102,5 +102,45 @@ describe("affiliateApplicationSchema", () => {
     expect(errors({ ...VALID, acceptRules: "yes" })).toEqual({ acceptRules: "Accept the program rules to apply." });
     expect(affiliateApplicationSchema.safeParse({ ...VALID, status: "APPROVED" }).success).toBe(false);
     expect(affiliateApplicationSchema.safeParse({ ...VALID, code: "MARIA01" }).success).toBe(false);
+  });
+});
+
+describe("codeBase (US-21)", () => {
+  it("uses the first name in capitals", () => {
+    expect(codeBase("Maria")).toBe("MARIA");
+  });
+
+  it("removes accents, spaces and other characters", () => {
+    expect(codeBase("José")).toBe("JOSE");
+    expect(codeBase("Ma. Theresa")).toBe("MATHERES");
+    expect(codeBase("Niño-Jun")).toBe("NINOJUN");
+  });
+
+  it("keeps at most 8 letters", () => {
+    expect(codeBase("Christopherson")).toBe("CHRISTOP");
+  });
+
+  it("uses AFF when no letter A–Z is left", () => {
+    expect(codeBase("李")).toBe("AFF");
+    expect(codeBase("")).toBe("AFF");
+  });
+});
+
+describe("nextReferralCode (US-21)", () => {
+  it("starts at 01", () => {
+    expect(nextReferralCode("MARIA", [])).toBe("MARIA01");
+  });
+
+  it("takes the lowest free number", () => {
+    expect(nextReferralCode("MARIA", ["MARIA01", "MARIA02", "MARIA04"])).toBe("MARIA03");
+  });
+
+  it("ignores codes of a longer base", () => {
+    expect(nextReferralCode("ANA", ["ANABEL01", "ANA01"])).toBe("ANA02");
+  });
+
+  it("goes past 99", () => {
+    const taken = Array.from({ length: 99 }, (_, i) => `JUAN${String(i + 1).padStart(2, "0")}`);
+    expect(nextReferralCode("JUAN", taken)).toBe("JUAN100");
   });
 });

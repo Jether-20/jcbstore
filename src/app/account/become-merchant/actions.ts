@@ -70,7 +70,15 @@ export async function applyAsMerchantAction(_prev: ApplicationState, formData: F
       // is still REJECTED is changed, so an admin's decision made meanwhile is never overwritten.
       await prisma.merchantProfile.updateMany({
         where: { userId: user.id, status: "REJECTED" },
-        data: { ...data, status: "PENDING", rejectionReason: null, approvedAt: null },
+        data: {
+          ...data,
+          status: "PENDING",
+          rejectionReason: null,
+          approvedAt: null,
+          // The last decision was about the old application, not this one.
+          reviewedById: null,
+          reviewedAt: null,
+        },
       });
     }
   } catch (err) {

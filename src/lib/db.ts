@@ -16,4 +16,4 @@ function createClient() {
 export const prisma = globalForPrisma.__jcbPrisma ?? createClient();
 if (process.env.NODE_ENV !== "production") globalForPrisma.__jcbPrisma = prisma;
 
-export type { Affiliate, Role, Product, AffiliateStatus, OrderStatus } from "@/generated/prisma/client";
+export type { Role, Product, OrderStatus } from "@/generated/prisma/client";

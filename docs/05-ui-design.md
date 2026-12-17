@@ -255,7 +255,7 @@ Sizes: `sm` (32px), `md` (40px, default), `lg` (48px, checkout). Loading state s
 
 - **Source:** Unsplash or Pexels (free for commercial and portfolio use). Pinterest only for inspiration.
 - **Product images:** 1:1 square, min 800×800, consistent bright natural lighting, plain or soft backgrounds
-- **Hero:** `public/images/hero.webp` — portrait 2:3 (terracotta mug and plate, croissant, rattan, linen, candle). **Split layout:** text left, image right on desktop; image on top (cropped 4:3) on mobile. No text over the image, so no overlay is needed.
+- **Hero:** dark panel (`bg-primary`), text left and a grid of six 4:3 photo tiles right on desktop (3 × 2; 2 columns below `lg`, tiles under the text on mobile). Photos in `public/images/hero/` (`coffee`, `pastries`, `tech`, `bags`, `apparel`, `home`; 1200 × 900 WebP). Each tile is `rounded-xl`, shows a small uppercase label pill (black 60% background, white text) in the bottom-left corner, and links to its category.
 - **Merchant banners:** not in v1.0; merchant identity uses the initials fallback below
 - **Always** `next/image` with proper `sizes`; `alt` = product name
 - **Merchant logos:** optional; fallback is store initials in a primary 100 circle with primary 800 text
@@ -459,3 +459,4 @@ Checkout                                Payment result
 | 1.2     | Dec 13, 2026 | Added the admin categories empty state                                                                                    | US-05                                                      |
 | 1.3     | Dec 17, 2026 | Search bar moved to its own row under the header on every screen size; the mobile search icon is removed                  | Product Owner request                                      |
 | 1.4     | Dec 17, 2026 | Search bar moved out of the header: under it on the page background, scrolls with the page                                | Product Owner request                                      |
+| 1.5     | Dec 17, 2026 | Home hero: six category photo tiles (`public/images/hero/`) instead of emoji tiles; each tile links to its category       | Product Owner request: show real products in the hero      |

@@ -6,6 +6,13 @@ export const REF_COOKIE = "jcb_ref";
 /** At most this many recorded clicks per visitor per Philippine day, across all affiliates (US-23). */
 export const MAX_CLICKS_PER_VISITOR_DAY = 20;
 
+/**
+ * At most this many recorded clicks per IP per Philippine day. The visitor hash includes the user
+ * agent, which a script can change on every request; this cap holds whatever it sends. High
+ * enough for many people behind one shared network.
+ */
+export const MAX_CLICKS_PER_IP_DAY = 100;
+
 // Codes are made by nextReferralCode: 1–8 letters, then two or more digits (MARIA01).
 const CODE_SHAPE = /^[A-Z]{1,8}\d{2,6}$/;
 

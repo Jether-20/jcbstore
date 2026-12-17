@@ -21,6 +21,13 @@ class CannotApplyPayment extends Error {}
 const isUniqueViolation = (err: unknown) =>
   typeof err === "object" && err !== null && "code" in err && (err as { code: unknown }).code === "P2002";
 
+/**
+ * A second delivery of an event stored at the same moment: the unique id of `webhook_events`.
+ * Any other unique clash (an earning or a commission) is a real failure, stored and retried.
+ */
+const isDuplicateEvent = (err: unknown) =>
+  isUniqueViolation(err) && (err as { meta?: { modelName?: unknown } }).meta?.modelName === "WebhookEvent";
+
 /** The secret every payment event is signed with. Missing is a setup error. */
 export function webhookSecret(): string {
   const secret = process.env.PAYMENT_WEBHOOK_SECRET;
@@ -74,7 +81,7 @@ export async function handlePaymentWebhook(
     return { status: 200, result: outcome };
   } catch (err) {
     // A second delivery of an event that is being stored right now: the first one wins.
-    if (isUniqueViolation(err)) return { status: 200, result: "duplicate" };
+    if (isDuplicateEvent(err)) return { status: 200, result: "duplicate" };
     const message = err instanceof CannotApplyPayment ? err.message : "Processing failed";
     console.error(`payment webhook: event ${event.id} failed`, err);
     await storeFailed(event, message).catch((e) =>

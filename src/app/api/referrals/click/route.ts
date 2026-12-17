@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { REF_COOKIE, landingPath, parseRefCode } from "@/server/domain/referral";
-import { recordReferralClick, visitorHash } from "@/server/services/referrals";
+import { ipHash, recordReferralClick, visitorHash } from "@/server/services/referrals";
 import { clientIp } from "@/server/services/login-throttle";
 import { getSettings } from "@/lib/settings";
 
@@ -12,8 +12,9 @@ const NO_CONTENT = () => new Response(null, { status: 204, headers: { "Cache-Con
 /**
  * POST /api/referrals/click { code, path } (US-23, docs/04 4.2). Sent by ReferralTracker when a
  * page opens with `?ref=CODE`. A valid code of an approved affiliate is recorded (within the
- * visitor's daily limit) and saved in the jcb_ref cookie; the newest valid code wins. The answer
- * is always 204, so it does not tell which codes exist.
+ * daily limits) and saved in the jcb_ref cookie; the newest valid code wins, and an invalid code
+ * never replaces a valid one. The answer is always 204; the cookie does show which codes are
+ * approved, which is accepted, as codes are meant to be shared.
  */
 export async function POST(request: Request) {
   // Only pages of this site send clicks. Browsers always set Origin on a cross-site POST.
@@ -30,9 +31,11 @@ export async function POST(request: Request) {
   if (!code) return NO_CONTENT();
 
   try {
+    const ip = clientIp(request.headers);
     const result = await recordReferralClick({
       code,
-      visitor: visitorHash(clientIp(request.headers), request.headers.get("user-agent")),
+      visitor: visitorHash(ip, request.headers.get("user-agent")),
+      ip: ipHash(ip),
       path: landingPath(body.path),
     });
     if (result.valid) {

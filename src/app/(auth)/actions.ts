@@ -1,6 +1,6 @@
 "use server";
 
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { APIError } from "better-auth/api";
 import { auth } from "@/lib/auth";
@@ -8,6 +8,7 @@ import { moveGuestCartToAccount } from "@/lib/cart";
 import { loginSchema, registerSchema, type RegisterField } from "@/lib/validation/auth";
 import { formFields } from "@/lib/validation/form-data";
 import { fullName, namesFromEmail } from "@/server/domain/names";
+import { REF_COOKIE } from "@/server/domain/referral";
 import { minutesUntil } from "@/server/domain/login-throttle";
 import { clientIp, finishLogin, reserveLogin, throttleKeys, type LoginGate } from "@/server/services/login-throttle";
 
@@ -153,5 +154,7 @@ export async function logoutAction() {
   // Deletes the session in the database and clears the auth cookies (also the 5-minute cookie
   // cache). Safe to call with no session. Server actions reject cross-site posts (Origin check).
   await auth.api.signOut({ headers: await headers() });
+  // On a shared browser the next person's orders must not be credited to this visit's referral.
+  (await cookies()).delete(REF_COOKIE);
   redirect("/");
 }

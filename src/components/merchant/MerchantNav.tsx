@@ -3,15 +3,16 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowLeftRight, LayoutDashboard, Menu, Package } from "lucide-react";
+import { ArrowLeftRight, ClipboardList, LayoutDashboard, Menu, Package } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 
-// docs/05 8.6: Dashboard, Products, Orders, Earnings, Store. The last three come with their stories.
+// docs/05 8.6: Dashboard, Products, Orders, Earnings, Store. Earnings and Store come with their stories.
 const ITEMS = [
   { href: "/merchant", label: "Dashboard", icon: LayoutDashboard },
   { href: "/merchant/products", label: "Products", icon: Package },
+  { href: "/merchant/orders", label: "Orders", icon: ClipboardList },
 ];
 
 function NavLinks({ onNavigate, isAffiliate }: { onNavigate?: () => void; isAffiliate: boolean }) {

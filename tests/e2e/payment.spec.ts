@@ -24,6 +24,7 @@ const PASSWORD = "secret123";
 const RUN = `zz${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
 
 let productId: string;
+let merchantPage: Page;
 let hiddenLaterId: string;
 const PRODUCT = { name: `Zz ${RUN} Ensaymada`, slug: `${RUN}-ensaymada`, priceCentavos: 16_599, stock: 10 };
 const HIDDEN_LATER = { name: `Zz ${RUN} Pandesal`, slug: `${RUN}-pandesal`, priceCentavos: 5_000, stock: 10 };
@@ -49,10 +50,12 @@ test.beforeAll(async ({ browser }) => {
   const categoryId = await createCategory(`Zz ${RUN} Bread`, `${RUN}-bread`);
   productId = await createProduct(merchant.email, { ...PRODUCT, categoryId });
   hiddenLaterId = await createProduct(merchant.email, { ...HIDDEN_LATER, categoryId });
-  await merchant.page.context().close();
+  // Kept logged in for the fulfillment test (US-27).
+  merchantPage = merchant.page;
 });
 
 test.afterAll(async () => {
+  await merchantPage?.context().close();
   await deactivateProducts(RUN);
   await disconnect();
 });
@@ -340,4 +343,45 @@ test("an affiliate suspended before payment earns nothing", async ({ browser }) 
   await page.getByRole("button", { name: "Pay ₱165.99" }).click();
   await expect(page.getByRole("heading", { name: "Payment received!" })).toBeVisible();
   expect(await orderMoney(orderNumber)).toEqual({ affiliate_code: null, earnings: [15_770], commissions: [] });
+});
+
+// ---------------------------------------------------------------- fulfillment (US-27)
+
+test("the merchant ships and delivers a paid order; other stores cannot open it", async ({ browser }) => {
+  const { page } = await register(browser, "ship.buyer");
+  const { orderNumber } = await checkoutToPaymentPage(page, 1);
+  await page.getByRole("button", { name: "Pay ₱165.99" }).click();
+  await expect(page.getByRole("heading", { name: "Payment received!" })).toBeVisible();
+
+  await merchantPage.goto("/merchant/orders");
+  await expect(merchantPage.getByRole("link", { name: "Orders", exact: true })).toHaveAttribute("aria-current", "page");
+  await merchantPage
+    .getByRole("link", { name: `View order ${orderNumber}` })
+    .first()
+    .click();
+  await expect(merchantPage.getByRole("heading", { name: `Order ${orderNumber}` })).toBeVisible();
+  await expect(merchantPage.getByText("123 Rizal St., Brgy. Lahug, Cebu City")).toBeVisible();
+  await expect(merchantPage.getByText("0917 123 4567")).toBeVisible();
+  const detailUrl = merchantPage.url();
+
+  await merchantPage.getByRole("button", { name: "Mark as shipped" }).click();
+  await expect(merchantPage.getByText("Marked as shipped.")).toBeVisible();
+  await expect(merchantPage.getByText(/^Shipped /)).toBeVisible();
+
+  await merchantPage.getByRole("button", { name: "Mark as delivered" }).click();
+  await merchantPage.getByRole("dialog").getByRole("button", { name: "Mark as delivered" }).click();
+  await expect(merchantPage.getByText(/Marked as delivered/)).toBeVisible();
+  await expect(merchantPage.getByText(/^Delivered /)).toBeVisible();
+  await expect(merchantPage.getByRole("button", { name: /Mark as/ })).toHaveCount(0);
+
+  // The customer sees it delivered.
+  await page.goto(`/account/orders/${orderNumber}`);
+  await expect(page.getByRole("region", { name: /^E2E Store/ }).getByText("Delivered")).toBeVisible();
+
+  // Another approved merchant gets "not found".
+  const other = await register(browser, "ship.other");
+  await setMerchantStatus(other.email, "APPROVED");
+  await other.page.goto(new URL(detailUrl).pathname);
+  await expect(other.page.getByText("This page could not be found.")).toBeVisible();
+  await expect(other.page.getByText("123 Rizal St., Brgy. Lahug, Cebu City")).toHaveCount(0);
 });

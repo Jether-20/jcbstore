@@ -52,6 +52,12 @@ If the sprint runs late, the Should stories (US-35, 36, 37, 38, 39) move to Spri
 
 ## Daily Notes
 
+**December 19: security review of US-27.** No Critical or High findings.
+
+- Medium, fixed: the merchant alone decides "delivered", which starts the return window. Delivered now needs 24 hours after shipped; US-29 shows the shipped and delivered dates and flags fast deliveries (Product Owner decision).
+- Low, fixed: a refunded order hides the customer's address and phone from the merchant.
+- Low, for US-32: the refund must set every merchant order of the order to `REFUNDED` in the same transaction (no status condition), so a merchant's "ship" or "deliver" running at that moment cannot win; add a test for refund and advance at the same time.
+
 ## Review
 
 ## Retrospective

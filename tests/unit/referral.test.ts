@@ -1,0 +1,145 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { MAX_CLICKS_PER_VISITOR_DAY, landingPath, parseRefCode, philippineDayStart } from "@/server/domain/referral";
+
+const mocks = vi.hoisted(() => ({
+  findFirst: vi.fn(),
+  count: vi.fn(),
+  create: vi.fn(),
+  executeRaw: vi.fn(),
+}));
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/db", () => {
+  const tx = {
+    $executeRaw: mocks.executeRaw,
+    referralClick: { count: mocks.count, create: mocks.create },
+  };
+  return {
+    prisma: {
+      affiliateProfile: { findFirst: mocks.findFirst },
+      $transaction: (fn: (t: typeof tx) => unknown) => fn(tx),
+    },
+  };
+});
+const { recordReferralClick, visitorHash } = await import("@/server/services/referrals");
+
+describe("parseRefCode (US-23)", () => {
+  it("accepts a code and uppercases it", () => {
+    expect(parseRefCode("MARIA01")).toBe("MARIA01");
+    expect(parseRefCode(" maria01 ")).toBe("MARIA01");
+    expect(parseRefCode("AFF123")).toBe("AFF123");
+  });
+
+  it("rejects anything that is not a code", () => {
+    for (const raw of ["", "MARIA", "01", "MARIA1", "MARIA-01", "ABCDEFGHI01", "MARIA01'", "<b>01", 42, null]) {
+      expect(parseRefCode(raw)).toBeNull();
+    }
+    expect(parseRefCode(`A${"1".repeat(40)}`)).toBeNull();
+  });
+});
+
+describe("landingPath (US-23)", () => {
+  it("keeps a path on this site without its query", () => {
+    expect(landingPath("/products/ube-cheesecake")).toBe("/products/ube-cheesecake");
+    expect(landingPath("/products?category=coffee&ref=X01")).toBe("/products");
+    expect(landingPath("/#top")).toBe("/");
+  });
+
+  it("refuses other sites and odd values", () => {
+    for (const raw of ["https://evil.example/", "//evil.example", "products", "/a\\b", "/a\nb", 5, undefined]) {
+      expect(landingPath(raw)).toBe("/");
+    }
+  });
+
+  it("caps the length", () => {
+    expect(landingPath(`/${"a".repeat(500)}`)).toHaveLength(200);
+  });
+});
+
+describe("philippineDayStart (US-23)", () => {
+  it("is midnight in Manila (16:00 UTC the day before)", () => {
+    expect(philippineDayStart(new Date("2026-12-18T05:00:00Z"))).toEqual(new Date("2026-12-17T16:00:00Z"));
+  });
+
+  it("starts a new day at Manila midnight, not UTC midnight", () => {
+    expect(philippineDayStart(new Date("2026-12-18T15:59:59Z"))).toEqual(new Date("2026-12-17T16:00:00Z"));
+    expect(philippineDayStart(new Date("2026-12-18T16:00:00Z"))).toEqual(new Date("2026-12-18T16:00:00Z"));
+  });
+});
+
+describe("visitorHash (US-23)", () => {
+  beforeEach(() => vi.stubEnv("REFERRAL_HASH_SALT", "s".repeat(64)));
+
+  it("is the same for the same visitor and differs otherwise", () => {
+    const a = visitorHash("203.0.113.5", "Firefox");
+    expect(a).toMatch(/^[0-9a-f]{64}$/);
+    expect(a).not.toContain("203.0.113.5");
+    expect(visitorHash("203.0.113.5", "Firefox")).toBe(a);
+    expect(visitorHash("203.0.113.6", "Firefox")).not.toBe(a);
+    expect(visitorHash("203.0.113.5", "Chrome")).not.toBe(a);
+  });
+
+  it("depends on the salt", () => {
+    const a = visitorHash("203.0.113.5", "Firefox");
+    vi.stubEnv("REFERRAL_HASH_SALT", "t".repeat(64));
+    expect(visitorHash("203.0.113.5", "Firefox")).not.toBe(a);
+  });
+
+  it("refuses to run without a salt", () => {
+    vi.stubEnv("REFERRAL_HASH_SALT", "");
+    expect(() => visitorHash("203.0.113.5", "Firefox")).toThrow("REFERRAL_HASH_SALT is not set");
+  });
+});
+
+describe("recordReferralClick (US-23)", () => {
+  const input = { code: "MARIA01", visitor: "v".repeat(64), path: "/", now: new Date("2026-12-18T05:00:00Z") };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.findFirst.mockResolvedValue({ id: "aff-1" });
+    mocks.count.mockResolvedValue(0);
+    mocks.create.mockResolvedValue({});
+  });
+
+  it("ignores a code that is not an approved affiliate's", async () => {
+    mocks.findFirst.mockResolvedValue(null);
+    expect(await recordReferralClick(input)).toEqual({ valid: false });
+    expect(mocks.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { code: "MARIA01", status: "APPROVED" } }),
+    );
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+
+  it("records a click of an approved affiliate", async () => {
+    expect(await recordReferralClick(input)).toEqual({ valid: true, recorded: true });
+    expect(mocks.executeRaw).toHaveBeenCalled();
+    expect(mocks.count).toHaveBeenCalledWith({
+      where: { visitorHash: input.visitor, createdAt: { gte: new Date("2026-12-17T16:00:00Z") } },
+    });
+    expect(mocks.create).toHaveBeenCalledWith({
+      data: { affiliateId: "aff-1", visitorHash: input.visitor, landingPath: "/" },
+    });
+  });
+
+  it("stops recording after 20 clicks a day but the code stays valid", async () => {
+    mocks.count.mockResolvedValue(MAX_CLICKS_PER_VISITOR_DAY - 1);
+    expect(await recordReferralClick(input)).toEqual({ valid: true, recorded: true });
+    mocks.count.mockResolvedValue(MAX_CLICKS_PER_VISITOR_DAY);
+    mocks.create.mockClear();
+    expect(await recordReferralClick(input)).toEqual({ valid: true, recorded: false });
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("recordReferralClick when the database write fails (US-23)", () => {
+  it("keeps the code valid so the cookie is still set", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.findFirst.mockResolvedValue({ id: "aff-1" });
+    mocks.executeRaw.mockRejectedValueOnce(new Error("Unable to start a transaction in the given time."));
+    const result = await recordReferralClick({ code: "MARIA01", visitor: "v".repeat(64), path: "/" });
+    expect(result).toEqual({ valid: true, recorded: false });
+    expect(console.error).toHaveBeenCalledWith(
+      "Referral click not recorded",
+      "Unable to start a transaction in the given time.",
+    );
+  });
+});

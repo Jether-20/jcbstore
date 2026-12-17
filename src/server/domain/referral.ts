@@ -1,0 +1,40 @@
+// Referral click rules (US-23, docs/04 4.2). Pure functions: no database, no request.
+
+/** The cookie that remembers the last valid referral code. */
+export const REF_COOKIE = "jcb_ref";
+
+/** At most this many recorded clicks per visitor per Philippine day, across all affiliates (US-23). */
+export const MAX_CLICKS_PER_VISITOR_DAY = 20;
+
+// Codes are made by nextReferralCode: 1–8 letters, then two or more digits (MARIA01).
+const CODE_SHAPE = /^[A-Z]{1,8}\d{2,6}$/;
+
+/** A `?ref=` value as a referral code (uppercased, trimmed), or null when it cannot be one. */
+export function parseRefCode(raw: unknown): string | null {
+  if (typeof raw !== "string" || raw.length > 32) return null;
+  const code = raw.trim().toUpperCase();
+  return CODE_SHAPE.test(code) ? code : null;
+}
+
+const MAX_PATH = 200;
+
+/**
+ * The page a click landed on, kept for the affiliate's stats: an absolute path on this site
+ * without its query or hash, at most 200 characters. Anything else becomes "/".
+ */
+export function landingPath(raw: unknown): string {
+  if (typeof raw !== "string" || !raw.startsWith("/") || raw.startsWith("//")) return "/";
+  const path = raw.split(/[?#]/)[0];
+  // Control characters and backslashes have no place in a path of this site.
+  if (/[\u0000-\u001f\u007f\\]/.test(path)) return "/";
+  return path.slice(0, MAX_PATH);
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const MANILA_OFFSET_MS = 8 * 60 * 60 * 1000; // UTC+8, no daylight saving
+
+/** When the current Philippine day began (midnight in Manila), as a UTC instant. */
+export function philippineDayStart(now: Date): Date {
+  const local = now.getTime() + MANILA_OFFSET_MS;
+  return new Date(local - (local % DAY_MS) - MANILA_OFFSET_MS);
+}

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Header } from "@/components/Header";
+import { ReferralTracker } from "@/components/ReferralTracker";
 import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
 
@@ -29,6 +31,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <p>JCBSTORE · Portfolio demo — no real payments are processed.</p>
         </footer>
         <Toaster />
+        <Suspense fallback={null}>
+          <ReferralTracker />
+        </Suspense>
       </body>
     </html>
   );

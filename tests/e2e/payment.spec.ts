@@ -301,6 +301,23 @@ test("a referred order earns the affiliate a pending commission", async ({ brows
     earnings: [14_111],
     commissions: [1_659],
   });
+  // US-25: Maria's dashboard shows the click, the order and the commission.
+  await maria.page.goto("/affiliate/dashboard");
+  const stat = (label: string) =>
+    maria.page.locator("[data-slot=card]").filter({ has: maria.page.getByText(label, { exact: true }) });
+  await expect(stat("Clicks")).toContainText("1");
+  await expect(stat("Referred orders")).toContainText("1");
+  await expect(stat("Conversion rate")).toContainText("100%");
+  await expect(stat("Pending")).toContainText("₱16.59");
+  const row = maria.page.getByRole("row", { name: new RegExp(PRODUCT.name) });
+  await expect(row).toContainText("₱16.59");
+  await expect(row).toContainText("Pending");
+
+  // Another affiliate sees none of it.
+  const other = await approvedAffiliate(browser, "ref.other");
+  await other.page.goto("/affiliate/dashboard");
+  await expect(other.page.getByText("No commissions yet. Share your link to start earning.")).toBeVisible();
+  await expect(other.page.getByText(PRODUCT.name)).toHaveCount(0);
 });
 
 test("an affiliate buying through their own link earns nothing", async ({ browser }) => {

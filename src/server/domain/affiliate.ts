@@ -81,3 +81,30 @@ export function referralLink(origin: string, path: string, code: string): string
 export function commissionPerUnit(priceCentavos: number, commissionRateBps: number): number {
   return Math.floor((priceCentavos * commissionRateBps) / 10_000);
 }
+
+// ---------------------------------------------------------------- dashboard (US-25)
+
+/**
+ * Referred orders ÷ clicks as a percentage with one decimal, e.g. "4.8%"; "0%" with no clicks.
+ * Orders can outnumber recorded clicks (a cookie buys more than once), so it may pass 100%.
+ */
+export function conversionRate(orders: number, clicks: number): string {
+  if (clicks <= 0 || orders <= 0) return "0%";
+  const tenths = Math.round((orders / clicks) * 1000);
+  return `${tenths % 10 === 0 ? tenths / 10 : (tenths / 10).toFixed(1)}%`;
+}
+
+/** A commission's merchant order as one line: its first product and "+ N more" (US-25). */
+export function productSummary(firstProduct: string | undefined, itemCount: number): string {
+  if (!firstProduct) return "—";
+  return itemCount > 1 ? `${firstProduct} + ${itemCount - 1} more` : firstProduct;
+}
+
+export type EarningTotals = Record<"PENDING" | "APPROVED" | "PAID" | "REVERSED", number>;
+
+/** Commission totals by status from grouped rows; missing statuses are 0. */
+export function earningTotals(rows: { status: keyof EarningTotals; amountCentavos: number | null }[]): EarningTotals {
+  const totals: EarningTotals = { PENDING: 0, APPROVED: 0, PAID: 0, REVERSED: 0 };
+  for (const row of rows) totals[row.status] += row.amountCentavos ?? 0;
+  return totals;
+}

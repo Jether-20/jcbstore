@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { nextStatus, parseOrderTab } from "@/server/domain/fulfillment";
+import { deliveredNotBefore, nextStatus, parseOrderTab } from "@/server/domain/fulfillment";
 
 describe("nextStatus (US-27)", () => {
   it("moves forward one step at a time", () => {
@@ -41,11 +41,18 @@ describe("advanceMerchantOrder (US-27)", () => {
     });
   });
 
-  it("delivers a shipped order and saves the delivered date", async () => {
+  it("delivers an order shipped 24+ hours ago and saves the delivered date", async () => {
     expect(await advanceMerchantOrder("m1", "mo1", "SHIPPED", NOW)).toBe("DELIVERED");
-    expect(mocks.updateMany).toHaveBeenCalledWith(
-      expect.objectContaining({ data: { status: "DELIVERED", deliveredAt: NOW } }),
-    );
+    expect(mocks.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: "mo1",
+        merchantId: "m1",
+        status: "SHIPPED",
+        order: { status: "PAID" },
+        shippedAt: { lte: new Date("2026-12-18T03:00:00Z") },
+      },
+      data: { status: "DELIVERED", deliveredAt: NOW },
+    });
   });
 
   it("changes nothing when the order moved on, is another store's, or was refunded", async () => {
@@ -56,5 +63,21 @@ describe("advanceMerchantOrder (US-27)", () => {
   it("refuses a status with no next step without touching the database", async () => {
     expect(await advanceMerchantOrder("m1", "mo1", "DELIVERED", NOW)).toBeNull();
     expect(mocks.updateMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("deliveredNotBefore (US-27 security review)", () => {
+  const shipped = new Date("2026-12-19T03:00:00Z");
+
+  it("is 24 hours after shipping while that is still ahead", () => {
+    expect(deliveredNotBefore("SHIPPED", shipped, new Date("2026-12-19T20:00:00Z"))).toEqual(
+      new Date("2026-12-20T03:00:00Z"),
+    );
+  });
+
+  it("is null once 24 hours have passed, or when the order is not shipped", () => {
+    expect(deliveredNotBefore("SHIPPED", shipped, new Date("2026-12-20T03:00:00Z"))).toBeNull();
+    expect(deliveredNotBefore("TO_SHIP", null)).toBeNull();
+    expect(deliveredNotBefore("DELIVERED", shipped, new Date("2026-12-19T04:00:00Z"))).toBeNull();
   });
 });

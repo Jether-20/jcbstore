@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/db";
-import { ORDER_TABS, nextStatus, type OrderTab } from "@/server/domain/fulfillment";
+import { MIN_HOURS_SHIPPED_TO_DELIVERED, ORDER_TABS, nextStatus, type OrderTab } from "@/server/domain/fulfillment";
 
 /** Merchant order lists show 10 per page (US-27). */
 export const MERCHANT_ORDERS_PER_PAGE = 10;
@@ -69,14 +69,22 @@ export function getMerchantOrder(merchantId: string, id: string) {
 /**
  * Moves a merchant order one step forward (US-27, docs/04 4.5), only if it is still in the status
  * the merchant saw (two tabs at once: the first change wins), belongs to this merchant and its order
- * is still PAID (a refunded order never moves). Saves the shipped or delivered date. Returns the new
- * status, or null when nothing changed.
+ * is still PAID (a refunded order never moves). Delivered needs the order shipped at least 24 hours
+ * ago. Saves the shipped or delivered date. Returns the new status, or null when nothing changed.
  */
 export async function advanceMerchantOrder(merchantId: string, id: string, from: string, now = new Date()) {
   const to = nextStatus(from);
   if (!to) return null;
   const { count } = await prisma.merchantOrder.updateMany({
-    where: { id, merchantId, status: from as "TO_SHIP" | "SHIPPED", order: { status: "PAID" } },
+    where: {
+      id,
+      merchantId,
+      status: from as "TO_SHIP" | "SHIPPED",
+      order: { status: "PAID" },
+      ...(to === "DELIVERED" && {
+        shippedAt: { lte: new Date(now.getTime() - MIN_HOURS_SHIPPED_TO_DELIVERED * 60 * 60 * 1000) },
+      }),
+    },
     data: to === "SHIPPED" ? { status: to, shippedAt: now } : { status: to, deliveredAt: now },
   });
   return count === 1 ? to : null;

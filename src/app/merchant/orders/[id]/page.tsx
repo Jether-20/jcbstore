@@ -7,6 +7,7 @@ import { requireMerchant } from "@/server/auth/session";
 import { formatPeso } from "@/server/domain/money";
 import { formatPhMobile } from "@/server/domain/phone";
 import { getMerchantOrder } from "@/server/services/merchant-orders";
+import { deliveredNotBefore } from "@/server/domain/fulfillment";
 import { StatusBadge } from "@/components/StatusBadge";
 import { AdvanceButton } from "./AdvanceButton";
 
@@ -23,6 +24,11 @@ export default async function MerchantOrderPage(props: PageProps<"/merchant/orde
   if (!mo) notFound();
 
   const { order } = mo;
+  // Rendered per request: the button opens once 24 hours have passed since shipping.
+  const readyAt = deliveredNotBefore(mo.status, mo.shippedAt);
+  const notBefore = readyAt ? formatDateTime(readyAt) : null;
+  // A refunded order is not shipped any more: its address and phone are not shown (security review).
+  const showContact = mo.status !== "REFUNDED";
   const timeline = [
     order.paidAt && `Paid ${formatDateTime(order.paidAt)}`,
     mo.shippedAt && `Shipped ${formatDateTime(mo.shippedAt)}`,
@@ -52,7 +58,9 @@ export default async function MerchantOrderPage(props: PageProps<"/merchant/orde
         </div>
         <div className="flex items-center gap-3">
           <StatusBadge status={mo.status} />
-          {(mo.status === "TO_SHIP" || mo.status === "SHIPPED") && <AdvanceButton id={mo.id} from={mo.status} />}
+          {(mo.status === "TO_SHIP" || mo.status === "SHIPPED") && (
+            <AdvanceButton id={mo.id} from={mo.status} notBefore={notBefore} />
+          )}
         </div>
       </div>
 
@@ -85,8 +93,14 @@ export default async function MerchantOrderPage(props: PageProps<"/merchant/orde
             Ship to
           </h2>
           <p className="text-neutral-900">{order.shippingName}</p>
-          <p className="whitespace-pre-line text-neutral-700">{order.shippingAddress}</p>
-          <p className="text-neutral-700 tabular-nums">{formatPhMobile(order.shippingPhone)}</p>
+          {showContact ? (
+            <>
+              <p className="whitespace-pre-line text-neutral-700">{order.shippingAddress}</p>
+              <p className="text-neutral-700 tabular-nums">{formatPhMobile(order.shippingPhone)}</p>
+            </>
+          ) : (
+            <p className="text-sm text-neutral-600">The address and phone are hidden: this order was refunded.</p>
+          )}
         </section>
       </div>
     </div>

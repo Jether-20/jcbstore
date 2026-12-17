@@ -404,6 +404,8 @@
 - `/merchant/orders/[id]`: customer shipping details (name, address, phone) and items; only my own merchant orders (another store's is "not found")
 - Status moves only forward: `TO_SHIP` → `SHIPPED` → `DELIVERED`, one step per click, with a confirm for Delivered
 - The shipped and delivered dates are saved (delivered starts the 7-day return window)
+- Delivered can be set only 24 hours or more after shipped (the button shows when it opens)
+- A refunded order hides the customer's address and phone
 - Two tabs changing the same order at once: only the first change counts
 - The merchant sidebar gets Orders (docs/05 8.6)
 
@@ -418,6 +420,7 @@
 - `/admin/earnings` lists pending earnings and commissions of merchant orders delivered `returnWindowDays` (7) or more days ago, oldest first
 - Admin approves one, or all listed, at once; each becomes `APPROVED` with the approval date
 - Items still in the window, of refunded orders, or no longer `PENDING` cannot be approved (checked again on the server)
+- Each row shows the shipped and delivered dates; a merchant order delivered within 48 hours of being shipped is flagged for a closer look
 - The admin sidebar gets Earnings
 
 **US-30** — _As a merchant or affiliate, I want to request a payout, so that I receive my money._

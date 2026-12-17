@@ -194,6 +194,15 @@ export async function orderMoney(orderNumber: string) {
   return rows[0];
 }
 
+/** Pretend an order's merchant orders were shipped `hours` ago (US-27: delivered needs 24 hours). */
+export async function backdateShipped(orderNumber: string, hours: number) {
+  await db().query(
+    `UPDATE merchant_orders SET shipped_at = now() - make_interval(hours => $2)
+     WHERE order_id = (SELECT id FROM orders WHERE order_number = $1) AND status = 'SHIPPED'`,
+    [orderNumber, hours],
+  );
+}
+
 /** Stored payment events for a checkout (US-16). */
 export async function webhookEvents(checkoutId: string) {
   const { rows } = await db().query<{ id: string; type: string; status: string }>(

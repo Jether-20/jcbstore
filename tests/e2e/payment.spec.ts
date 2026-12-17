@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import {
   createCategory,
+  backdateShipped,
   createProduct,
   deactivateProduct,
   deactivateProducts,
@@ -368,6 +369,11 @@ test("the merchant ships and delivers a paid order; other stores cannot open it"
   await expect(merchantPage.getByText("Marked as shipped.")).toBeVisible();
   await expect(merchantPage.getByText(/^Shipped /)).toBeVisible();
 
+  // Delivered opens 24 hours after shipping.
+  await expect(merchantPage.getByRole("button", { name: "Mark as delivered" })).toBeDisabled();
+  await expect(merchantPage.getByText(/^Available from /)).toBeVisible();
+  await backdateShipped(orderNumber, 25);
+  await merchantPage.reload();
   await merchantPage.getByRole("button", { name: "Mark as delivered" }).click();
   await merchantPage.getByRole("dialog").getByRole("button", { name: "Mark as delivered" }).click();
   await expect(merchantPage.getByText(/Marked as delivered/)).toBeVisible();

@@ -19,7 +19,16 @@ import {
  * The one next step for a merchant order (US-27): "Mark as shipped" at once, "Mark as delivered"
  * after a confirm, because delivery starts the return window and cannot be undone.
  */
-export function AdvanceButton({ id, from }: { id: string; from: "TO_SHIP" | "SHIPPED" }) {
+export function AdvanceButton({
+  id,
+  from,
+  notBefore,
+}: {
+  id: string;
+  from: "TO_SHIP" | "SHIPPED";
+  /** Delivered: when it becomes possible (24 hours after shipping), as text; null when it is now. */
+  notBefore?: string | null;
+}) {
   const [open, setOpen] = useState(false);
   const [, formAction, pending] = useActionState<AdvanceState, FormData>(async (prev, formData) => {
     const result = await advanceOrderAction(prev, formData);
@@ -45,6 +54,20 @@ export function AdvanceButton({ id, from }: { id: string; from: "TO_SHIP" | "SHI
           Mark as shipped
         </Button>
       </form>
+    );
+  }
+
+  if (notBefore) {
+    return (
+      <div className="flex flex-col items-end gap-1">
+        <Button disabled aria-describedby="deliver-hint">
+          <PackageCheck aria-hidden />
+          Mark as delivered
+        </Button>
+        <p id="deliver-hint" className="text-sm text-neutral-600">
+          Available from {notBefore}
+        </p>
+      </div>
     );
   }
 

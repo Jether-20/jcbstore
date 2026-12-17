@@ -441,7 +441,7 @@ stateDiagram-v2
 
 `AWAITING_PAYMENT` → `TO_SHIP` → `SHIPPED` → `DELIVERED`
 Side exits: `CANCELLED` (payment failed), `REFUNDED` (admin refund).
-Status only moves forward; the merchant cannot skip or go back.
+Status only moves forward; the merchant cannot skip or go back. `DELIVERED` needs `shippedAt` at least 24 hours earlier, so a merchant cannot start the return window the moment an order is paid (US-27 security review). Merchants update only their own merchant orders of a `PAID` order, with the status they saw as a guard (`advanceMerchantOrder`).
 
 ---
 

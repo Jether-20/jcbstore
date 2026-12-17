@@ -10,7 +10,7 @@ export type AdvanceState = { ok?: true; message?: string; error?: string } | und
 
 const schema = z.object({ id: z.uuid(), from: z.enum(["TO_SHIP", "SHIPPED"]) }).strict();
 
-const STALE = "This order changed since you opened it. Refresh the page to see its status.";
+const STALE = "This order changed since you opened it, or cannot be marked delivered yet. Refresh the page.";
 const DONE = { SHIPPED: "Marked as shipped.", DELIVERED: "Marked as delivered. The return window starts now." };
 
 /**

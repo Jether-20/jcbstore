@@ -289,19 +289,50 @@
 
 ---
 
-## Sprint 3 — Affiliate Program (Dec 25 – Dec 31)
+## Sprint 3 — Affiliate Program (Dec 18 – Dec 24)
 
 **Sprint goal:** Affiliates can share links, and referred paid orders create correct commissions.
 
-| ID    | Story                                             | Refs                                               | Pri | Pts |
-| ----- | ------------------------------------------------- | -------------------------------------------------- | --- | --- |
-| US-20 | Customer applies as affiliate                     | FR-AFF-01, 02                                      | M   | 2   |
-| US-21 | Admin approves, rejects, or suspends affiliates   | FR-ADM-02                                          | M   | 2   |
-| US-22 | Affiliate gets a referral code and copyable links | FR-AFF-03                                          | M   | 2   |
-| US-23 | Track referral clicks with a 30-day cookie        | FR-AFF-04, BR-04, NFR-SEC-07                       | M   | 3   |
-| US-24 | Money split and commission on paid orders         | FR-AFF-06, FR-PAY-01–05, BR-01, 02, 05, 08, 09, 10 | M   | 8   |
-| US-25 | Affiliate dashboard                               | FR-AFF-07, 08                                      | M   | 5   |
-| US-26 | Count one click per visitor per day               | FR-AFF-05                                          | S   | 1   |
+| ID    | Story                                                  | Refs                                               | Pri | Pts |
+| ----- | ------------------------------------------------------ | -------------------------------------------------- | --- | --- |
+| TS-15 | Replace the legacy affiliate schema with design tables | NFR-DATA-01                                        | M   | 3   |
+| US-20 | Customer applies as affiliate                          | FR-AFF-01, 02                                      | M   | 2   |
+| US-21 | Admin approves, rejects, or suspends affiliates        | FR-ADM-02                                          | M   | 2   |
+| US-22 | Affiliate gets a referral code and copyable links      | FR-AFF-03                                          | M   | 2   |
+| US-23 | Track referral clicks with a 30-day cookie             | FR-AFF-04, BR-04, NFR-SEC-07                       | M   | 3   |
+| US-24 | Money split and commission on paid orders              | FR-AFF-06, FR-PAY-01–05, BR-01, 02, 05, 08, 09, 10 | M   | 8   |
+| US-25 | Affiliate dashboard                                    | FR-AFF-07, 08                                      | M   | 5   |
+| US-26 | Count one click per visitor per day                    | FR-AFF-05                                          | S   | 1   |
+
+**TS-15** — _As a developer, I want the affiliate tables to match the system design, so that the affiliate stories build on the right tables._
+
+- `ReferralClick` points to `AffiliateProfile` and stores `visitorHash`, as in `docs/04-system-design.md` section 3.3, with its two indexes
+- Adds `MerchantEarning` and `Commission` (one per merchant order, `PENDING` / `APPROVED` / `REVERSED` / `PAID`) exactly as in section 3.3
+- Removes the legacy `Affiliate` model, the `/r/CODE` link route and the legacy affiliate helpers; the migration drops the legacy tables (demo data only)
+- Pages that used the legacy models are updated so the app builds
+
+**US-20** — _As a customer, I want to apply as an affiliate, so that I can earn by sharing products._
+
+- `/account/become-affiliate` keeps the program info and adds the application form: how I will promote (20–500 characters) and a GCash payout number (Philippine mobile number), and I accept the program rules (single tier, no self-referral)
+- Customers and merchants may apply; admins never
+- A new application is `PENDING`; the page then shows its status instead of the form
+- After a rejection the page shows the reason and I may apply again (same profile, back to `PENDING`); pending, approved or suspended affiliates cannot apply
+- An approved affiliate sees a link to the affiliate dashboard; a suspended one sees the reason
+
+**US-21** — _As an admin, I want to review affiliates, so that only trusted people earn commissions._
+
+- `/admin/affiliates` lists affiliates in tabs by status (pending first) with name, email, applied date
+- The detail page shows the promotion note and GCash number (visible only to admins and the owner)
+- Approve `PENDING → APPROVED`, reject `PENDING → REJECTED` (reason), suspend `APPROVED → SUSPENDED` (reason), reactivate `SUSPENDED → APPROVED`
+- Approval creates the referral code: the first name in capitals (letters A–Z only, at most 8; `AFF` if none) and the lowest free two-digit number, e.g. `MARIA01`, `MARIA02`; the code never changes, also after reactivation
+- Two admins deciding at once never overwrite each other (same guard as merchant review)
+
+**US-22** — _As an affiliate, I want my referral code and links, so that I can share them._
+
+- `/affiliate/links` shows my code and my store link (`/?ref=CODE`) with a copy button
+- On a product page an approved affiliate sees a box with that product's link (`/products/[slug]?ref=CODE`), a copy button and what they earn per sale (rate and amount)
+- The box is not shown on the affiliate's own products (a merchant earns no commission on their own products)
+- The affiliate pages share the dashboard layout from `docs/05-ui-design.md` (sidebar: Dashboard, Links)
 
 **US-23** — _As an affiliate, I want my link visits tracked, so that I get credit for sales I bring._
 
@@ -309,6 +340,8 @@
 - A newer valid code replaces the older one (last click wins)
 - Codes of non-approved affiliates are ignored
 - Clicks are rate-limited; IPs are stored only as a hash
+- `?ref=` is removed from the address bar after it is sent, so a copied or reloaded link does not count again
+- Rate limit: at most 20 recorded clicks per visitor per day across all affiliates; the visitor hash is the IP and user agent hashed with `REFERRAL_HASH_SALT`
 
 **US-24** — _As the platform, I want each paid order split correctly, so that merchants, affiliates, and the platform get the right amounts._
 
@@ -317,12 +350,24 @@
 - All amounts in centavos, rounded down; remainder goes to the merchant
 - Earnings and commissions are created as `PENDING` inside the webhook transaction
 - Unit tests cover: no referral, with referral, self-referral, rounding, multiple merchants in one order
+- Checkout sets the order's affiliate from the referral cookie; at payment the affiliate is checked again (still approved and not the buyer)
+- No commission on items of a merchant owned by the referring affiliate
+- A repeated payment event creates no second earning or commission
 
 **US-25** — _As an affiliate, I want a dashboard, so that I can see how I am doing._
 
 - Shows clicks, referred orders, conversion rate, and earnings by status
 - List of commissions: date, product, amount, status
 - Shows only the logged-in affiliate's data
+- Referred orders count only paid orders; conversion rate = referred orders ÷ clicks (0% with no clicks)
+- A commission covers one merchant order: the list shows its first product and "+ N more"; 10 per page
+- Empty state: "No commissions yet. Share your link to start earning." with a copy-link button
+
+**US-26** — _As an affiliate, I want honest click counts, so that my conversion rate is real._
+
+- Clicks from the same visitor for the same affiliate count once per day (Philippine time)
+- Extra clicks still update the referral cookie (last click wins) but are not recorded
+- Unit tests cover the day boundary
 
 ---
 
@@ -395,7 +440,7 @@
 | Sprint 0 | 15       | 0                |
 | Sprint 1 | 24       | 5                |
 | Sprint 2 | 36       | 8                |
-| Sprint 3 | 22       | 1                |
+| Sprint 3 | 25       | 1                |
 | Sprint 4 | 22       | 8                |
 | Sprint 5 | 22       | 4                |
 
@@ -438,4 +483,5 @@ If a sprint runs late, drop its **Should** and **Could** stories first and move 
 | 1.14    | Dec 16, 2026 | Added US-11b smart search (Should, 3 pts) after US-11                                                                                                                                                    | Product Owner wants search to be intelligent; AI search left for later               |
 | 1.15    | Dec 16, 2026 | US-12 acceptance criteria: gallery, stock, quantity up to stock (max 10), affiliate box moved to US-22                                                                                                   | Product Owner decisions during US-12 planning                                        |
 | 1.16    | Dec 16, 2026 | US-15 and US-16: simulated GCash and signed payment events instead of PayMongo                                                                                                                           | Product Owner decision: an unactivated PayMongo account is deactivated after 30 days |
+| 1.17    | Dec 17, 2026 | Sprint 3 starts Dec 18; added TS-15; acceptance criteria for US-20, 21, 22, 26 and more for US-23, 24, 25; `MARIA01` codes; `?ref=CODE` links only; merchants may be affiliates                          | Product Owner decisions during Sprint 3 planning                                     |
 | 1.17    | Dec 17, 2026 | US-11b: live search suggestions under the search box; 3 to 5 points                                                                                                                                      | Product Owner wants products to show while typing                                    |

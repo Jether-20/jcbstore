@@ -12,7 +12,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/server/auth/session", () => ({ requireAdmin: mocks.requireAdmin }));
 vi.mock("@/lib/db", () => ({
   prisma: {
-    affiliateProfile: { findUnique: mocks.findUnique, findMany: mocks.findMany, updateMany: mocks.updateMany },
+    affiliateProfile: { findUnique: mocks.findUnique, updateMany: mocks.updateMany },
+    $queryRaw: mocks.findMany,
   },
 }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
@@ -51,9 +52,10 @@ describe("reviewAffiliateAction", () => {
   });
 
   it("approves a PENDING profile the admin saw and gives the lowest free code", async () => {
-    mocks.findMany.mockResolvedValue([{ code: "MARIA01" }, { code: "MARIA03" }, { code: "MARIANA01" }]);
+    mocks.findMany.mockResolvedValue([{ code: "MARIA01" }, { code: "MARIA03" }]);
     const result = await reviewAffiliateAction(undefined, form({ action: "approve" }));
-    expect(mocks.findMany).toHaveBeenCalledWith({ where: { code: { startsWith: "MARIA" } }, select: { code: true } });
+    // Tagged template: the pattern is a parameter, not part of the SQL text.
+    expect(mocks.findMany.mock.calls[0].slice(1)).toEqual(["^MARIA[0-9]+$"]);
     expect(mocks.updateMany).toHaveBeenCalledWith({
       where: { id: ID, status: "PENDING", updatedAt: SEEN_RANGE },
       data: {

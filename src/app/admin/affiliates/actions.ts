@@ -29,13 +29,13 @@ const prismaCode = (err: unknown) =>
 /** The lowest free code for this first name (MARIA01, MARIA02…), read from the codes already given. */
 async function freeCode(firstName: string) {
   const base = codeBase(firstName);
-  const rows = await prisma.affiliateProfile.findMany({
-    where: { code: { startsWith: base } },
-    select: { code: true },
-  });
+  // Only this base followed by digits (MARIA01, not MARIANA01), so a short base like "A" never reads
+  // every code. The base is A–Z only (codeBase), and it is sent as a parameter, not pasted into SQL.
+  const rows = await prisma.$queryRaw<{ code: string }[]>`
+    SELECT code FROM affiliate_profiles WHERE code ~ ${`^${base}[0-9]+$`}`;
   return nextReferralCode(
     base,
-    rows.flatMap((r) => (r.code ? [r.code] : [])),
+    rows.map((r) => r.code),
   );
 }
 

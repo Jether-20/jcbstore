@@ -38,3 +38,12 @@ export function philippineDayStart(now: Date): Date {
   const local = now.getTime() + MANILA_OFFSET_MS;
   return new Date(local - (local % DAY_MS) - MANILA_OFFSET_MS);
 }
+
+/**
+ * Whether a click is recorded, given the affiliates of this visitor's clicks recorded today
+ * (Philippine day). A visitor counts once per affiliate per day (US-26) and at most 20 times a
+ * day across all affiliates (US-23). A click not recorded still updates the cookie.
+ */
+export function shouldRecordClick(todayAffiliateIds: readonly string[], affiliateId: string): boolean {
+  return todayAffiliateIds.length < MAX_CLICKS_PER_VISITOR_DAY && !todayAffiliateIds.includes(affiliateId);
+}

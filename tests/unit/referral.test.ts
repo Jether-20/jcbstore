@@ -1,9 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { MAX_CLICKS_PER_VISITOR_DAY, landingPath, parseRefCode, philippineDayStart } from "@/server/domain/referral";
+import {
+  MAX_CLICKS_PER_VISITOR_DAY,
+  landingPath,
+  parseRefCode,
+  philippineDayStart,
+  shouldRecordClick,
+} from "@/server/domain/referral";
 
 const mocks = vi.hoisted(() => ({
   findFirst: vi.fn(),
-  count: vi.fn(),
+  findMany: vi.fn(),
   create: vi.fn(),
   executeRaw: vi.fn(),
 }));
@@ -11,7 +17,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => {
   const tx = {
     $executeRaw: mocks.executeRaw,
-    referralClick: { count: mocks.count, create: mocks.create },
+    referralClick: { findMany: mocks.findMany, create: mocks.create },
   };
   return {
     prisma: {
@@ -96,7 +102,7 @@ describe("recordReferralClick (US-23)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.findFirst.mockResolvedValue({ id: "aff-1" });
-    mocks.count.mockResolvedValue(0);
+    mocks.findMany.mockResolvedValue([]);
     mocks.create.mockResolvedValue({});
   });
 
@@ -112,8 +118,9 @@ describe("recordReferralClick (US-23)", () => {
   it("records a click of an approved affiliate", async () => {
     expect(await recordReferralClick(input)).toEqual({ valid: true, recorded: true });
     expect(mocks.executeRaw).toHaveBeenCalled();
-    expect(mocks.count).toHaveBeenCalledWith({
+    expect(mocks.findMany).toHaveBeenCalledWith({
       where: { visitorHash: input.visitor, createdAt: { gte: new Date("2026-12-17T16:00:00Z") } },
+      select: { affiliateId: true },
     });
     expect(mocks.create).toHaveBeenCalledWith({
       data: { affiliateId: "aff-1", visitorHash: input.visitor, landingPath: "/" },
@@ -121,10 +128,17 @@ describe("recordReferralClick (US-23)", () => {
   });
 
   it("stops recording after 20 clicks a day but the code stays valid", async () => {
-    mocks.count.mockResolvedValue(MAX_CLICKS_PER_VISITOR_DAY - 1);
+    const others = (n: number) => Array.from({ length: n }, (_, i) => ({ affiliateId: `other-${i}` }));
+    mocks.findMany.mockResolvedValue(others(MAX_CLICKS_PER_VISITOR_DAY - 1));
     expect(await recordReferralClick(input)).toEqual({ valid: true, recorded: true });
-    mocks.count.mockResolvedValue(MAX_CLICKS_PER_VISITOR_DAY);
+    mocks.findMany.mockResolvedValue(others(MAX_CLICKS_PER_VISITOR_DAY));
     mocks.create.mockClear();
+    expect(await recordReferralClick(input)).toEqual({ valid: true, recorded: false });
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+
+  it("records a visitor once per affiliate per day but the code stays valid (US-26)", async () => {
+    mocks.findMany.mockResolvedValue([{ affiliateId: "aff-1" }]);
     expect(await recordReferralClick(input)).toEqual({ valid: true, recorded: false });
     expect(mocks.create).not.toHaveBeenCalled();
   });
@@ -141,5 +155,38 @@ describe("recordReferralClick when the database write fails (US-23)", () => {
       "Referral click not recorded",
       "Unable to start a transaction in the given time.",
     );
+  });
+});
+
+describe("shouldRecordClick (US-26)", () => {
+  it("records the first click of the day for an affiliate", () => {
+    expect(shouldRecordClick([], "aff-1")).toBe(true);
+    expect(shouldRecordClick(["aff-2", "aff-3"], "aff-1")).toBe(true);
+  });
+
+  it("does not record a second click for the same affiliate on the same day", () => {
+    expect(shouldRecordClick(["aff-2", "aff-1"], "aff-1")).toBe(false);
+  });
+
+  it("does not record past 20 clicks a day, even for a new affiliate", () => {
+    const twenty = Array.from({ length: 20 }, (_, i) => `aff-${i + 10}`);
+    expect(shouldRecordClick(twenty.slice(0, 19), "aff-1")).toBe(true);
+    expect(shouldRecordClick(twenty, "aff-1")).toBe(false);
+  });
+
+  it("counts again from Philippine midnight (16:00 UTC), not UTC midnight", async () => {
+    const at = (iso: string) => ({ code: "MARIA01", visitor: "v".repeat(64), path: "/", now: new Date(iso) });
+    mocks.findFirst.mockResolvedValue({ id: "aff-1" });
+    mocks.create.mockResolvedValue({});
+
+    // 23:59:59 in Manila: today's clicks are counted from Dec 17 16:00 UTC, so one already counted.
+    mocks.findMany.mockImplementation(({ where }) =>
+      Promise.resolve(where.createdAt.gte < new Date("2026-12-18T16:00:00Z") ? [{ affiliateId: "aff-1" }] : []),
+    );
+    expect(await recordReferralClick(at("2026-12-18T15:59:59Z"))).toEqual({ valid: true, recorded: false });
+    // 00:00 in Manila: a new day, the click counts again.
+    expect(await recordReferralClick(at("2026-12-18T16:00:00Z"))).toEqual({ valid: true, recorded: true });
+    // UTC midnight (08:00 in Manila) is still the same Philippine day as 00:00.
+    expect(philippineDayStart(new Date("2026-12-19T00:00:00Z"))).toEqual(new Date("2026-12-18T16:00:00Z"));
   });
 });

@@ -1,7 +1,7 @@
 import "server-only";
 import { createHmac } from "node:crypto";
 import { prisma } from "@/lib/db";
-import { MAX_CLICKS_PER_VISITOR_DAY, philippineDayStart } from "@/server/domain/referral";
+import { philippineDayStart, shouldRecordClick } from "@/server/domain/referral";
 
 /**
  * Who clicked, without storing who: the IP and user agent hashed with REFERRAL_HASH_SALT
@@ -18,13 +18,14 @@ export function visitorHash(ip: string | null, userAgent: string | null): string
 export type ClickResult =
   /** The code is not an approved affiliate's: ignored, no cookie. */
   | { valid: false }
-  /** Valid: set the cookie. `recorded` is false when the visitor's daily limit was reached. */
+  /** Valid: set the cookie. `recorded` is false when a daily limit already applies. */
   | { valid: true; recorded: boolean };
 
 /**
  * A visit with `?ref=CODE` (US-23, docs/04 4.2). Only an APPROVED affiliate's code counts. The
- * click is recorded unless this visitor already has 20 clicks today (Philippine time); a
- * transaction-scoped lock on the visitor hash keeps parallel requests from passing that limit.
+ * click is recorded once per visitor per affiliate per Philippine day (US-26), and at most 20
+ * times a day per visitor (US-23); a transaction-scoped lock on the visitor hash keeps parallel
+ * requests from passing those limits.
  */
 export async function recordReferralClick(input: {
   code: string;
@@ -43,10 +44,17 @@ export async function recordReferralClick(input: {
   const recorded = await prisma
     .$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${input.visitor}))`;
-      const today = await tx.referralClick.count({
+      const today = await tx.referralClick.findMany({
         where: { visitorHash: input.visitor, createdAt: { gte: since } },
+        select: { affiliateId: true },
       });
-      if (today >= MAX_CLICKS_PER_VISITOR_DAY) return false;
+      if (
+        !shouldRecordClick(
+          today.map((c) => c.affiliateId),
+          affiliate.id,
+        )
+      )
+        return false;
       await tx.referralClick.create({
         data: { affiliateId: affiliate.id, visitorHash: input.visitor, landingPath: input.path },
       });

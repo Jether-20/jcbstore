@@ -168,6 +168,11 @@ erDiagram
 | rejectionReason | String?                 |                                       |
 | approvedAt      | DateTime?               |                                       |
 
+- Applying (US-20) happens at `/account/become-affiliate`. Customers and merchants may apply; admins never. Same reapply rule as merchants: `REJECTED` → apply again (same row, back to `PENDING`); `PENDING`, `APPROVED`, `SUSPENDED` → no.
+- Admin review (US-21) at `/admin/affiliates` and `/admin/affiliates/[id]` with the same transitions and guarded update as merchant review.
+- Code (US-21): created on approval and never changed: first name in capitals (A–Z only, at most 8 letters; `AFF` if none) + the lowest free two-digit number (`MARIA01`, `MARIA02`).
+- Referral links are `?ref=CODE` on any page (no `/r/CODE` route).
+
 **Category**: `id`, `name` (unique ignoring case: index on `lower(name)`), `slug` (unique), `createdAt`, `updatedAt`
 
 - Managed by admins at `/admin/categories` (US-05): create, rename, list with product counts. No delete or deactivate in v1.
@@ -390,7 +395,9 @@ sequenceDiagram
 
 - **Last click wins:** a new valid code overwrites the cookie
 - **Self-referral:** if the affiliate's `userId` equals the buyer, no commission
-- **Rate limit:** max 1 counted click per visitor per affiliate per day; extra clicks are ignored
+- **Own products:** no commission on items of a merchant owned by the referring affiliate
+- **Rate limit:** max 1 counted click per visitor per affiliate per day (Philippine time; US-26); extra clicks still update the cookie but are not recorded. At most 20 recorded clicks per visitor per day across all affiliates (US-23)
+- The client removes `?ref=` from the address bar after sending it, so reloads and copied links do not count again
 
 ### 4.3 Money split (per order item)
 
@@ -522,3 +529,4 @@ All names (without values) are listed in `.env.example`.
 | 1.21    | Dec 17, 2026 | Payment webhook hardening: amount must equal the order total, products re-checked at payment, items locked in product-id order, safe retry and failure storing, 64 KB body limit, simulated page only while the provider is `simulated` | Security review of US-16                                                                          |
 | 1.22    | Dec 17, 2026 | Order history and detail at `/account/orders`, owner-only, 10 per page, Philippine time                                                                                                                                                 | US-17                                                                                             |
 | 1.23    | Dec 17, 2026 | Smart search with pg_trgm (typos, more fields, any word order, relevance) and live suggestions at `/api/search/suggest`                                                                                                                 | US-11b                                                                                            |
+| 1.24    | Dec 17, 2026 | Affiliate rules: who may apply, admin review, `MARIA01` codes, `?ref=CODE` links only, no commission on own products, click limits                                                                                                      | Sprint 3 planning decisions                                                                       |

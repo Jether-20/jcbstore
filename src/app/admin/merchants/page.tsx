@@ -7,7 +7,7 @@ import { countMerchantsByStatus, listMerchantsByStatus, MERCHANT_STATUSES } from
 import { formatDate } from "@/lib/format";
 import { statusLabel } from "@/lib/status";
 import { cn } from "@/lib/utils";
-import { ReviewMenu } from "./ReviewActions";
+import { ReviewMenu } from "@/components/admin/ReviewActions";
 import { EmptyState } from "@/components/EmptyState";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Card } from "@/components/ui/card";
@@ -99,8 +99,9 @@ export default async function AdminMerchantsPage(props: PageProps<"/admin/mercha
                     </TableCell>
                     <TableCell className="px-4 text-right">
                       <ReviewMenu
+                        kind="merchant"
                         id={m.id}
-                        storeName={m.storeName}
+                        name={m.storeName}
                         status={m.status}
                         seen={m.updatedAt.toISOString()}
                       />
@@ -124,7 +125,13 @@ export default async function AdminMerchantsPage(props: PageProps<"/admin/mercha
                       {dateLabel} {formatDate(status === "PENDING" ? m.createdAt : m.updatedAt)}
                     </p>
                   </div>
-                  <ReviewMenu id={m.id} storeName={m.storeName} status={m.status} seen={m.updatedAt.toISOString()} />
+                  <ReviewMenu
+                    kind="merchant"
+                    id={m.id}
+                    name={m.storeName}
+                    status={m.status}
+                    seen={m.updatedAt.toISOString()}
+                  />
                 </li>
               ))}
             </ul>

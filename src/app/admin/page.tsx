@@ -17,6 +17,9 @@ export default async function AdminPage() {
         <Button asChild>
           <Link href="/admin/merchants">Review merchants</Link>
         </Button>
+        <Button asChild>
+          <Link href="/admin/affiliates">Review affiliates</Link>
+        </Button>
         <Button variant="outline" asChild>
           <Link href="/admin/categories">Manage categories</Link>
         </Button>

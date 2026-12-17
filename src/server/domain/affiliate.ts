@@ -31,3 +31,38 @@ export function commissionRanges(products: { category: string; commissionRateBps
   }
   return [...ranges].sort(([a], [b]) => a.localeCompare(b));
 }
+
+// ---------------------------------------------------------------- referral codes (US-21)
+
+const CODE_BASE_MAX = 8;
+
+/**
+ * The letters a referral code starts with: the first name in capitals, A–Z only (accents removed),
+ * at most 8 letters; `AFF` when nothing is left (e.g. a name in another script).
+ */
+export function codeBase(firstName: string): string {
+  const letters = firstName
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toUpperCase()
+    .replace(/[^A-Z]/g, "")
+    .slice(0, CODE_BASE_MAX);
+  return letters || "AFF";
+}
+
+/**
+ * The next free code for this base: the lowest free number from 01, two digits at least
+ * (`MARIA01`, `MARIA02`, …, `MARIA99`, `MARIA100`). `taken` may hold any codes; only those made of
+ * this base and digits count, so `ANABEL01` does not block `ANA01`.
+ */
+export function nextReferralCode(base: string, taken: Iterable<string>): string {
+  const pattern = new RegExp(`^${base}(\\d+)$`);
+  const used = new Set<number>();
+  for (const code of taken) {
+    const match = pattern.exec(code);
+    if (match) used.add(Number(match[1]));
+  }
+  let n = 1;
+  while (used.has(n)) n++;
+  return `${base}${String(n).padStart(2, "0")}`;
+}

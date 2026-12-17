@@ -50,6 +50,19 @@ If the sprint runs late, US-26 moves to a later sprint first.
 
 ## Daily Notes
 
+### Dec 17
+
+- Done: hero photo tiles (PR #55); Sprint 3 planning and decisions (PR #56); TS-15 affiliate schema (PR #57); US-20 affiliate application (PR #58); US-21 admin review of affiliates with security-review fixes (PR #59). 3 of 8 stories done, 7 points.
+- Next: US-22
+- Blocked: —
+
+### Dec 18
+
+- Done: US-22 referral code and links (PR #60); `REFERRAL_HASH_SALT` set in Vercel and `.env.local`; US-23 click tracking (PR #61); US-26 one click per visitor per affiliate per day (PR #62); US-24 money split and commissions with the security-review fixes below (PR #63); US-25 affiliate dashboard (PR #64). 8 of 8 stories done, 26 points.
+- Next: Sprint 3 review and retrospective, then Sprint 4 planning
+- Blocked: —
+- Stopped at: before 3 AM
+
 **December 18: security review of US-23, US-24 and US-26.** No Critical or High findings. Fixed on the US-24 branch: a per-IP cap of 100 recorded clicks a day (a script can change its user agent), a tried instead of waited-for advisory lock (a burst of clicks cannot fill the database pool), a 32-character minimum for `REFERRAL_HASH_SALT`, only a clash on `webhook_events` counts as a duplicate payment event (any other is stored FAILED and retried), and `jcb_ref` is deleted on logout (shared browsers). Accepted: the click endpoint's cookie shows which codes are approved (codes are shared anyway; setting it for any code would break "an invalid code never replaces a valid one").
 
 Deferred to Sprint 4:
@@ -62,4 +75,35 @@ Deferred to Sprint 4:
 
 ## Review
 
+| Story                          | Result   | Notes                                                                                                                          |
+| ------------------------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| TS-15                          | Accepted | PR #57                                                                                                                         |
+| US-20                          | Accepted | PR #58                                                                                                                         |
+| US-21                          | Accepted | PR #59; security review: two Low findings, fixed before merge                                                                  |
+| US-22                          | Accepted | PR #60                                                                                                                         |
+| US-23                          | Accepted | PR #61; merged before its security review (see US-24)                                                                          |
+| US-26                          | Accepted | PR #62                                                                                                                         |
+| US-24                          | Accepted | PR #63; security review of US-23, 24 and 26: two Medium and two Low findings fixed before merge; the rest accepted or deferred |
+| US-25                          | Accepted | PR #64                                                                                                                         |
+| **Completed points:** 26 of 26 |
+
+**Sprint goal met:** yes, on December 18, six days early (planned end: December 24).
+
+**Open items carried into Sprint 4:**
+
+- The deferred security-review items listed under Daily Notes (December 18): settings validation for fee + commission, a signed referral cookie, flagging second-account self-referrals, `frame-ancestors`, `landingPath` as plain text
+- Still open from Sprint 2: unpaid `PENDING` orders never expire; payment webhook rate limit; CI runs neither Prettier nor e2e tests
+- The affiliate sidebar has Dashboard and Links only; Commissions and Payouts (docs/05 8.7) come with the payout stories
+
 ## Retrospective
+
+- **Went well:**
+  - All 8 stories (26 points) merged in two days, finishing six days before the planned end
+- **Did not go well:**
+  - US-23 (click tracking) was merged before its security review; the review that came with US-24 found two Medium issues in it (unlimited clicks by changing the user agent, and a lock that could fill the database pool)
+- **Change next sprint:**
+  - Every story that touches auth, money, payments, referrals or user data gets its security review before it is merged, not after
+- **What I learned:**
+  - Store visitors only as salted hashes, and cap by IP as well, because a client controls its user agent
+  - Try an advisory lock instead of waiting on it, so a burst of requests cannot hold every database connection
+  - Check a referral twice: at checkout and again inside the payment transaction

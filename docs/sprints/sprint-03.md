@@ -50,6 +50,16 @@ If the sprint runs late, US-26 moves to a later sprint first.
 
 ## Daily Notes
 
+**December 18: security review of US-23, US-24 and US-26.** No Critical or High findings. Fixed on the US-24 branch: a per-IP cap of 100 recorded clicks a day (a script can change its user agent), a tried instead of waited-for advisory lock (a burst of clicks cannot fill the database pool), a 32-character minimum for `REFERRAL_HASH_SALT`, only a clash on `webhook_events` counts as a duplicate payment event (any other is stored FAILED and retried), and `jcb_ref` is deleted on logout (shared browsers). Accepted: the click endpoint's cookie shows which codes are approved (codes are shared anyway; setting it for any code would break "an invalid code never replaces a valid one").
+
+Deferred to Sprint 4:
+
+- Admin settings (FR-ADM-05) must require platform fee + highest commission rate ≤ 100%, or merchant earnings go negative and payments fail.
+- The 30-day window is kept only by the cookie's lifetime; a signed cookie with the click time would let the server check it after `attributionDays` changes.
+- Self-referral through a second account cannot be blocked by design; flag orders whose shipping details or visitor hash match the affiliate's when approving commissions.
+- Add `Content-Security-Policy: frame-ancestors 'self'` (clickjacking, cookie stuffing in frames).
+- Show `landingPath` on the affiliate stats page as plain text only.
+
 ## Review
 
 ## Retrospective

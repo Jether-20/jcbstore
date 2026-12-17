@@ -11,11 +11,16 @@ const isUniqueViolation = (err: unknown) =>
 
 /**
  * Saves a `PENDING` order with one `AWAITING_PAYMENT` merchant order per merchant and its items
- * (US-14, FR-ORD-03), all in one transaction. Stock is not touched: it is reduced only when the payment
+ * (US-14, FR-ORD-03), all in one transaction. `affiliateId` is the referring affiliate, if any (US-24). Stock is not touched: it is reduced only when the payment
  * webhook confirms the order (US-16). The order number is the next one of the day; if two checkouts
  * take the same number at once, the unique index refuses one and it tries again with the next number.
  */
-export async function createPendingOrder(customerId: string, shipping: Shipping, draft: OrderDraft) {
+export async function createPendingOrder(
+  customerId: string,
+  shipping: Shipping,
+  draft: OrderDraft,
+  affiliateId: string | null = null,
+) {
   const datePart = orderDatePart(new Date());
   const prefix = orderNumberPrefix(datePart);
   for (let attempt = 1; ; attempt++) {
@@ -30,6 +35,7 @@ export async function createPendingOrder(customerId: string, shipping: Shipping,
           data: {
             orderNumber: nextOrderNumber(datePart, last?.orderNumber ?? null),
             customerId,
+            affiliateId,
             status: "PENDING",
             totalCentavos: draft.totalCentavos,
             ...shipping,

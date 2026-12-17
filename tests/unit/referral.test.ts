@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  MAX_CLICKS_PER_IP_DAY,
   MAX_CLICKS_PER_VISITOR_DAY,
   landingPath,
   parseRefCode,
@@ -11,13 +12,14 @@ const mocks = vi.hoisted(() => ({
   findFirst: vi.fn(),
   findMany: vi.fn(),
   create: vi.fn(),
-  executeRaw: vi.fn(),
+  queryRaw: vi.fn(),
+  count: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => {
   const tx = {
-    $executeRaw: mocks.executeRaw,
-    referralClick: { findMany: mocks.findMany, create: mocks.create },
+    $queryRaw: mocks.queryRaw,
+    referralClick: { findMany: mocks.findMany, count: mocks.count, create: mocks.create },
   };
   return {
     prisma: {
@@ -26,7 +28,7 @@ vi.mock("@/lib/db", () => {
     },
   };
 });
-const { recordReferralClick, visitorHash } = await import("@/server/services/referrals");
+const { ipHash, recordReferralClick, referringAffiliateId, visitorHash } = await import("@/server/services/referrals");
 
 describe("parseRefCode (US-23)", () => {
   it("accepts a code and uppercases it", () => {
@@ -92,18 +94,52 @@ describe("visitorHash (US-23)", () => {
 
   it("refuses to run without a salt", () => {
     vi.stubEnv("REFERRAL_HASH_SALT", "");
-    expect(() => visitorHash("203.0.113.5", "Firefox")).toThrow("REFERRAL_HASH_SALT is not set");
+    expect(() => visitorHash("203.0.113.5", "Firefox")).toThrow("REFERRAL_HASH_SALT is missing");
+    vi.stubEnv("REFERRAL_HASH_SALT", "short-salt");
+    expect(() => visitorHash("203.0.113.5", "Firefox")).toThrow("shorter than 32 characters");
+  });
+
+  it("hashes the IP alone for the per-IP cap", () => {
+    expect(ipHash(null)).toBeNull();
+    const a = ipHash("203.0.113.5");
+    expect(a).toMatch(/^[0-9a-f]{64}$/);
+    expect(ipHash("203.0.113.5")).toBe(a);
+    expect(a).not.toBe(visitorHash("203.0.113.5", ""));
   });
 });
 
 describe("recordReferralClick (US-23)", () => {
-  const input = { code: "MARIA01", visitor: "v".repeat(64), path: "/", now: new Date("2026-12-18T05:00:00Z") };
+  const input = {
+    code: "MARIA01",
+    visitor: "v".repeat(64),
+    ip: "i".repeat(64),
+    path: "/",
+    now: new Date("2026-12-18T05:00:00Z"),
+  };
 
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.findFirst.mockResolvedValue({ id: "aff-1" });
     mocks.findMany.mockResolvedValue([]);
+    mocks.count.mockResolvedValue(0);
+    mocks.queryRaw.mockResolvedValue([{ locked: true }]);
     mocks.create.mockResolvedValue({});
+  });
+
+  it("stops recording after 100 clicks a day from one IP, whatever the user agent (security review)", async () => {
+    mocks.count.mockResolvedValue(MAX_CLICKS_PER_IP_DAY);
+    expect(await recordReferralClick(input)).toEqual({ valid: true, recorded: false });
+    expect(mocks.count).toHaveBeenCalledWith({
+      where: { ipHash: input.ip, createdAt: { gte: new Date("2026-12-17T16:00:00Z") } },
+    });
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+
+  it("does not wait for a click from the same IP in progress (security review)", async () => {
+    mocks.queryRaw.mockResolvedValue([{ locked: false }]);
+    expect(await recordReferralClick(input)).toEqual({ valid: true, recorded: false });
+    expect(mocks.findMany).not.toHaveBeenCalled();
+    expect(mocks.create).not.toHaveBeenCalled();
   });
 
   it("ignores a code that is not an approved affiliate's", async () => {
@@ -117,13 +153,13 @@ describe("recordReferralClick (US-23)", () => {
 
   it("records a click of an approved affiliate", async () => {
     expect(await recordReferralClick(input)).toEqual({ valid: true, recorded: true });
-    expect(mocks.executeRaw).toHaveBeenCalled();
+    expect(mocks.queryRaw).toHaveBeenCalled();
     expect(mocks.findMany).toHaveBeenCalledWith({
       where: { visitorHash: input.visitor, createdAt: { gte: new Date("2026-12-17T16:00:00Z") } },
       select: { affiliateId: true },
     });
     expect(mocks.create).toHaveBeenCalledWith({
-      data: { affiliateId: "aff-1", visitorHash: input.visitor, landingPath: "/" },
+      data: { affiliateId: "aff-1", visitorHash: input.visitor, ipHash: input.ip, landingPath: "/" },
     });
   });
 
@@ -148,8 +184,8 @@ describe("recordReferralClick when the database write fails (US-23)", () => {
   it("keeps the code valid so the cookie is still set", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     mocks.findFirst.mockResolvedValue({ id: "aff-1" });
-    mocks.executeRaw.mockRejectedValueOnce(new Error("Unable to start a transaction in the given time."));
-    const result = await recordReferralClick({ code: "MARIA01", visitor: "v".repeat(64), path: "/" });
+    mocks.queryRaw.mockRejectedValueOnce(new Error("Unable to start a transaction in the given time."));
+    const result = await recordReferralClick({ code: "MARIA01", visitor: "v".repeat(64), ip: null, path: "/" });
     expect(result).toEqual({ valid: true, recorded: false });
     expect(console.error).toHaveBeenCalledWith(
       "Referral click not recorded",
@@ -175,7 +211,7 @@ describe("shouldRecordClick (US-26)", () => {
   });
 
   it("counts again from Philippine midnight (16:00 UTC), not UTC midnight", async () => {
-    const at = (iso: string) => ({ code: "MARIA01", visitor: "v".repeat(64), path: "/", now: new Date(iso) });
+    const at = (iso: string) => ({ code: "MARIA01", visitor: "v".repeat(64), ip: null, path: "/", now: new Date(iso) });
     mocks.findFirst.mockResolvedValue({ id: "aff-1" });
     mocks.create.mockResolvedValue({});
 
@@ -188,5 +224,26 @@ describe("shouldRecordClick (US-26)", () => {
     expect(await recordReferralClick(at("2026-12-18T16:00:00Z"))).toEqual({ valid: true, recorded: true });
     // UTC midnight (08:00 in Manila) is still the same Philippine day as 00:00.
     expect(philippineDayStart(new Date("2026-12-19T00:00:00Z"))).toEqual(new Date("2026-12-18T16:00:00Z"));
+  });
+});
+
+describe("referringAffiliateId (US-24)", () => {
+  it("gives the approved affiliate of the cookie's code", async () => {
+    mocks.findFirst.mockResolvedValue({ id: "aff-1", userId: "maria" });
+    expect(await referringAffiliateId("maria01", "juan")).toBe("aff-1");
+    expect(mocks.findFirst).toHaveBeenLastCalledWith(
+      expect.objectContaining({ where: { code: "MARIA01", status: "APPROVED" } }),
+    );
+  });
+
+  it("gives null without a cookie, for a bad or unknown code, and for the buyer's own code", async () => {
+    mocks.findFirst.mockClear();
+    expect(await referringAffiliateId(undefined, "juan")).toBeNull();
+    expect(await referringAffiliateId("not a code", "juan")).toBeNull();
+    expect(mocks.findFirst).not.toHaveBeenCalled();
+    mocks.findFirst.mockResolvedValue(null);
+    expect(await referringAffiliateId("NOPE01", "juan")).toBeNull();
+    mocks.findFirst.mockResolvedValue({ id: "aff-1", userId: "maria" });
+    expect(await referringAffiliateId("MARIA01", "maria")).toBeNull();
   });
 });

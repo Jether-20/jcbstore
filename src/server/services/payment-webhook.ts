@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import type { Prisma } from "@/generated/prisma/client";
-import { splitLine } from "@/server/domain/split";
+import { splitOrder, validReferral } from "@/server/domain/split";
 import { paymentEventSchema, type PaymentEvent } from "@/server/payments/events";
 import { verifySignature } from "@/server/payments/signature";
 
@@ -21,6 +21,13 @@ class CannotApplyPayment extends Error {}
 const isUniqueViolation = (err: unknown) =>
   typeof err === "object" && err !== null && "code" in err && (err as { code: unknown }).code === "P2002";
 
+/**
+ * A second delivery of an event stored at the same moment: the unique id of `webhook_events`.
+ * Any other unique clash (an earning or a commission) is a real failure, stored and retried.
+ */
+const isDuplicateEvent = (err: unknown) =>
+  isUniqueViolation(err) && (err as { meta?: { modelName?: unknown } }).meta?.modelName === "WebhookEvent";
+
 /** The secret every payment event is signed with. Missing is a setup error. */
 export function webhookSecret(): string {
   const secret = process.env.PAYMENT_WEBHOOK_SECRET;
@@ -38,7 +45,8 @@ export function webhookSecret(): string {
  *    changes nothing the second time. An event that failed before may be tried again.
  * 3. Paid: the amount must be the order total and every product still on sale; order → PAID, stock
  *    reduced only if enough is left, prices and rates locked on each item, merchant orders → TO_SHIP,
- *    the bought products leave the customer's cart. All or nothing.
+ *    one PENDING merchant earning per merchant order and, with a referral that is still valid, one
+ *    PENDING commission (US-24); the bought products leave the customer's cart. All or nothing.
  *    Failed or expired: order and merchant orders → CANCELLED. Only a PENDING order changes.
  */
 export async function handlePaymentWebhook(
@@ -73,7 +81,7 @@ export async function handlePaymentWebhook(
     return { status: 200, result: outcome };
   } catch (err) {
     // A second delivery of an event that is being stored right now: the first one wins.
-    if (isUniqueViolation(err)) return { status: 200, result: "duplicate" };
+    if (isDuplicateEvent(err)) return { status: 200, result: "duplicate" };
     const message = err instanceof CannotApplyPayment ? err.message : "Processing failed";
     console.error(`payment webhook: event ${event.id} failed`, err);
     await storeFailed(event, message).catch((e) =>
@@ -111,8 +119,12 @@ async function confirmPaid(tx: Tx, event: PaymentEvent, now: Date): Promise<Outc
       id: true,
       customerId: true,
       totalCentavos: true,
+      affiliate: { select: { id: true, userId: true, status: true } },
       merchantOrders: {
         select: {
+          id: true,
+          merchantId: true,
+          merchant: { select: { userId: true } },
           items: { select: { id: true, productId: true, productName: true, quantity: true, lineTotalCentavos: true } },
         },
       },
@@ -153,14 +165,44 @@ async function confirmPaid(tx: Tx, event: PaymentEvent, now: Date): Promise<Outc
       data: { stock: { decrement: item.quantity } },
     });
     if (reduced.count === 0) throw new CannotApplyPayment(`Stock ran out for "${item.productName}"`);
+  }
 
-    const commissionRateBps = product.commissionRateBps;
-    // Referral re-check and commissions come with US-24 (Sprint 3); until then there is no referral.
-    const split = splitLine(item.lineTotalCentavos, settings.platformFeeBps, commissionRateBps, false);
-    await tx.orderItem.update({
-      where: { id: item.id },
-      data: { platformFeeBps: settings.platformFeeBps, commissionRateBps, ...split },
-    });
+  // The referral set at checkout is checked again now (BR-10): still approved and not the buyer.
+  const referral = validReferral(
+    order.affiliate && {
+      affiliateId: order.affiliate.id,
+      affiliateUserId: order.affiliate.userId,
+      approved: order.affiliate.status === "APPROVED",
+    },
+    order.customerId,
+  );
+  // An order whose referral no longer counts is not a referred order.
+  if (order.affiliate && !referral) {
+    await tx.order.update({ where: { id: order.id }, data: { affiliateId: null } });
+  }
+
+  // Rates are locked now (BR-09): the platform fee from Setting, each product's current commission rate.
+  const split = splitOrder({
+    platformFeeBps: settings.platformFeeBps,
+    referral,
+    merchantOrders: order.merchantOrders.map((mo) => ({
+      id: mo.id,
+      merchantId: mo.merchantId,
+      merchantUserId: mo.merchant.userId,
+      items: mo.items.map((i) => ({
+        id: i.id,
+        lineTotalCentavos: i.lineTotalCentavos,
+        commissionRateBps: byId.get(i.productId)!.commissionRateBps,
+      })),
+    })),
+  });
+  for (const { id, ...values } of split.items) {
+    await tx.orderItem.update({ where: { id }, data: values });
+  }
+  // One per merchant order (unique merchantOrderId): a repeated event cannot add a second one.
+  await tx.merchantEarning.createMany({ data: split.earnings.map((e) => ({ ...e, status: "PENDING" as const })) });
+  if (split.commissions.length > 0) {
+    await tx.commission.createMany({ data: split.commissions.map((c) => ({ ...c, status: "PENDING" as const })) });
   }
 
   await tx.merchantOrder.updateMany({ where: { orderId: order.id }, data: { status: "TO_SHIP" } });

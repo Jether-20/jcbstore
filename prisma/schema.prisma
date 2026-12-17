@@ -271,11 +271,14 @@ model ReferralClick {
   affiliateId String           @map("affiliate_id") @db.Uuid
   affiliate   AffiliateProfile @relation(fields: [affiliateId], references: [id], onDelete: Cascade)
   visitorHash String           @map("visitor_hash")
+  /// HMAC of the IP alone (null when unknown): caps clicks per IP whatever the user agent says.
+  ipHash      String?          @map("ip_hash")
   landingPath String           @map("landing_path")
   createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz
 
   @@index([affiliateId, createdAt])
   @@index([visitorHash, affiliateId, createdAt])
+  @@index([ipHash, createdAt])
   @@map("referral_clicks")
 }
 

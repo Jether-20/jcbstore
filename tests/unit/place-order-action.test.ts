@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
   createPendingOrder: vi.fn(),
   startPayment: vi.fn(),
   revalidatePath: vi.fn(),
+  referringAffiliateId: vi.fn(),
+  cookie: vi.fn(),
   redirect: vi.fn((path: string) => {
     throw new Error(`REDIRECT:${path}`);
   }),
@@ -20,6 +22,8 @@ vi.mock("@/server/services/orders", () => ({ createPendingOrder: mocks.createPen
 vi.mock("@/server/services/payments", () => ({ startPayment: mocks.startPayment }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: mocks.cookie }) }));
+vi.mock("@/server/services/referrals", () => ({ referringAffiliateId: mocks.referringAffiliateId }));
 
 const { placeOrderAction } = await import("@/app/checkout/actions");
 
@@ -58,6 +62,8 @@ beforeEach(() => {
     totalCentavos: 33_000,
   });
   mocks.startPayment.mockResolvedValue("/checkout/pay/sim_x");
+  mocks.cookie.mockReturnValue(undefined);
+  mocks.referringAffiliateId.mockResolvedValue(null);
 });
 
 describe("placeOrderAction", () => {
@@ -76,7 +82,23 @@ describe("placeOrderAction", () => {
         shippingPhone: "09171234567",
       },
       expect.objectContaining({ totalCentavos: 33_000 }),
+      null,
     );
+  });
+
+  it("saves the referring affiliate from the jcb_ref cookie (US-24)", async () => {
+    mocks.cookie.mockImplementation((name: string) => (name === "jcb_ref" ? { value: "MARIA01" } : undefined));
+    mocks.referringAffiliateId.mockResolvedValue("aff-1");
+    await expect(placeOrderAction(undefined, form(valid))).rejects.toThrow("REDIRECT:");
+    expect(mocks.referringAffiliateId).toHaveBeenCalledWith("MARIA01", "user-1");
+    expect(mocks.createPendingOrder).toHaveBeenCalledWith("user-1", expect.anything(), expect.anything(), "aff-1");
+  });
+
+  it("still places the order when the referral lookup fails (US-24)", async () => {
+    mocks.cookie.mockReturnValue({ value: "MARIA01" });
+    mocks.referringAffiliateId.mockRejectedValue(new Error("db down"));
+    await expect(placeOrderAction(undefined, form(valid))).rejects.toThrow("REDIRECT:/checkout/pay/sim_x");
+    expect(mocks.createPendingOrder).toHaveBeenCalledWith("user-1", expect.anything(), expect.anything(), null);
   });
 
   it("shows field errors and keeps what was typed", async () => {

@@ -77,10 +77,25 @@ describe("handlePaymentWebhook", () => {
   });
 
   it("treats a second delivery stored at the same time as a duplicate", async () => {
-    mocks.transaction.mockRejectedValue(Object.assign(new Error("unique"), { code: "P2002" }));
+    mocks.transaction.mockRejectedValue(
+      Object.assign(new Error("unique"), { code: "P2002", meta: { modelName: "WebhookEvent" } }),
+    );
     expect(await handlePaymentWebhook(body, signPayload(body, SECRET, NOW), NOW)).toEqual({
       status: 200,
       result: "duplicate",
+    });
+  });
+
+  it("stores any other unique clash as FAILED so it is retried (US-24 security review)", async () => {
+    mocks.transaction.mockRejectedValue(
+      Object.assign(new Error("unique"), { code: "P2002", meta: { modelName: "MerchantEarning" } }),
+    );
+    expect(await handlePaymentWebhook(body, signPayload(body, SECRET, NOW), NOW)).toEqual({
+      status: 500,
+      result: "failed",
+    });
+    expect(mocks.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ id: event.id, status: "FAILED", error: "Processing failed" }),
     });
   });
 

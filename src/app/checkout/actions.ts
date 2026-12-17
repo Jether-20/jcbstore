@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { getCart } from "@/lib/cart";
@@ -10,6 +11,8 @@ import { requireUser } from "@/server/auth/session";
 import { CHECKOUT_PROBLEM_MESSAGE, checkoutProblem, orderDraft } from "@/server/domain/checkout";
 import { createPendingOrder } from "@/server/services/orders";
 import { startPayment } from "@/server/services/payments";
+import { referringAffiliateId } from "@/server/services/referrals";
+import { REF_COOKIE } from "@/server/domain/referral";
 
 export type CheckoutValues = Record<CheckoutField, string>;
 
@@ -69,7 +72,15 @@ export async function placeOrderAction(_prev: CheckoutState, formData: FormData)
 
   let order: Awaited<ReturnType<typeof createPendingOrder>>;
   try {
-    order = await createPendingOrder(user.id, shipping, orderDraft(cart));
+    // The last valid referral link the buyer followed (US-23); re-checked at payment (US-24).
+    // A failed lookup never blocks the purchase: the order is then simply not referred.
+    const affiliateId = await referringAffiliateId((await cookies()).get(REF_COOKIE)?.value, user.id).catch(
+      (err: unknown) => {
+        console.error("placeOrderAction: referral lookup failed", err);
+        return null;
+      },
+    );
+    order = await createPendingOrder(user.id, shipping, orderDraft(cart), affiliateId);
   } catch (err) {
     console.error("placeOrderAction: save failed", err);
     return { formError: SAVE_FAILED, values };

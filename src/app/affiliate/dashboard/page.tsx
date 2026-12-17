@@ -1,15 +1,20 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { requireAffiliate } from "@/server/auth/session";
+import { Button } from "@/components/ui/button";
 
 export const metadata: Metadata = { title: "Affiliate dashboard" };
 
-// Placeholder until the affiliate stories: links come with US-22 and stats and commissions with US-25.
+// Placeholder until US-25 adds the stats and commissions. Links are on /affiliate/links (US-22).
 export default async function AffiliateDashboardPage() {
   await requireAffiliate();
   return (
-    <div className="space-y-2">
-      <h1 className="text-3xl font-bold">Affiliate dashboard</h1>
-      <p className="text-muted-foreground">Your share links and stats will show here soon.</p>
+    <div className="space-y-4">
+      <h1 className="text-2xl font-semibold">Affiliate dashboard</h1>
+      <p className="text-muted-foreground">Your clicks, referred orders and earnings will show here soon.</p>
+      <Button asChild>
+        <Link href="/affiliate/links">Get your links</Link>
+      </Button>
     </div>
   );
 }

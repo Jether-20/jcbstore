@@ -9,6 +9,7 @@ import { productsHref } from "@/server/domain/product-list";
 import { StatusBadge } from "@/components/StatusBadge";
 import { ProductGallery } from "./ProductGallery";
 import { AddToCartForm } from "./AddToCartForm";
+import { AffiliateBox } from "./AffiliateBox";
 
 export async function generateMetadata(props: PageProps<"/products/[slug]">): Promise<Metadata> {
   const { slug } = await props.params;
@@ -69,6 +70,13 @@ export default async function ProductPage(props: PageProps<"/products/[slug]">) 
           </div>
 
           <p className="max-w-prose whitespace-pre-line text-neutral-700">{product.description}</p>
+
+          <AffiliateBox
+            slug={product.slug}
+            merchantId={product.merchantId}
+            priceCentavos={product.priceCentavos}
+            commissionRateBps={product.commissionRateBps}
+          />
         </div>
       </div>
     </div>

@@ -1,0 +1,106 @@
+import { describe, expect, it } from "vitest";
+import { affiliateApplyState, canApply, commissionRanges } from "@/server/domain/affiliate";
+import { affiliateApplicationSchema } from "@/lib/validation/affiliate";
+
+describe("affiliateApplyState (US-20)", () => {
+  it("lets a customer without a profile apply", () => {
+    expect(affiliateApplyState("CUSTOMER", null)).toBe("apply");
+    expect(canApply("apply")).toBe(true);
+  });
+
+  it("lets a rejected affiliate apply again", () => {
+    expect(affiliateApplyState("CUSTOMER", "REJECTED")).toBe("reapply");
+    expect(canApply("reapply")).toBe(true);
+  });
+
+  it.each([
+    ["PENDING", "pending"],
+    ["APPROVED", "approved"],
+    ["SUSPENDED", "suspended"],
+  ] as const)("does not let a %s affiliate apply", (status, state) => {
+    expect(affiliateApplyState("CUSTOMER", status)).toBe(state);
+    expect(canApply(state)).toBe(false);
+  });
+
+  it("never lets an admin apply", () => {
+    expect(affiliateApplyState("ADMIN", null)).toBe("admin");
+    expect(canApply("admin")).toBe(false);
+  });
+});
+
+describe("commissionRanges", () => {
+  it("gives the lowest and highest rate per category, sorted by name", () => {
+    expect(
+      commissionRanges([
+        { category: "Tech Accessories", commissionRateBps: 500 },
+        { category: "Coffee", commissionRateBps: 1200 },
+        { category: "Coffee", commissionRateBps: 1000 },
+        { category: "Coffee", commissionRateBps: 1100 },
+      ]),
+    ).toEqual([
+      ["Coffee", { minBps: 1000, maxBps: 1200 }],
+      ["Tech Accessories", { minBps: 500, maxBps: 500 }],
+    ]);
+  });
+
+  it("is empty without products", () => {
+    expect(commissionRanges([])).toEqual([]);
+  });
+});
+
+const VALID = {
+  promotionNote: "  I share coffee finds on my   Facebook page.  ",
+  gcashNumber: "+63 917 123 4567",
+  acceptRules: "on",
+};
+
+const errors = (input: Record<string, string>) => {
+  const r = affiliateApplicationSchema.safeParse(input);
+  if (r.success) return {};
+  const first: Record<string, string> = {};
+  for (const i of r.error.issues) first[String(i.path[0] ?? "_form")] ??= i.message;
+  return first;
+};
+
+describe("affiliateApplicationSchema", () => {
+  it("accepts an application, cleans the note and normalizes the number", () => {
+    expect(affiliateApplicationSchema.parse(VALID)).toEqual({
+      promotionNote: "I share coffee finds on my Facebook page.",
+      gcashNumber: "09171234567",
+    });
+  });
+
+  it("requires every field and the program rules", () => {
+    expect(errors({ promotionNote: "", gcashNumber: "" })).toEqual({
+      promotionNote: "Tell us how you will promote JCBSTORE.",
+      gcashNumber: "Enter your GCash number.",
+      acceptRules: "Accept the program rules to apply.",
+    });
+  });
+
+  it("checks the note length (20 to 500 characters)", () => {
+    expect(errors({ ...VALID, promotionNote: "Facebook" })).toEqual({ promotionNote: "Use at least 20 characters." });
+    expect(errors({ ...VALID, promotionNote: "a".repeat(501) })).toEqual({
+      promotionNote: "Use at most 500 characters.",
+    });
+    expect(errors({ ...VALID, promotionNote: "a".repeat(500) })).toEqual({});
+  });
+
+  it("refuses < and > in the note", () => {
+    expect(errors({ ...VALID, promotionNote: "<script>alert(1)</script> on my page" })).toEqual({
+      promotionNote: "Do not use < or > in your note.",
+    });
+  });
+
+  it("refuses a number that is not a Philippine mobile number", () => {
+    expect(errors({ ...VALID, gcashNumber: "02 8123 4567" })).toEqual({
+      gcashNumber: "Enter a mobile number like 0917 123 4567.",
+    });
+  });
+
+  it("refuses any value but 'on' for the rules and any extra field", () => {
+    expect(errors({ ...VALID, acceptRules: "yes" })).toEqual({ acceptRules: "Accept the program rules to apply." });
+    expect(affiliateApplicationSchema.safeParse({ ...VALID, status: "APPROVED" }).success).toBe(false);
+    expect(affiliateApplicationSchema.safeParse({ ...VALID, code: "MARIA01" }).success).toBe(false);
+  });
+});

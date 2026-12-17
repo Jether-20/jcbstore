@@ -371,12 +371,13 @@
 
 ---
 
-## Sprint 4 — Fulfillment, Earnings, Payouts, Admin (Jan 1 – Jan 7)
+## Sprint 4 — Fulfillment, Earnings, Payouts, Admin (Dec 19 – Dec 25)
 
 **Sprint goal:** Merchants fulfill orders, earnings get approved, and payouts and refunds work.
 
 | ID    | Story                                                 | Refs                        | Pri | Pts |
 | ----- | ----------------------------------------------------- | --------------------------- | --- | --- |
+| TS-16 | Payout table and links from earnings and commissions  | docs/04 3.3                 | M   | 2   |
 | US-27 | Merchant views and updates own merchant orders        | FR-MER-06                   | M   | 3   |
 | US-28 | Merchant dashboard with sales and earnings            | FR-MER-07                   | M   | 3   |
 | US-29 | Earnings and commissions approved after return window | FR-PAY-06, FR-ADM-07        | M   | 3   |
@@ -391,27 +392,96 @@
 | US-38 | Merchant edits store profile                          | FR-MER-10                   | S   | 1   |
 | US-39 | Admin marks a merchant order delivered                | FR-ADM-09                   | S   | 1   |
 
+**TS-16** — _As a developer, I want the payout table in place, so that the payout stories build on the right tables._
+
+- Adds `Payout` exactly as in `docs/04-system-design.md` section 3.3 (`payeeType`, exactly one of `merchantId` / `affiliateId`, amount ≥ 0, GCash snapshot, `REQUESTED` / `PAID`, reference, dates)
+- `MerchantEarning` and `Commission` get `payoutId` (→ `Payout`, optional)
+- At most one `REQUESTED` payout per merchant and per affiliate (partial unique indexes in the migration SQL)
+
 **US-27** — _As a merchant, I want to manage my orders, so that customers get their products._
 
-- List of my merchant orders with customer shipping details and items
-- Status moves only forward: `TO_SHIP` → `SHIPPED` → `DELIVERED`
-- The delivered date is saved (starts the 7-day return window)
+- `/merchant/orders`: my merchant orders, newest first, 10 per page, with tabs by status (To ship first); unpaid and cancelled orders are not listed
+- `/merchant/orders/[id]`: customer shipping details (name, address, phone) and items; only my own merchant orders (another store's is "not found")
+- Status moves only forward: `TO_SHIP` → `SHIPPED` → `DELIVERED`, one step per click, with a confirm for Delivered
+- The shipped and delivered dates are saved (delivered starts the 7-day return window)
+- Two tabs changing the same order at once: only the first change counts
+- The merchant sidebar gets Orders (docs/05 8.6)
+
+**US-28** — _As a merchant, I want a dashboard, so that I can see how my store is doing._
+
+- `/merchant` shows sales (paid, not refunded, merchant order subtotals), orders to ship, and earnings by status (pending, approved, paid, reversed)
+- "Orders to ship": the five oldest with a "See all" link to `/merchant/orders`
+- Shows only my store's data
 
 **US-29** — _As an admin, I want earnings approved after the return window, so that refunds are handled before money is paid out._
 
-- Earnings and commissions of merchant orders delivered 7+ days ago can be approved by admin (single or bulk)
-- Items still in the window cannot be approved
+- `/admin/earnings` lists pending earnings and commissions of merchant orders delivered `returnWindowDays` (7) or more days ago, oldest first
+- Admin approves one, or all listed, at once; each becomes `APPROVED` with the approval date
+- Items still in the window, of refunded orders, or no longer `PENDING` cannot be approved (checked again on the server)
+- The admin sidebar gets Earnings
 
 **US-30** — _As a merchant or affiliate, I want to request a payout, so that I receive my money._
 
-- Shows approved, unpaid balance and the GCash payout number
-- Request includes all approved, unpaid items; only one open request at a time
+- `/merchant/payouts` and `/affiliate/payouts` show the approved, unpaid balance, the GCash payout number and past requests
+- A request takes every approved, unpaid item; the amount and GCash number are saved on the request
+- Only one open (`REQUESTED`) request at a time; a second request is refused
+- Items in a request cannot be requested again
+- The affiliate sidebar gets Commissions (the commission list) and Payouts; the merchant sidebar gets Payouts
+
+**US-31** — _As an admin, I want to mark payouts as paid, so that merchants and affiliates know they got their money._
+
+- `/admin/payouts` lists requests (open first) with payee, type, amount, GCash number and date
+- Mark as paid asks for the GCash reference number and a confirm; the payout and every item in it become `PAID` with the date
+- A payout can be marked paid only once
+- The admin sidebar gets Payouts
 
 **US-32** — _As an admin, I want to refund an order, so that problem orders are handled fairly._
 
-- Only `PAID` orders can be refunded; refund covers the full order
-- Order and merchant orders → `REFUNDED`; unpaid earnings and commissions → `REVERSED`
-- Already `PAID` items are not changed (shown as a warning)
+- `/admin/orders` lists all orders, newest first, 10 per page; `/admin/orders/[orderNumber]` shows the merchant orders, items and money split
+- Only `PAID` orders can be refunded; refund covers the full order, with a confirm
+- Order and merchant orders → `REFUNDED` with the date; unpaid earnings and commissions → `REVERSED`
+- Already `PAID` items are not changed (shown as a warning before and after)
+- Stock is not put back
+- The admin sidebar gets Orders
+
+**US-33** — _As an admin, I want to set the rates, so that the platform earns what it should._
+
+- `/admin/settings` edits platform fee, default commission, minimum and maximum commission (percent, up to two decimals)
+- Rules: 0–50% fee; 0% ≤ minimum ≤ default ≤ maximum ≤ 50%; fee + maximum ≤ 100%
+- New rates apply to orders paid after the change; past order items keep their locked rates
+- Products whose commission rate is outside a new range keep it until edited; the product form then asks for a rate in range
+- The admin sidebar gets Settings
+
+**US-34** — _As an admin, I want to see and deactivate any product, so that bad listings can be removed._
+
+- `/admin/products` lists all products (name, store, category, price, stock, active), search by name, 20 per page
+- Admin deactivates or reactivates any product with a confirm
+- The admin sidebar gets Products
+
+**US-35** — _As the platform, I want a minimum payout, so that payouts are worth the transfer._
+
+- A payout request below `minPayoutCentavos` (₱500) is refused; the button is disabled and says how much more is needed
+
+**US-36** — _As an admin, I want totals, so that I can see how the platform is doing._
+
+- `/admin` shows total sales (paid, not refunded), platform fees, paid orders, approved merchants, approved affiliates, and amounts owed (approved, unpaid earnings and commissions) and open payout requests
+
+**US-37** — _As a shopper, I want a store page, so that I can see everything one merchant sells._
+
+- `/store/[slug]` shows the store name, description and its active products, 12 per page, newest first
+- A pending, rejected or suspended store is "not found"
+- The product page's store name links here
+
+**US-38** — _As a merchant, I want to edit my store profile, so that my details stay current._
+
+- `/merchant/store` edits the description, contact number and GCash number (same rules as the application)
+- The store name and slug cannot be changed
+- A change to the GCash number does not change an open payout request (it keeps its snapshot)
+- The merchant sidebar gets Store
+
+**US-39** — _As an admin, I want to mark a merchant order delivered, so that earnings do not get stuck when a merchant forgets._
+
+- On `/admin/orders/[orderNumber]` the admin marks a `SHIPPED` merchant order `DELIVERED` with a confirm; the delivered date is saved
 
 ---
 
@@ -441,7 +511,7 @@
 | Sprint 1 | 24       | 5                |
 | Sprint 2 | 36       | 8                |
 | Sprint 3 | 25       | 1                |
-| Sprint 4 | 22       | 8                |
+| Sprint 4 | 24       | 8                |
 | Sprint 5 | 22       | 4                |
 
 If a sprint runs late, drop its **Should** and **Could** stories first and move them to the next sprint or to Future.
@@ -485,3 +555,4 @@ If a sprint runs late, drop its **Should** and **Could** stories first and move 
 | 1.16    | Dec 16, 2026 | US-15 and US-16: simulated GCash and signed payment events instead of PayMongo                                                                                                                           | Product Owner decision: an unactivated PayMongo account is deactivated after 30 days |
 | 1.17    | Dec 17, 2026 | Sprint 3 starts Dec 18; added TS-15; acceptance criteria for US-20, 21, 22, 26 and more for US-23, 24, 25; `MARIA01` codes; `?ref=CODE` links only; merchants may be affiliates                          | Product Owner decisions during Sprint 3 planning                                     |
 | 1.17    | Dec 17, 2026 | US-11b: live search suggestions under the search box; 3 to 5 points                                                                                                                                      | Product Owner wants products to show while typing                                    |
+| 1.18    | Dec 18, 2026 | Sprint 4 starts Dec 19; added TS-16 (payout table); acceptance criteria for all Sprint 4 stories; refunds keep stock; store name fixed; manual approval; one open payout with all approved items         | Product Owner decisions during Sprint 4 planning                                     |

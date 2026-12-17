@@ -47,7 +47,7 @@ flowchart LR
 | Sprint 1   | Dec 11 – Dec 14  | Accounts, categories, merchants, products |
 | Sprint 2   | Dec 16 – Dec 24  | Catalog, cart, GCash checkout             |
 | Sprint 3   | Dec 18 – Dec 24  | Affiliate program                         |
-| Sprint 4   | Jan 1 – Jan 7    | Fulfillment, earnings, payouts, admin     |
+| Sprint 4   | Dec 19 – Dec 25  | Fulfillment, earnings, payouts, admin     |
 | Sprint 5   | Jan 8 – Jan 14   | Testing, security, polish, demo data      |
 | **Launch** | **Jan 15, 2027** |                                           |
 
@@ -235,3 +235,4 @@ Save as `docs/sprints/sprint-XX.md`:
 | 1.0     | Dec 9, 2026  | Initial Scrum guide                           | Sprint 0                |
 | 1.1     | Dec 16, 2026 | Sprint 1 ended Dec 14; Sprint 2 starts Dec 16 | Sprint 1 finished early |
 | 1.2     | Dec 17, 2026 | Sprint 3 starts Dec 18 (planned end Dec 24)   | Sprint 2 finished early |
+| 1.3     | Dec 18, 2026 | Sprint 4 starts Dec 19 (planned end Dec 25)   | Sprint 3 finished early |

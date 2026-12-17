@@ -1,9 +1,25 @@
+import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { listProducts } from "@/lib/products";
 import { ProductCard } from "@/components/ProductCard";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+
+/** Hero photo tiles: each opens the category it shows (slugs from docs/seed-data.md). */
+const HERO_TILES = [
+  { image: "coffee", label: "Coffee", category: "coffee", alt: "Latte, coffee beans and a pour-over brewer" },
+  { image: "pastries", label: "Pastries", category: "pastries-and-bread", alt: "Bread, croissant and cinnamon rolls" },
+  { image: "tech", label: "Tech", category: "tech-accessories", alt: "Keyboard, headphones, earbuds and power bank" },
+  { image: "bags", label: "Bags", category: "fashion-and-accessories", alt: "Canvas tote bag and everyday items" },
+  {
+    image: "apparel",
+    label: "Apparel",
+    category: "fashion-and-accessories",
+    alt: "Leather bag, hat, sweater and wallet",
+  },
+  { image: "home", label: "Home", category: "home-and-living", alt: "Potted plants, candle and ceramic tableware" },
+] as const;
 
 export default async function HomePage() {
   const featured = (await listProducts()).slice(0, 4);
@@ -30,14 +46,24 @@ export default async function HomePage() {
             </Button>
           </div>
         </div>
-        <div className="grid grid-cols-3 gap-3 text-5xl">
-          {["🎧", "🎒", "👟", "☕", "⌚", "🪴"].map((e) => (
-            <div
-              key={e}
-              className="flex aspect-square items-center justify-center rounded-2xl bg-primary-foreground/10"
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+          {HERO_TILES.map((t) => (
+            <Link
+              key={t.image}
+              href={`/products?category=${t.category}`}
+              className="group relative aspect-[4/3] overflow-hidden rounded-xl bg-primary-foreground/10 ring-1 ring-primary-foreground/10"
             >
-              {e}
-            </div>
+              <Image
+                src={`/images/hero/${t.image}.webp`}
+                alt={t.alt}
+                fill
+                sizes="(min-width: 1024px) 200px, (min-width: 640px) 25vw, 50vw"
+                className="object-cover transition-transform duration-300 group-hover:scale-105"
+              />
+              <span className="absolute bottom-2 left-2 rounded-full bg-black/60 px-2.5 py-0.5 text-xs font-medium tracking-wide text-white uppercase">
+                {t.label}
+              </span>
+            </Link>
           ))}
         </div>
       </section>

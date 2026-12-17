@@ -284,6 +284,11 @@ erDiagram
 | reference                | String?                      | Admin's GCash reference number |
 | requestedAt, paidAt      | DateTime                     |                                |
 
+- Payouts (US-30, 31, 35): a request takes every `APPROVED` item without a payout, must reach `minPayoutCentavos`, and saves the GCash number; at most one `REQUESTED` payout per merchant and per affiliate (partial unique indexes). Marking it paid saves the admin's GCash reference and sets the payout and its items to `PAID`.
+- Refunds (US-32): full order only, `PAID` orders only. Order and merchant orders → `REFUNDED`; earnings and commissions not yet `PAID` → `REVERSED`; `PAID` ones stay (warning). Stock is not put back.
+- Approval (US-29): by an admin, one or all eligible; eligible means `PENDING`, merchant order `DELIVERED` at least `returnWindowDays` ago, order not refunded. No scheduled job.
+- Settings (US-33): fee 0–50%; 0 ≤ min ≤ default ≤ max ≤ 50%; fee + max ≤ 100%. New rates apply to orders paid afterwards.
+
 **ReferralClick**: `id`, `affiliateId`, `visitorHash` (hashed IP + user agent), `ipHash` (hashed IP, null for older clicks), `landingPath`, `createdAt`
 
 **LoginThrottle** (US-02, NFR-SEC-09): `id`, `key` (unique; `email:<hmac>` or `ip:<hmac>`, HMAC-SHA256 with `BETTER_AUTH_SECRET`), `attempts`, `windowStart`, `lockedUntil?`, `createdAt`, `updatedAt`. Rules live in `server/domain/login-throttle.ts`; writes use compare-and-swap (update only if the row is unchanged) instead of a long transaction.
@@ -533,3 +538,4 @@ All names (without values) are listed in `.env.example`.
 | 1.23    | Dec 17, 2026 | Smart search with pg_trgm (typos, more fields, any word order, relevance) and live suggestions at `/api/search/suggest`                                                                                                                                                         | US-11b                                                                                            |
 | 1.24    | Dec 17, 2026 | Affiliate rules: who may apply, admin review, `MARIA01` codes, `?ref=CODE` links only, no commission on own products, click limits                                                                                                                                              | Sprint 3 planning decisions                                                                       |
 | 1.25    | Dec 18, 2026 | Referral clicks (`/api/referrals/click`, hashed visitor, advisory lock, cookie from attribution days); checkout sets the order's affiliate; payment re-checks it and creates earnings and commissions; per-IP click cap, tried lock, cookie cleared on logout (security review) | US-23, US-24, US-26                                                                               |
+| 1.26    | Dec 18, 2026 | Sprint 4 rules: payouts (all approved items, ₱500 minimum, one open request), full refunds without restock, manual approval after the return window, settings limits                                                                                                            | Sprint 4 planning decisions                                                                       |

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { CircleCheck, CircleX } from "lucide-react";
 import { checkAffiliate, requireUser } from "@/server/auth/session";
-import { AFFILIATE_RULES } from "@/lib/affiliate";
+import { getSettings } from "@/lib/settings";
 import { listProducts } from "@/lib/products";
 import { formatPercent } from "@/lib/format";
 import { formatPeso } from "@/server/domain/money";
@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: "Affiliate program" };
 // affiliates only). Applying comes in US-20.
 export default async function BecomeAffiliatePage() {
   await requireUser();
-  const { decision } = await checkAffiliate();
+  const [{ decision }, settings] = await Promise.all([checkAffiliate(), getSettings()]);
   const approved = decision === "allow";
 
   const rates = new Map<string, number>();
@@ -67,10 +67,10 @@ export default async function BecomeAffiliatePage() {
           <CardContent>
             <ul className="list-disc space-y-2 pl-5">
               <li>A percentage of each product sold through your link.</li>
-              <li>Attribution lasts {AFFILIATE_RULES.cookieDays} days after a click; the last link clicked wins.</li>
+              <li>Attribution lasts {settings.attributionDays} days after a click; the last link clicked wins.</li>
               <li>
-                Commissions are held {AFFILIATE_RULES.holdDays} days for refunds, then approved and paid out (minimum{" "}
-                {formatPeso(AFFILIATE_RULES.minPayoutCents)}).
+                Commissions are approved when the order is delivered and its {settings.returnWindowDays}-day return
+                window ends, then paid out (minimum {formatPeso(settings.minPayoutCentavos)}).
               </li>
               <li>Shoppers pay the same price whether or not they use a link.</li>
             </ul>

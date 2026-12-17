@@ -1,91 +1,15 @@
 import type { Metadata } from "next";
-import { CircleAlert } from "lucide-react";
 import { requireAffiliate } from "@/server/auth/session";
-import { getAffiliateByUserId, getAffiliateStats } from "@/lib/affiliate";
-import { listProducts } from "@/lib/products";
-import { formatPercent } from "@/lib/format";
-import { formatPeso } from "@/server/domain/money";
-import { getOrigin } from "@/lib/origin";
-import { CopyField } from "@/components/CopyField";
-import { StatusBadge } from "@/components/StatusBadge";
-import { StatCard } from "@/components/StatCard";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 export const metadata: Metadata = { title: "Affiliate dashboard" };
 
+// Placeholder until the affiliate stories: links come with US-22 and stats and commissions with US-25.
 export default async function AffiliateDashboardPage() {
-  const { user } = await requireAffiliate();
-  // Stats still come from the legacy Affiliate record until the affiliate dashboard is rebuilt (US-25).
-  const affiliate = await getAffiliateByUserId(user.id);
-  if (!affiliate) {
-    return (
-      <div className="space-y-2">
-        <h1 className="text-3xl font-bold">Affiliate dashboard</h1>
-        <p className="text-muted-foreground">Your share links and stats will show here soon.</p>
-      </div>
-    );
-  }
-
-  const origin = await getOrigin();
-  const stats = await getAffiliateStats(affiliate.id);
-  const products = await listProducts();
-  const baseLink = `${origin}/r/${affiliate.code}`;
-
+  await requireAffiliate();
   return (
-    <div className="space-y-8">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-3xl font-bold">Affiliate dashboard</h1>
-          <p className="text-muted-foreground">
-            Code <span className="font-mono font-semibold text-foreground">{affiliate.code}</span>
-          </p>
-        </div>
-        <StatusBadge status={affiliate.status} />
-      </div>
-
-      {affiliate.status === "suspended" && (
-        <Alert variant="destructive">
-          <CircleAlert />
-          <AlertDescription>Your affiliate account is suspended. Links will not track new sales.</AlertDescription>
-        </Alert>
-      )}
-
-      <section className="max-w-xs">
-        <StatCard label="Link clicks" value={stats.clicks.toLocaleString()} />
-      </section>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg">Your links</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-5">
-          <CopyField label="Store link" value={baseLink} />
-          <details>
-            <summary className="cursor-pointer font-medium">Product links</summary>
-            <ul className="mt-4 space-y-4">
-              {products.map((p) => (
-                <li key={p.id} className="space-y-1">
-                  <p>
-                    {p.name} — earn {formatPercent(p.commissionRateBps)} (
-                    {formatPeso(Math.floor((p.priceCentavos * p.commissionRateBps) / 10_000))} per unit)
-                  </p>
-                  <CopyField value={`${baseLink}?to=${encodeURIComponent(`/products/${p.slug}`)}`} />
-                </li>
-              ))}
-            </ul>
-          </details>
-        </CardContent>
-      </Card>
-
-      <section className="space-y-3">
-        <h2 className="text-xl font-semibold">Commissions</h2>
-        <p className="text-muted-foreground">Referred orders and commissions show here soon.</p>
-        <p className="text-xs text-muted-foreground">
-          Customer identities are never shown to affiliates. Only sales of products count — there are no rewards for
-          recruiting.
-        </p>
-      </section>
+    <div className="space-y-2">
+      <h1 className="text-3xl font-bold">Affiliate dashboard</h1>
+      <p className="text-muted-foreground">Your share links and stats will show here soon.</p>
     </div>
   );
 }

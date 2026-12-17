@@ -37,7 +37,6 @@ model User {
 
   sessions          Session[]
   accounts          Account[]
-  affiliate         Affiliate?
   cartItems         CartItem[]
   orders            Order[]
   merchantProfile   MerchantProfile?  @relation("MerchantOwner")
@@ -140,52 +139,55 @@ enum ProfileStatus {
 }
 
 model MerchantProfile {
-  id              String          @id @default(uuid(7)) @db.Uuid
-  userId          String          @unique @map("user_id") @db.Uuid
-  user            User            @relation("MerchantOwner", fields: [userId], references: [id], onDelete: Cascade)
+  id              String            @id @default(uuid(7)) @db.Uuid
+  userId          String            @unique @map("user_id") @db.Uuid
+  user            User              @relation("MerchantOwner", fields: [userId], references: [id], onDelete: Cascade)
   /// Unique ignoring case: a unique index on lower(store_name) is added in the migration SQL (US-06).
-  storeName       String          @map("store_name")
+  storeName       String            @map("store_name")
   /// For /store/[slug]. Generated from the store name (src/server/domain/slug.ts).
-  slug            String          @unique
+  slug            String            @unique
   description     String
-  contactNumber   String          @map("contact_number")
+  contactNumber   String            @map("contact_number")
   /// Payout number: visible to the owner and admins only (NFR-SEC-08).
-  gcashNumber     String          @map("gcash_number")
-  status          ProfileStatus   @default(PENDING)
+  gcashNumber     String            @map("gcash_number")
+  status          ProfileStatus     @default(PENDING)
   /// Status reason (US-07): why the application was rejected or the store suspended. Cleared on
   /// approve, reactivate and reapply. The column keeps its original name.
-  rejectionReason String?         @map("rejection_reason")
-  approvedAt      DateTime?       @map("approved_at") @db.Timestamptz
+  rejectionReason String?           @map("rejection_reason")
+  approvedAt      DateTime?         @map("approved_at") @db.Timestamptz
   products        Product[]
   merchantOrders  MerchantOrder[]
+  earnings        MerchantEarning[]
   /// The admin who made the last decision, and when (US-07). Kept if that admin is deleted (SetNull).
-  reviewedById    String?         @map("reviewed_by_id") @db.Uuid
-  reviewedBy      User?           @relation("MerchantReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
-  reviewedAt      DateTime?       @map("reviewed_at") @db.Timestamptz
-  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt       DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  reviewedById    String?           @map("reviewed_by_id") @db.Uuid
+  reviewedBy      User?             @relation("MerchantReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt      DateTime?         @map("reviewed_at") @db.Timestamptz
+  createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
   @@index([status, createdAt])
   @@map("merchant_profiles")
 }
 
 model AffiliateProfile {
-  id              String        @id @default(uuid(7)) @db.Uuid
-  userId          String        @unique @map("user_id") @db.Uuid
-  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id              String          @id @default(uuid(7)) @db.Uuid
+  userId          String          @unique @map("user_id") @db.Uuid
+  user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   /// e.g. MARIA01. Generated on approval, so empty while PENDING.
-  code            String?       @unique
+  code            String?         @unique
   /// How they will promote.
-  promotionNote   String        @map("promotion_note")
+  promotionNote   String          @map("promotion_note")
   /// Payout number: visible to the owner and admins only (NFR-SEC-08).
-  gcashNumber     String        @map("gcash_number")
-  status          ProfileStatus @default(PENDING)
-  rejectionReason String?       @map("rejection_reason")
-  approvedAt      DateTime?     @map("approved_at") @db.Timestamptz
-  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt       DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  gcashNumber     String          @map("gcash_number")
+  status          ProfileStatus   @default(PENDING)
+  rejectionReason String?         @map("rejection_reason")
+  approvedAt      DateTime?       @map("approved_at") @db.Timestamptz
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
   /// Orders placed through this affiliate's link (Sprint 3 sets Order.affiliateId).
   orders          Order[]
+  clicks          ReferralClick[]
+  commissions     Commission[]
 
   @@map("affiliate_profiles")
 }
@@ -255,35 +257,18 @@ model Setting {
   @@map("settings")
 }
 
-enum AffiliateStatus {
-  active
-  suspended
-}
-
-/// LEGACY: replaced by AffiliateProfile; removed with the affiliate stories in Sprint 3.
-/// Single-tier affiliate program.
-/// NOTE: there is intentionally no "referredBy" / "parentId" field.
-/// Affiliates cannot recruit other affiliates and nobody earns from sign-ups.
-model Affiliate {
-  id        String          @id @default(uuid(7)) @db.Uuid
-  userId    String          @unique @map("user_id") @db.Uuid
-  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  code      String          @unique
-  status    AffiliateStatus @default(active)
-  createdAt DateTime        @default(now()) @map("created_at") @db.Timestamptz
-  clicks    ReferralClick[]
-
-  @@map("affiliates")
-}
-
+/// A visit through an affiliate's ?ref=CODE link (docs/04 3.3, 4.2). The visitor is stored only as
+/// a hash of IP + user agent with REFERRAL_HASH_SALT (NFR-SEC-07); clicks are recorded by US-23.
 model ReferralClick {
-  id          String    @id @default(uuid(7)) @db.Uuid
-  affiliateId String    @map("affiliate_id") @db.Uuid
-  affiliate   Affiliate @relation(fields: [affiliateId], references: [id], onDelete: Cascade)
-  landingPath String    @map("landing_path")
-  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  id          String           @id @default(uuid(7)) @db.Uuid
+  affiliateId String           @map("affiliate_id") @db.Uuid
+  affiliate   AffiliateProfile @relation(fields: [affiliateId], references: [id], onDelete: Cascade)
+  visitorHash String           @map("visitor_hash")
+  landingPath String           @map("landing_path")
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz
 
-  @@index([affiliateId])
+  @@index([affiliateId, createdAt])
+  @@index([visitorHash, affiliateId, createdAt])
   @@map("referral_clicks")
 }
 
@@ -366,6 +351,10 @@ model MerchantOrder {
   createdAt        DateTime            @default(now()) @map("created_at") @db.Timestamptz
   updatedAt        DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
   items            OrderItem[]
+  /// Created at payment (US-24).
+  earning          MerchantEarning?
+  /// Created at payment when the order has a valid referral (US-24).
+  commission       Commission?
 
   @@unique([orderId, merchantId])
   @@index([merchantId, status])
@@ -395,6 +384,51 @@ model OrderItem {
   @@index([merchantOrderId])
   @@index([productId])
   @@map("order_items")
+}
+
+/// Status of a merchant earning or a commission (docs/04 3.3). Approval and payouts come in Sprint 4.
+enum EarningStatus {
+  PENDING
+  APPROVED
+  REVERSED
+  PAID
+}
+
+/// What a merchant earns from one merchant order: the sum of its items' merchant earnings (docs/04 4.3).
+/// Check constraint (amount >= 0) is added in the migration SQL.
+model MerchantEarning {
+  id              String          @id @default(uuid(7)) @db.Uuid
+  merchantId      String          @map("merchant_id") @db.Uuid
+  merchant        MerchantProfile @relation(fields: [merchantId], references: [id], onDelete: Restrict)
+  merchantOrderId String          @unique @map("merchant_order_id") @db.Uuid
+  merchantOrder   MerchantOrder   @relation(fields: [merchantOrderId], references: [id], onDelete: Restrict)
+  amountCentavos  Int             @map("amount_centavos")
+  status          EarningStatus   @default(PENDING)
+  approvedAt      DateTime?       @map("approved_at") @db.Timestamptz
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([merchantId, status])
+  @@map("merchant_earnings")
+}
+
+/// An affiliate's commission on one merchant order with a valid referral: the sum of its items'
+/// commissions. Approval follows that merchant order's delivery (Sprint 4).
+/// Check constraint (amount >= 0) is added in the migration SQL.
+model Commission {
+  id              String           @id @default(uuid(7)) @db.Uuid
+  affiliateId     String           @map("affiliate_id") @db.Uuid
+  affiliate       AffiliateProfile @relation(fields: [affiliateId], references: [id], onDelete: Restrict)
+  merchantOrderId String           @unique @map("merchant_order_id") @db.Uuid
+  merchantOrder   MerchantOrder    @relation(fields: [merchantOrderId], references: [id], onDelete: Restrict)
+  amountCentavos  Int              @map("amount_centavos")
+  status          EarningStatus    @default(PENDING)
+  approvedAt      DateTime?        @map("approved_at") @db.Timestamptz
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([affiliateId, status])
+  @@map("commissions")
 }
 
 enum WebhookEventStatus {

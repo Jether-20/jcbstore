@@ -232,7 +232,8 @@ model Product {
   category          Category        @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   priceCentavos     Int             @map("price_centavos")
   stock             Int
-  /// Affiliate commission in basis points: 1000 = 10%. Within the Setting min/max when saved.
+  /// Affiliate commission in basis points: 1000 = 10%. Within the Setting min/max when saved; at most
+  /// 5000 in the database (products_commission_check, US-33).
   commissionRateBps Int             @map("commission_rate_bps")
   /// 1–5 images; the first is the cover. Our Blob store URLs or /images/products/... paths.
   imageUrls         String[]        @default([]) @map("image_urls")

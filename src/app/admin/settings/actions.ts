@@ -39,7 +39,15 @@ export async function updateRatesAction(_prev: RatesState, formData: FormData): 
     return { fieldErrors, values };
   }
 
-  if (!(await updateRates(parsed.data))) return { formError: STALE, values };
+  let saved: boolean;
+  try {
+    saved = await updateRates(parsed.data);
+  } catch {
+    // No error details in the log: they can hold query values.
+    console.error(JSON.stringify({ event: "settings.rates_update_failed", adminId: admin.id }));
+    return { formError: SAVE_FAILED, values };
+  }
+  if (!saved) return { formError: STALE, values };
   // Audit line: who changed the rates and to what. No personal data.
   const { platformFee, defaultCommission, minCommission, maxCommission } = parsed.data;
   console.info(

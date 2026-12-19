@@ -136,6 +136,15 @@ describe("updateRatesAction (US-33)", () => {
     expect(mocks.updateMany).not.toHaveBeenCalled();
   });
 
+  it("keeps the typed values when the database fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.updateMany.mockRejectedValue(new Error("connection lost"));
+    expect(await updateRatesAction(undefined, form(valid))).toMatchObject({
+      formError: "Could not save the settings. Please try again.",
+      values: { platformFee: "5" },
+    });
+  });
+
   it("says when another admin saved first", async () => {
     mocks.updateMany.mockResolvedValue({ count: 0 });
     expect(await updateRatesAction(undefined, form(valid))).toMatchObject({

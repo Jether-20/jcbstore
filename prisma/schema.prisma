@@ -251,7 +251,9 @@ model Product {
   @@map("products")
 }
 
-/// Platform settings (docs/04 3.3): one row, id 1. Admins change them in a later story (FR-ADM-05).
+/// Platform settings (docs/04 3.3): one row, id 1. Admins change the rates at /admin/settings (US-33).
+/// Checks in the migration SQL: min <= default <= max commission; fee 0-50%, max commission <= 50%,
+/// fee + max commission <= 100% (settings_rate_limits).
 model Setting {
   id                   Int      @id @default(1)
   platformFeeBps       Int      @default(500) @map("platform_fee_bps")

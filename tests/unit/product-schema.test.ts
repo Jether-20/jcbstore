@@ -83,7 +83,9 @@ describe("productSchema (US-08)", () => {
     expect(firstError({ ...valid, commission: "30.5" }, "commission")).toBe("Choose from 5% to 30%.");
     expect(parse({ ...valid, commission: "5" }).success).toBe(true);
     expect(parse({ ...valid, commission: "30" }).success).toBe(true);
-    expect(firstError({ ...valid, commission: "12.25" }, "commission")).toBeDefined();
+    // Up to 2 decimals, the same as the admin settings (US-33).
+    expect(parse({ ...valid, commission: "12.25" }).success).toBe(true);
+    expect(firstError({ ...valid, commission: "12.255" }, "commission")).toBeDefined();
   });
 
   it("needs 1 to 5 images, without duplicates", () => {

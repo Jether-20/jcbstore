@@ -2,10 +2,12 @@ import { randomUUID } from "node:crypto";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import {
   createCategory,
+  backdateDelivered,
   backdateShipped,
   createProduct,
   deactivateProduct,
   deactivateProducts,
+  earningStatuses,
   disconnect,
   orderMoney,
   paymentState,
@@ -432,4 +434,80 @@ test("an admin marks a shipped merchant order delivered (US-39)", async ({ brows
   // A customer cannot open the admin page.
   await page.goto(`/admin/orders/${orderNumber}`);
   await expect(page).not.toHaveURL(/\/admin\/orders/);
+});
+
+test("an admin approves earnings and commissions after the return window (US-29)", async ({ browser }) => {
+  const maria = await approvedAffiliate(browser, "approve.affiliate");
+  const { page } = await register(browser, "approve.buyer");
+  await followLink(page, maria.code);
+  const { orderNumber } = await checkoutToPaymentPage(page, 1);
+  await page.getByRole("button", { name: "Pay ₱165.99" }).click();
+  await expect(page.getByRole("heading", { name: "Payment received!" })).toBeVisible();
+
+  await merchantPage.goto("/merchant/orders");
+  await merchantPage
+    .getByRole("link", { name: `View order ${orderNumber}` })
+    .first()
+    .click();
+  await merchantPage.getByRole("button", { name: "Mark as shipped" }).click();
+  await expect(merchantPage.getByText("Marked as shipped.")).toBeVisible();
+  await backdateShipped(orderNumber, 25);
+  await merchantPage.reload();
+  await merchantPage.getByRole("button", { name: "Mark as delivered" }).click();
+  await merchantPage.getByRole("dialog").getByRole("button", { name: "Mark as delivered" }).click();
+  await expect(merchantPage.getByText(/Marked as delivered/)).toBeVisible();
+
+  const admin = await register(browser, "approve.admin");
+  await setRole(admin.email, "ADMIN");
+  try {
+    const orderLinks = admin.page.getByRole("link", { name: orderNumber, exact: true });
+    // Still inside the 7-day return window: not listed.
+    await admin.page.goto("/admin/earnings");
+    await expect(admin.page.getByRole("link", { name: "Earnings", exact: true })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect(admin.page.getByRole("heading", { name: "Earnings" })).toBeVisible();
+    await expect(orderLinks).toHaveCount(0);
+
+    // Delivered 8 days ago, 12 hours after shipping: listed and flagged.
+    await backdateDelivered(orderNumber, 8, 12);
+    await admin.page.reload();
+    const table = admin.page.locator("table");
+    await expect(table.getByRole("link", { name: orderNumber, exact: true })).toHaveCount(2);
+    const commissionRow = table.getByRole("row").filter({ hasText: maria.code });
+    await expect(commissionRow).toContainText("₱16.59");
+    await expect(commissionRow).toContainText("Fast delivery");
+
+    await admin.page
+      .getByRole("button", { name: `Approve commission of ${maria.code} for order ${orderNumber}` })
+      .first()
+      .click();
+    await expect(admin.page.getByText("Approved 1 item.")).toBeVisible();
+    await expect(table.getByRole("link", { name: orderNumber, exact: true })).toHaveCount(1);
+
+    // Flagged items are left out of "Approve all": once not a fast delivery, it is included.
+    await backdateDelivered(orderNumber, 8, 72);
+    await admin.page.reload();
+    await expect(table.getByRole("row").filter({ hasText: orderNumber })).not.toContainText("Fast delivery");
+
+    await admin.page.getByRole("button", { name: "Approve all" }).click();
+    const dialog = admin.page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Approve all" }).click();
+    // The dialog closes when the action returns; until then the table behind it is hidden.
+    await expect(dialog).toBeHidden();
+    await expect(orderLinks).toHaveCount(0);
+    await expect
+      .poll(() => earningStatuses(orderNumber))
+      .toEqual([
+        { kind: "COMMISSION", status: "APPROVED", approved: true },
+        { kind: "EARNING", status: "APPROVED", approved: true },
+      ]);
+  } finally {
+    await setRole(admin.email, "CUSTOMER");
+  }
+
+  // A customer cannot open the admin page.
+  await page.goto("/admin/earnings");
+  await expect(page).not.toHaveURL(/\/admin\/earnings/);
 });

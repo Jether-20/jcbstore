@@ -3,15 +3,17 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowLeftRight, LayoutDashboard, Link2, Menu } from "lucide-react";
+import { ArrowLeftRight, Coins, LayoutDashboard, Link2, Menu, Wallet } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 
-// docs/05 8.7: Dashboard, Links, Commissions, Payouts. The last two come with their stories.
+// docs/05 8.7: Dashboard, Links, Commissions, Payouts (the last two since US-30).
 const ITEMS = [
   { href: "/affiliate/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/affiliate/links", label: "Links", icon: Link2 },
+  { href: "/affiliate/commissions", label: "Commissions", icon: Coins },
+  { href: "/affiliate/payouts", label: "Payouts", icon: Wallet },
 ];
 
 function NavLinks({ onNavigate, isMerchant }: { onNavigate?: () => void; isMerchant: boolean }) {

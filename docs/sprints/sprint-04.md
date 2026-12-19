@@ -79,6 +79,13 @@ If the sprint runs late, the Should stories (US-35, 36, 37, 38, 39) move to Spri
 - Low, checked before merge: production `settings` and `products` must pass the new checks, or the deploy migration fails.
 - Low, deferred: the rate-change log has the new rates only and lives in Vercel logs; a `settings_audit` table can come later.
 
+### Dec 20
+
+- Done: US-29 approve earnings (PR #70); US-33 admin settings with the security-review fixes above (PR #71), production checked before merge and deployed. 5 of 13 stories done, 12 points. US-30 started on `feat/us-30-payout-requests`: payout service, merchant and affiliate payout pages, affiliate Commissions page, unit tests.
+- Next: US-30 e2e test, docs, security review, preview QA
+- Blocked: —
+- Stopped at: about 3:40 AM (past the 3 AM limit)
+
 ## Review
 
 ## Retrospective

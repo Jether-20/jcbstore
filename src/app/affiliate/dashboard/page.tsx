@@ -1,55 +1,40 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
+import Link from "next/link";
 import { Wallet } from "lucide-react";
 import { requireAffiliate } from "@/server/auth/session";
 import { getOrigin } from "@/lib/origin";
-import { formatDateTime } from "@/lib/format";
 import { formatPeso } from "@/server/domain/money";
-import { conversionRate, productSummary, referralLink } from "@/server/domain/affiliate";
-import { resolvePage, totalPages } from "@/server/domain/pagination";
+import { conversionRate, referralLink } from "@/server/domain/affiliate";
 import {
-  COMMISSIONS_PER_PAGE,
-  countCommissions,
+  commissionRows,
   getAffiliateStats,
   listCommissions,
+  RECENT_COMMISSIONS,
 } from "@/server/services/affiliate-dashboard";
+import { CommissionsList } from "@/components/affiliate/CommissionsList";
 import { CopyField } from "@/components/CopyField";
 import { EmptyState } from "@/components/EmptyState";
-import { Pagination } from "@/components/Pagination";
 import { StatCard } from "@/components/StatCard";
-import { StatusBadge } from "@/components/StatusBadge";
 
 export const metadata: Metadata = { title: "Affiliate dashboard" };
 
-const href = (page: number) => (page === 1 ? "/affiliate/dashboard" : `/affiliate/dashboard?page=${page}`);
-
 /**
  * Affiliate dashboard (US-25, FR-AFF-07, 08; docs/05 8.7): the store link, clicks, referred orders,
- * conversion rate, earnings by status and the affiliate's own commissions, 10 per page.
+ * conversion rate, earnings by status and the newest 5 commissions. The full list is at
+ * /affiliate/commissions (US-30).
  */
-export default async function AffiliateDashboardPage(props: PageProps<"/affiliate/dashboard">) {
+export default async function AffiliateDashboardPage() {
   const { affiliate } = await requireAffiliate();
-  const { page: rawPage } = await props.searchParams;
 
-  const [origin, stats, count] = await Promise.all([
+  const [origin, stats, commissions] = await Promise.all([
     getOrigin(),
     getAffiliateStats(affiliate.id),
-    countCommissions(affiliate.id),
+    listCommissions(affiliate.id, 1, RECENT_COMMISSIONS),
   ]);
-  const pageCount = totalPages(count, COMMISSIONS_PER_PAGE);
-  const resolved = resolvePage(rawPage, pageCount);
-  if ("redirectTo" in resolved) redirect(href(resolved.redirectTo));
-  const commissions = await listCommissions(affiliate.id, resolved.page);
 
   const storeLink = affiliate.code ? referralLink(origin, "/", affiliate.code) : null;
   const { PENDING, APPROVED, PAID, REVERSED } = stats.earnings;
-  const rows = commissions.map((c) => ({
-    id: c.id,
-    date: formatDateTime(c.createdAt),
-    product: productSummary(c.merchantOrder.items[0]?.productName, c.merchantOrder._count.items),
-    amount: formatPeso(c.amountCentavos),
-    status: c.status,
-  }));
+  const rows = commissionRows(commissions);
 
   return (
     <div className="space-y-8">
@@ -82,16 +67,23 @@ export default async function AffiliateDashboardPage(props: PageProps<"/affiliat
         </h2>
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           <StatCard label="Pending" value={formatPeso(PENDING)} hint="Waiting for delivery and the return window" />
-          <StatCard label="Approved" value={formatPeso(APPROVED)} hint="Ready for payout" />
+          <StatCard label="Approved" value={formatPeso(APPROVED)} hint="Ready for payout or requested" />
           <StatCard label="Paid" value={formatPeso(PAID)} />
           <StatCard label="Reversed" value={formatPeso(REVERSED)} hint="Refunded orders" />
         </div>
       </section>
 
       <section aria-labelledby="commissions" className="space-y-3">
-        <h2 id="commissions" className="text-lg font-semibold">
-          Commissions
-        </h2>
+        <div className="flex items-baseline justify-between gap-4">
+          <h2 id="commissions" className="text-lg font-semibold">
+            Recent commissions
+          </h2>
+          {rows.length > 0 && (
+            <Link href="/affiliate/commissions" className="text-sm font-medium text-primary-700 hover:underline">
+              See all →
+            </Link>
+          )}
+        </div>
         {rows.length === 0 ? (
           <div className="rounded-xl bg-white shadow-sm">
             <EmptyState icon={Wallet} message="No commissions yet. Share your link to start earning.">
@@ -103,57 +95,7 @@ export default async function AffiliateDashboardPage(props: PageProps<"/affiliat
             </EmptyState>
           </div>
         ) : (
-          <>
-            {/* Desktop: a table (docs/05 Tables). */}
-            <div className="hidden overflow-hidden rounded-xl bg-white shadow-sm md:block">
-              <table className="w-full text-sm">
-                <thead className="bg-neutral-100 text-left text-xs font-medium text-neutral-600">
-                  <tr>
-                    <th scope="col" className="px-4 py-3">
-                      Date
-                    </th>
-                    <th scope="col" className="px-4 py-3">
-                      Product
-                    </th>
-                    <th scope="col" className="px-4 py-3 text-right">
-                      Amount
-                    </th>
-                    <th scope="col" className="px-4 py-3">
-                      Status
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-neutral-200">
-                  {rows.map((row) => (
-                    <tr key={row.id}>
-                      <td className="px-4 py-3 whitespace-nowrap text-neutral-600">{row.date}</td>
-                      <td className="px-4 py-3 text-neutral-900">{row.product}</td>
-                      <td className="px-4 py-3 text-right font-medium text-neutral-900 tabular-nums">{row.amount}</td>
-                      <td className="px-4 py-3">
-                        <StatusBadge status={row.status} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Mobile: stacked cards. */}
-            <ul className="space-y-3 md:hidden">
-              {rows.map((row) => (
-                <li key={row.id} className="space-y-1 rounded-xl bg-white p-4 shadow-sm">
-                  <p className="font-medium text-neutral-900">{row.product}</p>
-                  <p className="text-sm text-neutral-600">{row.date}</p>
-                  <div className="flex items-center justify-between gap-3 pt-1">
-                    <StatusBadge status={row.status} />
-                    <span className="font-medium text-neutral-900 tabular-nums">{row.amount}</span>
-                  </div>
-                </li>
-              ))}
-            </ul>
-
-            <Pagination page={resolved.page} pageCount={pageCount} hrefFor={href} />
-          </>
+          <CommissionsList rows={rows} />
         )}
       </section>
     </div>

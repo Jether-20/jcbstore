@@ -1,9 +1,12 @@
 import "server-only";
 import { prisma } from "@/lib/db";
-import { earningTotals } from "@/server/domain/affiliate";
+import { formatDateTime } from "@/lib/format";
+import { earningTotals, productSummary } from "@/server/domain/affiliate";
+import { formatPeso } from "@/server/domain/money";
 
-/** The commission list shows 10 commissions per page (US-25). */
+/** The commission list shows 10 commissions per page (US-25); the dashboard shows the newest 5 (US-30). */
 export const COMMISSIONS_PER_PAGE = 10;
+export const RECENT_COMMISSIONS = 5;
 
 /**
  * An affiliate's numbers (US-25, FR-AFF-07): recorded clicks, referred orders (paid only),
@@ -27,12 +30,12 @@ export function countCommissions(affiliateId: string) {
 }
 
 /** One page of the affiliate's own commissions, newest first, with the merchant order's first product. */
-export function listCommissions(affiliateId: string, page: number) {
+export function listCommissions(affiliateId: string, page: number, perPage = COMMISSIONS_PER_PAGE) {
   return prisma.commission.findMany({
     where: { affiliateId },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    skip: (page - 1) * COMMISSIONS_PER_PAGE,
-    take: COMMISSIONS_PER_PAGE,
+    skip: (page - 1) * perPage,
+    take: perPage,
     select: {
       id: true,
       createdAt: true,
@@ -46,4 +49,15 @@ export function listCommissions(affiliateId: string, page: number) {
       },
     },
   });
+}
+
+/** Commissions as list rows (US-25): date, first product, amount and status. */
+export function commissionRows(commissions: Awaited<ReturnType<typeof listCommissions>>) {
+  return commissions.map((c) => ({
+    id: c.id,
+    date: formatDateTime(c.createdAt),
+    product: productSummary(c.merchantOrder.items[0]?.productName, c.merchantOrder._count.items),
+    amount: formatPeso(c.amountCentavos),
+    status: c.status,
+  }));
 }

@@ -72,6 +72,13 @@ If the sprint runs late, the Should stories (US-35, 36, 37, 38, 39) move to Spri
 - Medium, for US-32: reverse every earning and commission that is not `PAID` in one `updateMany` in the refund transaction (not only `PENDING` ones), with a test that an `APPROVED` item becomes `REVERSED`; decide what happens to an item already in a `REQUESTED` payout (US-30/32).
 - Low, fixed: items of suspended merchants or affiliates are not approvable; repeated ids count once; each approval logs the admin id and item ids.
 
+**December 20: security review of US-33.** No Critical, High or Medium findings.
+
+- Low, fixed: the database allowed product commissions up to 100%; now at most 50% (`products_commission_check`), so fee + product rate cannot pass 100% even for a row written outside the app.
+- Low, fixed: a database error while saving the settings now shows a form error and keeps what was typed.
+- Low, checked before merge: production `settings` and `products` must pass the new checks, or the deploy migration fails.
+- Low, deferred: the rate-change log has the new rates only and lives in Vercel logs; a `settings_audit` table can come later.
+
 ## Review
 
 ## Retrospective

@@ -232,7 +232,8 @@ model Product {
   category          Category        @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   priceCentavos     Int             @map("price_centavos")
   stock             Int
-  /// Affiliate commission in basis points: 1000 = 10%. Within the Setting min/max when saved.
+  /// Affiliate commission in basis points: 1000 = 10%. Within the Setting min/max when saved; at most
+  /// 5000 in the database (products_commission_check, US-33).
   commissionRateBps Int             @map("commission_rate_bps")
   /// 1–5 images; the first is the cover. Our Blob store URLs or /images/products/... paths.
   imageUrls         String[]        @default([]) @map("image_urls")
@@ -251,7 +252,9 @@ model Product {
   @@map("products")
 }
 
-/// Platform settings (docs/04 3.3): one row, id 1. Admins change them in a later story (FR-ADM-05).
+/// Platform settings (docs/04 3.3): one row, id 1. Admins change the rates at /admin/settings (US-33).
+/// Checks in the migration SQL: min <= default <= max commission; fee 0-50%, max commission <= 50%,
+/// fee + max commission <= 100% (settings_rate_limits).
 model Setting {
   id                   Int      @id @default(1)
   platformFeeBps       Int      @default(500) @map("platform_fee_bps")

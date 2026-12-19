@@ -31,16 +31,19 @@ export const centavosToInput = (centavos: number) =>
   `${Math.floor(centavos / 100)}.${String(centavos % 100).padStart(2, "0")}`;
 
 /**
- * A percentage typed by a merchant → basis points: "12.5" → 1250. At most 1 decimal place.
- * Range checks (the Setting min/max) are done by the caller.
+ * A typed percentage → basis points: "12.5" → 1250, "5.25" → 525. At most 2 decimal places, so
+ * every value is a whole number of basis points (US-33). Range checks are done by the caller.
  */
-export function parsePercentToBps(input: string): { bps: number } | { error: string } {
+export function parsePercentToBps(
+  input: string,
+  emptyMessage = "Enter a commission rate.",
+): { bps: number } | { error: string } {
   const text = input.replace(/[%\s]/g, "");
-  if (text === "") return { error: "Enter a commission rate." };
-  const match = /^(\d{1,3})(?:\.(\d))?$/.exec(text);
-  if (!match) return { error: "Enter a percentage with at most 1 decimal place, like 12.5." };
-  return { bps: Number(match[1]) * 100 + Number(match[2] ?? "0") * 10 };
+  if (text === "") return { error: emptyMessage };
+  const match = /^(\d{1,3})(?:\.(\d{1,2}))?$/.exec(text);
+  if (!match) return { error: "Enter a percentage with at most 2 decimal places, like 12.5." };
+  return { bps: Number(match[1]) * 100 + Number((match[2] ?? "").padEnd(2, "0")) };
 }
 
-/** Basis points → the text shown in a percentage field: 1250 → "12.5", 1000 → "10". */
-export const bpsToInput = (bps: number) => (bps % 100 === 0 ? String(bps / 100) : (bps / 100).toFixed(1));
+/** Basis points → the text shown in a percentage field: 1250 → "12.5", 1000 → "10", 525 → "5.25". */
+export const bpsToInput = (bps: number) => String(Number((bps / 100).toFixed(2)));

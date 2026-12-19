@@ -1,4 +1,5 @@
-export const formatPercent = (bps: number) => `${(bps / 100).toFixed(bps % 100 === 0 ? 0 : 1)}%`;
+/** Basis points → "10%", "12.5%", "5.25%". */
+export const formatPercent = (bps: number) => `${Number((bps / 100).toFixed(2))}%`;
 
 export const formatDate = (date: Date) =>
   date.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });

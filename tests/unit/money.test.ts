@@ -72,17 +72,22 @@ describe("parsePercentToBps", () => {
     ["5 %", 500],
     ["30", 3000],
     ["0.1", 10],
+    ["5.25", 525],
+    ["0.05", 5],
+    ["12.50", 1250],
   ])("%s → %i bps", (input, bps) => {
     expect(parsePercentToBps(input)).toEqual({ bps });
   });
 
-  it.each(["", "12.55", "-5", "1e1", "abc", "1000"])("rejects %j", (input) => {
+  it.each(["", "12.555", "-5", "1e1", "abc", "1000"])("rejects %j", (input) => {
     expect(parsePercentToBps(input)).toHaveProperty("error");
   });
 
   it("round-trips with bpsToInput", () => {
     expect(bpsToInput(1000)).toBe("10");
     expect(bpsToInput(1250)).toBe("12.5");
-    expect(parsePercentToBps(bpsToInput(1250))).toEqual({ bps: 1250 });
+    expect(bpsToInput(525)).toBe("5.25");
+    expect(bpsToInput(5)).toBe("0.05");
+    for (const bps of [1250, 525, 5, 0]) expect(parsePercentToBps(bpsToInput(bps))).toEqual({ bps });
   });
 });

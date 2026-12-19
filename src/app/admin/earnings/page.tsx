@@ -37,6 +37,8 @@ export default async function AdminEarningsPage() {
   const [items, { returnWindowDays }] = await Promise.all([listApprovable(), getSettings()]);
 
   const totalCentavos = items.reduce((sum, item) => sum + item.amountCentavos, 0);
+  // Flagged fast deliveries are approved one by one, after a closer look (US-29 security review).
+  const bulk = items.filter((item) => !item.fastDelivery);
   const rows = items.map((item) => ({
     ...item,
     key: `${item.kind}-${item.id}`,
@@ -56,11 +58,12 @@ export default async function AdminEarningsPage() {
             be requested as payouts.
           </p>
         </div>
-        {rows.length > 0 && (
+        {bulk.length > 0 && (
           <ApproveAllButton
-            earningIds={items.filter((i) => i.kind === "EARNING").map((i) => i.id)}
-            commissionIds={items.filter((i) => i.kind === "COMMISSION").map((i) => i.id)}
-            total={formatPeso(totalCentavos)}
+            earningIds={bulk.filter((i) => i.kind === "EARNING").map((i) => i.id)}
+            commissionIds={bulk.filter((i) => i.kind === "COMMISSION").map((i) => i.id)}
+            total={formatPeso(bulk.reduce((sum, item) => sum + item.amountCentavos, 0))}
+            flagged={items.length - bulk.length}
           />
         )}
       </div>
@@ -75,7 +78,7 @@ export default async function AdminEarningsPage() {
             {rows.length} {rows.length === 1 ? "item" : "items"} · {formatPeso(totalCentavos)}
             {rows.length === MAX_APPROVABLE_LISTED && " · showing the oldest 100; approve these to see more"}
             {rows.some((r) => r.fastDelivery) &&
-              ` · Fast delivery: marked delivered within ${FAST_DELIVERY_HOURS} hours of shipping, check before approving`}
+              ` · Fast delivery: marked delivered within ${FAST_DELIVERY_HOURS} hours of shipping, check and approve these one by one`}
           </p>
 
           <div className="hidden overflow-hidden rounded-xl bg-white shadow-sm md:block">

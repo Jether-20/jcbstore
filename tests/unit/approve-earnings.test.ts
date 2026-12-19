@@ -55,8 +55,14 @@ describe("approveItems (US-29)", () => {
       commissions: 1,
     });
     const data = { status: "APPROVED", approvedAt: NOW };
-    expect(mocks.earningUpdateMany).toHaveBeenCalledWith({ where: { ...approvable, id: { in: [E1] } }, data });
-    expect(mocks.commissionUpdateMany).toHaveBeenCalledWith({ where: { ...approvable, id: { in: [C1] } }, data });
+    expect(mocks.earningUpdateMany).toHaveBeenCalledWith({
+      where: { ...approvable, merchant: { status: "APPROVED" }, id: { in: [E1] } },
+      data,
+    });
+    expect(mocks.commissionUpdateMany).toHaveBeenCalledWith({
+      where: { ...approvable, affiliate: { status: "APPROVED" }, id: { in: [C1] } },
+      data,
+    });
     // Both updates run in one transaction.
     expect(mocks.transaction).toHaveBeenCalledWith([
       { kind: "earning", args: expect.anything() },
@@ -94,7 +100,11 @@ describe("listApprovable (US-29)", () => {
       },
     ]);
     const items = await listApprovable(NOW);
-    expect(mocks.earningFindMany.mock.calls[0][0].where).toEqual(approvable);
+    expect(mocks.earningFindMany.mock.calls[0][0].where).toEqual({ ...approvable, merchant: { status: "APPROVED" } });
+    expect(mocks.commissionFindMany.mock.calls[0][0].where).toEqual({
+      ...approvable,
+      affiliate: { status: "APPROVED" },
+    });
     expect(items.map((i) => [i.kind, i.payee, i.orderNumber, i.fastDelivery])).toEqual([
       ["COMMISSION", "MARIA01", "JCB-1", false],
       ["EARNING", "Aling Nena", "JCB-2", true],
@@ -109,6 +119,15 @@ describe("approveAction (US-29)", () => {
       message: "Approved 2 items.",
     });
     expect(mocks.revalidatePath).toHaveBeenCalledWith("/admin/earnings");
+  });
+
+  it("counts a repeated id once", async () => {
+    mocks.transaction.mockResolvedValue([{ count: 1 }, { count: 0 }]);
+    expect(await approveAction(undefined, form({ earningIds: `${E1},${E1}`, commissionIds: "" }))).toEqual({
+      ok: true,
+      message: "Approved 1 item.",
+    });
+    expect(mocks.earningUpdateMany.mock.calls[0][0].where.id).toEqual({ in: [E1] });
   });
 
   it("says how many were skipped because they changed", async () => {
@@ -131,7 +150,13 @@ describe("approveAction (US-29)", () => {
       { earningIds: E1 },
       { earningIds: E1, commissionIds: "", status: "PAID" },
       { earningIds: "", commissionIds: "" },
-      { earningIds: Array.from({ length: 101 }, () => E1).join(","), commissionIds: "" },
+      {
+        earningIds: Array.from(
+          { length: 101 },
+          (_, i) => `019b1d2e-3f40-7a00-8000-${String(i).padStart(12, "0")}`,
+        ).join(","),
+        commissionIds: "",
+      },
     ];
     for (const fields of cases) {
       expect(await approveAction(undefined, form(fields))).toEqual({ error: expect.any(String) });

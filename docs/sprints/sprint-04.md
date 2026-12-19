@@ -66,6 +66,12 @@ If the sprint runs late, the Should stories (US-35, 36, 37, 38, 39) move to Spri
 - Low, fixed: a refunded order hides the customer's address and phone from the merchant.
 - Low, for US-32: the refund must set every merchant order of the order to `REFUNDED` in the same transaction (no status condition), so a merchant's "ship" or "deliver" running at that moment cannot win; add a test for refund and advance at the same time.
 
+**December 19: security review of US-29.** No Critical or High findings. The approving update keeps each row's own `PENDING` check (checked in the generated SQL), so a committed refund always wins.
+
+- Medium, fixed: "Approve all" left in the flagged fast deliveries; they are now approved one by one.
+- Medium, for US-32: reverse every earning and commission that is not `PAID` in one `updateMany` in the refund transaction (not only `PENDING` ones), with a test that an `APPROVED` item becomes `REVERSED`; decide what happens to an item already in a `REQUESTED` payout (US-30/32).
+- Low, fixed: items of suspended merchants or affiliates are not approvable; repeated ids count once; each approval logs the admin id and item ids.
+
 ## Review
 
 ## Retrospective

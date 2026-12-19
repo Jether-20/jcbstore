@@ -50,8 +50,13 @@ export function ApproveOneButton({ kind, id, label }: { kind: "EARNING" | "COMMI
   );
 }
 
-/** US-29: approves every listed item at once, after a confirm. */
-export function ApproveAllButton({ earningIds, commissionIds, total }: Ids & { total: string }) {
+/** US-29: approves every listed item except flagged fast deliveries at once, after a confirm. */
+export function ApproveAllButton({
+  earningIds,
+  commissionIds,
+  total,
+  flagged,
+}: Ids & { total: string; flagged: number }) {
   const [open, setOpen] = useState(false);
   const [, formAction, pending] = useApprove(() => setOpen(false));
   const count = earningIds.length + commissionIds.length;
@@ -68,8 +73,9 @@ export function ApproveAllButton({ earningIds, commissionIds, total }: Ids & { t
               Approve all {count} {count === 1 ? "item" : "items"}?
             </DialogTitle>
             <DialogDescription>
-              {total} becomes available for payout requests. Check the flagged fast deliveries first. Approval cannot be
-              undone.
+              {total} becomes available for payout requests. Approval cannot be undone.
+              {flagged > 0 &&
+                ` ${flagged} flagged fast ${flagged === 1 ? "delivery is" : "deliveries are"} left out: approve ${flagged === 1 ? "it" : "them"} one by one.`}
             </DialogDescription>
           </DialogHeader>
           <form action={formAction}>

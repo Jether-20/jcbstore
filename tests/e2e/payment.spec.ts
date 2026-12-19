@@ -486,6 +486,11 @@ test("an admin approves earnings and commissions after the return window (US-29)
     await expect(admin.page.getByText("Approved 1 item.")).toBeVisible();
     await expect(table.getByRole("link", { name: orderNumber, exact: true })).toHaveCount(1);
 
+    // Flagged items are left out of "Approve all": once not a fast delivery, it is included.
+    await backdateDelivered(orderNumber, 8, 72);
+    await admin.page.reload();
+    await expect(table.getByRole("row").filter({ hasText: orderNumber })).not.toContainText("Fast delivery");
+
     await admin.page.getByRole("button", { name: "Approve all" }).click();
     const dialog = admin.page.getByRole("dialog");
     await dialog.getByRole("button", { name: "Approve all" }).click();

@@ -8,6 +8,8 @@ import { isFastDelivery, MAX_APPROVABLE_LISTED, returnWindowCutoff } from "@/ser
  * An earning or commission the admin may approve (US-29, docs/04 Approval): still PENDING, its
  * merchant order DELIVERED at or before the cutoff, and the order still PAID (not refunded). The
  * same condition guards the approving update, so a stale page can never approve anything else.
+ * The payee must still be APPROVED (US-29 security review): a suspended merchant or affiliate's
+ * items wait until they are reactivated.
  */
 function approvable(cutoff: Date) {
   return {
@@ -15,6 +17,10 @@ function approvable(cutoff: Date) {
     merchantOrder: { status: "DELIVERED", deliveredAt: { lte: cutoff }, order: { status: "PAID" } },
   } satisfies Prisma.MerchantEarningWhereInput & Prisma.CommissionWhereInput;
 }
+const approvableEarning = (cutoff: Date) =>
+  ({ ...approvable(cutoff), merchant: { status: "APPROVED" } }) satisfies Prisma.MerchantEarningWhereInput;
+const approvableCommission = (cutoff: Date) =>
+  ({ ...approvable(cutoff), affiliate: { status: "APPROVED" } }) satisfies Prisma.CommissionWhereInput;
 
 const merchantOrderSelect = {
   shippedAt: true,
@@ -42,17 +48,17 @@ export type ApprovableItem = {
  */
 export async function listApprovable(now = new Date()): Promise<ApprovableItem[]> {
   const { returnWindowDays } = await getSettings();
-  const where = approvable(returnWindowCutoff(returnWindowDays, now));
+  const cutoff = returnWindowCutoff(returnWindowDays, now);
   const orderBy = [{ merchantOrder: { deliveredAt: "asc" } }, { id: "asc" }] as const;
   const [earnings, commissions] = await Promise.all([
     prisma.merchantEarning.findMany({
-      where,
+      where: approvableEarning(cutoff),
       orderBy: [...orderBy],
       take: MAX_APPROVABLE_LISTED,
       select: { id: true, amountCentavos: true, merchantOrder: { select: merchantOrderSelect } },
     }),
     prisma.commission.findMany({
-      where,
+      where: approvableCommission(cutoff),
       orderBy: [...orderBy],
       take: MAX_APPROVABLE_LISTED,
       select: {
@@ -103,11 +109,11 @@ export async function approveItems(
   now = new Date(),
 ): Promise<{ earnings: number; commissions: number }> {
   const { returnWindowDays } = await getSettings();
-  const where = approvable(returnWindowCutoff(returnWindowDays, now));
+  const cutoff = returnWindowCutoff(returnWindowDays, now);
   const data = { status: "APPROVED", approvedAt: now } as const;
   const [earnings, commissions] = await prisma.$transaction([
-    prisma.merchantEarning.updateMany({ where: { ...where, id: { in: ids.earningIds } }, data }),
-    prisma.commission.updateMany({ where: { ...where, id: { in: ids.commissionIds } }, data }),
+    prisma.merchantEarning.updateMany({ where: { ...approvableEarning(cutoff), id: { in: ids.earningIds } }, data }),
+    prisma.commission.updateMany({ where: { ...approvableCommission(cutoff), id: { in: ids.commissionIds } }, data }),
   ]);
   return { earnings: earnings.count, commissions: commissions.count };
 }

@@ -86,6 +86,8 @@ If the sprint runs late, the Should stories (US-35, 36, 37, 38, 39) move to Spri
 - Blocked: —
 - Stopped at: about 3:40 AM (past the 3 AM limit)
 
+**December 20: US-30 merged before it was finished** (PR #72). The work-in-progress branch (payout requests, pages, unit tests) went to production without its e2e test, docs or security review. No migration was in it, and no money can leave until US-31, so the risk is low. The rest is finished on `feat/us-30-payout-requests-finish`: docs (system design v1.29), then the e2e test and the security review before that branch is merged.
+
 ## Review
 
 ## Retrospective

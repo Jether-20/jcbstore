@@ -203,6 +203,36 @@ export async function backdateShipped(orderNumber: string, hours: number) {
   );
 }
 
+/**
+ * Pretend an order's delivered merchant orders were delivered `days` ago and shipped
+ * `shippedHoursBefore` hours before that (US-29: the return window and the fast-delivery flag).
+ */
+export async function backdateDelivered(orderNumber: string, days: number, shippedHoursBefore: number) {
+  await db().query(
+    `UPDATE merchant_orders
+     SET delivered_at = now() - make_interval(days => $2),
+         shipped_at = now() - make_interval(days => $2) - make_interval(hours => $3)
+     WHERE order_id = (SELECT id FROM orders WHERE order_number = $1) AND status = 'DELIVERED'`,
+    [orderNumber, days, shippedHoursBefore],
+  );
+}
+
+/** Statuses of an order's merchant earnings and commissions, and whether each has an approval date (US-29). */
+export async function earningStatuses(orderNumber: string) {
+  const { rows } = await db().query<{ kind: string; status: string; approved: boolean }>(
+    `SELECT 'EARNING' AS kind, e.status, e.approved_at IS NOT NULL AS approved
+     FROM merchant_earnings e JOIN merchant_orders mo ON mo.id = e.merchant_order_id
+     JOIN orders o ON o.id = mo.order_id WHERE o.order_number = $1
+     UNION ALL
+     SELECT 'COMMISSION', c.status, c.approved_at IS NOT NULL
+     FROM commissions c JOIN merchant_orders mo ON mo.id = c.merchant_order_id
+     JOIN orders o ON o.id = mo.order_id WHERE o.order_number = $1
+     ORDER BY 1`,
+    [orderNumber],
+  );
+  return rows;
+}
+
 /** Stored payment events for a checkout (US-16). */
 export async function webhookEvents(checkoutId: string) {
   const { rows } = await db().query<{ id: string; type: string; status: string }>(

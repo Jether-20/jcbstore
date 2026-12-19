@@ -53,6 +53,13 @@ If the sprint runs late, the Should stories (US-35, 36, 37, 38, 39) move to Spri
 
 ## Daily Notes
 
+### Dec 18–19
+
+- Done: Sprint 4 planning (PR #66); TS-16 payout table (PR #67); US-27 merchant orders with the security-review fixes below (PR #68); US-39 admin orders and mark delivered (PR #69). 3 of 13 stories done, 7 points.
+- Next: US-29
+- Blocked: —
+- Stopped at: about 5:20 AM (past the 3 AM limit)
+
 **December 19: security review of US-27.** No Critical or High findings.
 
 - Medium, fixed: the merchant alone decides "delivered", which starts the return window. Delivered now needs 24 hours after shipped; US-29 shows the shipped and delivered dates and flags fast deliveries (Product Owner decision).

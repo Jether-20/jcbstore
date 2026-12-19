@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ClipboardList, LayoutDashboard, Megaphone, Menu, Store, Tags } from "lucide-react";
+import { ClipboardList, LayoutDashboard, Megaphone, Menu, Store, Tags, Wallet } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -14,6 +14,7 @@ const ITEMS = [
   { href: "/admin/affiliates", label: "Affiliates", icon: Megaphone },
   { href: "/admin/categories", label: "Categories", icon: Tags },
   { href: "/admin/orders", label: "Orders", icon: ClipboardList },
+  { href: "/admin/earnings", label: "Earnings", icon: Wallet },
 ];
 
 type Pending = { pendingMerchants: number; pendingAffiliates: number };

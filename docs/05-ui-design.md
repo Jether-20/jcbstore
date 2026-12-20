@@ -385,7 +385,7 @@ Checkout                                Payment result
 │ ▣ Dashboard  │ │Sales   ││To ship ││Pending ││Approved│   │
 │ ▢ Products   │ │₱8,420  ││ 3      ││₱5,100  ││₱2,300  │   │
 │ ▢ Orders     │ └────────┘└────────┘└────────┘└────────┘   │
-│ ▢ Earnings   │                                            │
+│ ▢ Payouts    │                                            │
 │ ▢ Store      │ Orders to ship                 See all →   │
 │              │ Order        Items   Total     Status      │
 │              │ JCB-...0001  2       ₱330      To ship ⋯   │

@@ -1,0 +1,202 @@
+import { expect, test, type Browser, type Page } from "@playwright/test";
+import {
+  createCategory,
+  createProduct,
+  deactivateProducts,
+  disconnect,
+  markDelivered,
+  payoutsOf,
+  setAffiliateCode,
+  setAffiliateStatus,
+  setMerchantStatus,
+  setRole,
+} from "./helpers/db";
+
+// US-30 Merchants and affiliates request payouts. Each run makes its own merchant, affiliate and
+// product, so their approved balances hold only this run's items. Ordering, paying, shipping and
+// approving are covered in payment.spec.ts; here delivery is set in the database.
+const unique = (local: string) => `${local}+e2e${Date.now()}${Math.floor(Math.random() * 1000)}@jcbstore.test`;
+const randomIp = () => `198.51.${Math.floor(Math.random() * 256)}.${Math.floor(Math.random() * 256)}`;
+const PASSWORD = "secret123";
+const RUN = `zz${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
+const PRODUCT = { name: `Zz ${RUN} Ensaymada`, slug: `${RUN}-ensaymada`, priceCentavos: 16_599, stock: 10 };
+
+let merchant: { page: Page; email: string };
+let affiliate: { page: Page; email: string; code: string };
+let admin: { page: Page; email: string };
+
+test.describe.configure({ timeout: 120_000, mode: "serial" });
+
+async function register(browser: Browser, local: string): Promise<{ page: Page; email: string }> {
+  const context = await browser.newContext({ extraHTTPHeaders: { "x-forwarded-for": randomIp() } });
+  const page = await context.newPage();
+  const email = unique(local);
+  await page.goto("/register");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await page.getByLabel("Confirm password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page).toHaveURL("/");
+  return { page, email };
+}
+
+test.beforeAll(async ({ browser }) => {
+  merchant = await register(browser, "payout.merchant");
+  await setMerchantStatus(merchant.email, "APPROVED");
+  const categoryId = await createCategory(`Zz ${RUN} Bread`, `${RUN}-bread`);
+  await createProduct(merchant.email, { ...PRODUCT, categoryId });
+
+  const code = `ZZ${String(Math.floor(Math.random() * 1_000_000)).padStart(6, "0")}`;
+  affiliate = { ...(await register(browser, "payout.affiliate")), code };
+  await setAffiliateStatus(affiliate.email, "APPROVED");
+  await setAffiliateCode(affiliate.email, code);
+
+  admin = await register(browser, "payout.admin");
+  await setRole(admin.email, "ADMIN");
+});
+
+test.afterAll(async () => {
+  if (admin) await setRole(admin.email, "CUSTOMER");
+  for (const user of [merchant, affiliate, admin]) await user?.page.context().close();
+  await deactivateProducts(RUN);
+  await disconnect();
+});
+
+/** A customer buys the product through the affiliate's link and pays. Returns the order number. */
+async function referredPaidOrder(browser: Browser): Promise<string> {
+  const { page } = await register(browser, "payout.buyer");
+  await page.goto(`/products/${PRODUCT.slug}?ref=${affiliate.code.toLowerCase()}`);
+  await expect(page).toHaveURL(`/products/${PRODUCT.slug}`);
+  await expect
+    .poll(async () => (await page.context().cookies()).find((c) => c.name === "jcb_ref")?.value)
+    .toBe(affiliate.code);
+  await page.getByRole("button", { name: "Add to cart" }).click();
+  await expect(page.getByText(/Added to cart/)).toBeVisible();
+  await page.goto("/checkout");
+  await page.getByLabel("Full name").fill("Juan Dela Cruz");
+  await page.getByLabel("Address").fill("123 Rizal St., Brgy. Lahug, Cebu City");
+  await page.getByLabel("Mobile number").fill("0917 123 4567");
+  await page.getByRole("button", { name: "Pay with GCash" }).click();
+  await expect(page).toHaveURL(/\/checkout\/pay\/sim_/);
+  const orderNumber = (await page.getByText(/^Order JCB-/).textContent())!.replace("Order ", "").trim();
+  await page.getByRole("button", { name: "Pay ₱165.99" }).click();
+  await expect(page.getByRole("heading", { name: "Payment received!" })).toBeVisible();
+  await page.context().close();
+  return orderNumber;
+}
+
+const stat = (page: Page, label: string) =>
+  page.locator("[data-slot=card]").filter({ has: page.getByText(label, { exact: true }) });
+
+const REFUSED = "You already have a payout request waiting. You can request again after it is paid.";
+
+/**
+ * Requests the payout from two pages of the same payee, both opened before any request, and checks
+ * that exactly one request is saved. `together` confirms on both pages at the same moment (the
+ * partial unique index decides in the real database); otherwise `second` confirms after `page`'s
+ * request went through (a stale page: its button still shows, and the server refuses it).
+ */
+async function requestPayout(page: Page, second: Page, path: string, amount: string, together: boolean) {
+  const success = `Payout of ${amount} requested. We will send it to your GCash.`;
+  await page.goto(path);
+  await second.goto(path);
+  await expect(page.getByRole("link", { name: "Payouts", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(stat(page, "Approved balance")).toContainText(amount);
+  await expect(stat(page, "Approved balance")).toContainText("1 approved item not yet requested");
+  await expect(stat(page, "GCash number")).toContainText("09170000000");
+  await expect(page.getByText("No payout requests yet.")).toBeVisible();
+
+  await page.getByRole("button", { name: "Request payout" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("heading", { name: `Request a payout of ${amount}?` })).toBeVisible();
+  await expect(dialog).toContainText("GCash 09170000000");
+  const confirm = (p: Page) => p.getByRole("dialog").getByRole("button", { name: "Request payout" }).click();
+
+  if (together) {
+    await second.getByRole("button", { name: "Request payout" }).click();
+    await Promise.all([confirm(page), confirm(second)]);
+    const shown = async (text: string) => (await page.getByText(text).count()) + (await second.getByText(text).count());
+    await expect.poll(async () => [await shown(success), await shown(REFUSED)]).toEqual([1, 1]);
+  } else {
+    await confirm(page);
+    await expect(page.getByText(success)).toBeVisible();
+    await second.getByRole("button", { name: "Request payout" }).click();
+    await confirm(second);
+    await expect(second.getByText(REFUSED)).toBeVisible();
+  }
+
+  // One open request at a time: the button is gone and a note says why.
+  for (const p of [page, second]) {
+    await p.reload();
+    await expect(p.getByRole("button", { name: "Request payout" })).toHaveCount(0);
+    await expect(p.getByText("Your payout request is waiting for an admin.")).toBeVisible();
+    await expect(stat(p, "Approved balance")).toContainText("₱0.00");
+    // Still one request, not two.
+    await expect(p.locator("table tbody tr")).toHaveCount(1);
+  }
+  const row = page.locator("table tbody tr").filter({ hasText: amount });
+  await expect(row).toContainText("Requested");
+  await expect(row).toContainText("09170000000");
+}
+
+test("a merchant and an affiliate request payouts of their approved balance", async ({ browser }) => {
+  const orderNumber = await referredPaidOrder(browser);
+  // Past the 7-day return window, shipped 3 days before delivery (not a fast delivery).
+  await markDelivered(orderNumber, 8, 72);
+
+  // Nothing approved yet: no request button.
+  await merchant.page.goto("/merchant/payouts");
+  await expect(merchant.page.getByText(/^Nothing to request yet\./)).toBeVisible();
+  await expect(merchant.page.getByRole("button", { name: "Request payout" })).toHaveCount(0);
+
+  // The admin approves both items (US-29). 16,599: merchant 14,111, commission 1,659.
+  await admin.page.goto("/admin/earnings");
+  const escaped = orderNumber.replace(/[-]/g, "\\-");
+  for (const kind of ["merchant earning", "commission"]) {
+    await admin.page.getByRole("button", { name: new RegExp(`^Approve ${kind} of .+ for order ${escaped}$`) }).click();
+    await expect(admin.page.getByText("Approved 1 item.").last()).toBeVisible();
+    await expect(
+      admin.page.getByRole("button", { name: new RegExp(`^Approve ${kind} of .+ for order ${escaped}$`) }),
+    ).toHaveCount(0);
+  }
+
+  // The merchant confirms on two tabs at once (a double submit); the affiliate from a stale tab.
+  const merchantSecond = await merchant.page.context().newPage();
+  await requestPayout(merchant.page, merchantSecond, "/merchant/payouts", "₱141.11", true);
+  // Only the merchant earning went into a payout so far.
+  expect(await payoutsOf(orderNumber)).toEqual([
+    { kind: "COMMISSION", status: "APPROVED", payout_status: null, payout_amount: null },
+    { kind: "EARNING", status: "APPROVED", payout_status: "REQUESTED", payout_amount: 14_111 },
+  ]);
+
+  const affiliateSecond = await affiliate.page.context().newPage();
+  await requestPayout(affiliate.page, affiliateSecond, "/affiliate/payouts", "₱16.59", false);
+  expect(await payoutsOf(orderNumber)).toEqual([
+    { kind: "COMMISSION", status: "APPROVED", payout_status: "REQUESTED", payout_amount: 1_659 },
+    { kind: "EARNING", status: "APPROVED", payout_status: "REQUESTED", payout_amount: 14_111 },
+  ]);
+
+  // Each payee sees only their own request.
+  await merchant.page.goto("/merchant/payouts");
+  await expect(merchant.page.locator("table").getByText("₱16.59")).toHaveCount(0);
+});
+
+test("a suspended merchant or affiliate cannot open the payouts pages", async ({ browser }) => {
+  const { page, email } = await register(browser, "payout.suspended");
+  await setMerchantStatus(email, "SUSPENDED");
+  await setAffiliateStatus(email, "SUSPENDED");
+  await page.goto("/merchant/payouts");
+  await expect(page).not.toHaveURL(/\/merchant\/payouts/);
+  await page.goto("/affiliate/payouts");
+  await expect(page).not.toHaveURL(/\/affiliate\/payouts/);
+  await page.context().close();
+});
+
+test("a customer cannot open the payouts pages", async ({ browser }) => {
+  const { page } = await register(browser, "payout.customer");
+  await page.goto("/merchant/payouts");
+  await expect(page).not.toHaveURL(/\/merchant\/payouts/);
+  await page.goto("/affiliate/payouts");
+  await expect(page).not.toHaveURL(/\/affiliate\/payouts/);
+  await page.context().close();
+});

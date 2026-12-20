@@ -88,13 +88,18 @@ async function referredPaidOrder(browser: Browser): Promise<string> {
 const stat = (page: Page, label: string) =>
   page.locator("[data-slot=card]").filter({ has: page.getByText(label, { exact: true }) });
 
+const REFUSED = "You already have a payout request waiting. You can request again after it is paid.";
+
 /**
- * Requests the payout on `page` and checks the page after it. `stale` has the same page open from
- * before the request: its button still shows, and the server refuses the second request.
+ * Requests the payout from two pages of the same payee, both opened before any request, and checks
+ * that exactly one request is saved. `together` confirms on both pages at the same moment (the
+ * partial unique index decides in the real database); otherwise `second` confirms after `page`'s
+ * request went through (a stale page: its button still shows, and the server refuses it).
  */
-async function requestPayout(page: Page, stale: Page, path: string, amount: string) {
+async function requestPayout(page: Page, second: Page, path: string, amount: string, together: boolean) {
+  const success = `Payout of ${amount} requested. We will send it to your GCash.`;
   await page.goto(path);
-  await stale.goto(path);
+  await second.goto(path);
   await expect(page.getByRole("link", { name: "Payouts", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(stat(page, "Approved balance")).toContainText(amount);
   await expect(stat(page, "Approved balance")).toContainText("1 approved item not yet requested");
@@ -105,26 +110,33 @@ async function requestPayout(page: Page, stale: Page, path: string, amount: stri
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: `Request a payout of ${amount}?` })).toBeVisible();
   await expect(dialog).toContainText("GCash 09170000000");
-  await dialog.getByRole("button", { name: "Request payout" }).click();
-  await expect(page.getByText(`Payout of ${amount} requested. We will send it to your GCash.`)).toBeVisible();
+  const confirm = (p: Page) => p.getByRole("dialog").getByRole("button", { name: "Request payout" }).click();
+
+  if (together) {
+    await second.getByRole("button", { name: "Request payout" }).click();
+    await Promise.all([confirm(page), confirm(second)]);
+    const shown = async (text: string) => (await page.getByText(text).count()) + (await second.getByText(text).count());
+    await expect.poll(async () => [await shown(success), await shown(REFUSED)]).toEqual([1, 1]);
+  } else {
+    await confirm(page);
+    await expect(page.getByText(success)).toBeVisible();
+    await second.getByRole("button", { name: "Request payout" }).click();
+    await confirm(second);
+    await expect(second.getByText(REFUSED)).toBeVisible();
+  }
 
   // One open request at a time: the button is gone and a note says why.
-  await expect(page.getByRole("button", { name: "Request payout" })).toHaveCount(0);
-  await expect(page.getByText("Your payout request is waiting for an admin.")).toBeVisible();
-  await expect(stat(page, "Approved balance")).toContainText("₱0.00");
+  for (const p of [page, second]) {
+    await p.reload();
+    await expect(p.getByRole("button", { name: "Request payout" })).toHaveCount(0);
+    await expect(p.getByText("Your payout request is waiting for an admin.")).toBeVisible();
+    await expect(stat(p, "Approved balance")).toContainText("₱0.00");
+    // Still one request, not two.
+    await expect(p.locator("table tbody tr")).toHaveCount(1);
+  }
   const row = page.locator("table tbody tr").filter({ hasText: amount });
   await expect(row).toContainText("Requested");
   await expect(row).toContainText("09170000000");
-
-  // A page opened before the request still shows the button; the server refuses it.
-  await stale.getByRole("button", { name: "Request payout" }).click();
-  await stale.getByRole("dialog").getByRole("button", { name: "Request payout" }).click();
-  await expect(
-    stale.getByText("You already have a payout request waiting. You can request again after it is paid."),
-  ).toBeVisible();
-  await stale.reload();
-  // Still one request, not two.
-  await expect(stale.locator("table tbody tr")).toHaveCount(1);
 }
 
 test("a merchant and an affiliate request payouts of their approved balance", async ({ browser }) => {
@@ -148,16 +160,17 @@ test("a merchant and an affiliate request payouts of their approved balance", as
     ).toHaveCount(0);
   }
 
-  const merchantStale = await merchant.page.context().newPage();
-  await requestPayout(merchant.page, merchantStale, "/merchant/payouts", "₱141.11");
+  // The merchant confirms on two tabs at once (a double submit); the affiliate from a stale tab.
+  const merchantSecond = await merchant.page.context().newPage();
+  await requestPayout(merchant.page, merchantSecond, "/merchant/payouts", "₱141.11", true);
   // Only the merchant earning went into a payout so far.
   expect(await payoutsOf(orderNumber)).toEqual([
     { kind: "COMMISSION", status: "APPROVED", payout_status: null, payout_amount: null },
     { kind: "EARNING", status: "APPROVED", payout_status: "REQUESTED", payout_amount: 14_111 },
   ]);
 
-  const affiliateStale = await affiliate.page.context().newPage();
-  await requestPayout(affiliate.page, affiliateStale, "/affiliate/payouts", "₱16.59");
+  const affiliateSecond = await affiliate.page.context().newPage();
+  await requestPayout(affiliate.page, affiliateSecond, "/affiliate/payouts", "₱16.59", false);
   expect(await payoutsOf(orderNumber)).toEqual([
     { kind: "COMMISSION", status: "APPROVED", payout_status: "REQUESTED", payout_amount: 1_659 },
     { kind: "EARNING", status: "APPROVED", payout_status: "REQUESTED", payout_amount: 14_111 },
@@ -166,6 +179,17 @@ test("a merchant and an affiliate request payouts of their approved balance", as
   // Each payee sees only their own request.
   await merchant.page.goto("/merchant/payouts");
   await expect(merchant.page.locator("table").getByText("₱16.59")).toHaveCount(0);
+});
+
+test("a suspended merchant or affiliate cannot open the payouts pages", async ({ browser }) => {
+  const { page, email } = await register(browser, "payout.suspended");
+  await setMerchantStatus(email, "SUSPENDED");
+  await setAffiliateStatus(email, "SUSPENDED");
+  await page.goto("/merchant/payouts");
+  await expect(page).not.toHaveURL(/\/merchant\/payouts/);
+  await page.goto("/affiliate/payouts");
+  await expect(page).not.toHaveURL(/\/affiliate\/payouts/);
+  await page.context().close();
 });
 
 test("a customer cannot open the payouts pages", async ({ browser }) => {

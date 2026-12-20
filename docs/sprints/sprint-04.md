@@ -88,6 +88,16 @@ If the sprint runs late, the Should stories (US-35, 36, 37, 38, 39) move to Spri
 
 **December 20: US-30 merged before it was finished** (PR #72). The work-in-progress branch (payout requests, pages, unit tests) went to production without its e2e test, docs or security review. No migration was in it, and no money can leave until US-31, so the risk is low. The rest is finished on `feat/us-30-payout-requests-finish`: docs (system design v1.29), then the e2e test and the security review before that branch is merged.
 
+### Dec 21
+
+**December 21: security review of US-30.** No Critical findings. The request path holds: own profile only (the form sends only the confirmed amount), one open request per payee (partial unique indexes in the `20261219090000_payouts` migration), one guarded claim so an item never joins two payouts, and the sum check is sound under READ COMMITTED. No GCash number in the logs.
+
+- High, for US-31 and US-32: an item in a `REQUESTED` payout could be reversed by a refund while the payout keeps its amount, so the payee could be paid after the buyer got the money back. Product Owner decision: a refund is refused while any item of the order is in a `REQUESTED` payout. Marking paid re-checks the payee and the item sum and never sets a `REVERSED` item to `PAID` (system design v1.30).
+- Medium, for US-35: the ₱500 minimum is not enforced yet, and the request code is already in production. US-35 is the next story.
+- Low, for US-31: a payee suspended while their request is saving still gets the request; marking paid re-checks that the payee is `APPROVED`.
+- Low, accepted: no rate limit on the request action; a repeat only costs a refused insert, and only approved payees can send it.
+- Low, fixed: e2e tests now confirm on two tabs at the same moment (one request saved, the other refused by the real database) and check that suspended merchants and affiliates cannot open the payouts pages. An extra form field is already refused in the unit tests.
+
 ## Review
 
 ## Retrospective

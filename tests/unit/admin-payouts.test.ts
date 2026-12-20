@@ -26,8 +26,8 @@ vi.mock("@/lib/db", () => {
 });
 vi.mock("@/server/auth/session", () => ({ requireAdmin: mocks.requireAdmin }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
-const { listPayoutsForAdmin, markPayoutPaid } = await import("@/server/services/admin-payouts");
-const { markPaidAction } = await import("@/app/admin/payouts/actions");
+const { checkPayout, listPayoutsForAdmin, markPayoutPaid } = await import("@/server/services/admin-payouts");
+const { checkPayoutAction, markPaidAction } = await import("@/app/admin/payouts/actions");
 
 const P1 = "019b1d2e-3f40-7a00-8000-000000000001";
 const NOW = new Date("2026-12-21T03:00:00Z");
@@ -42,6 +42,10 @@ const merchantPayout = {
   affiliate_id: null,
   amount_centavos: 80_000,
 };
+/** The raw queries: the payout row, then the payee's profile status. */
+let payoutRows: unknown[];
+let profileRows: unknown[];
+const sqlOf = (call: unknown[]) => (call[0] as TemplateStringsArray).join("?");
 const form = (fields: Record<string, string>) => {
   const fd = new FormData();
   for (const [k, v] of Object.entries(fields)) fd.set(k, v);
@@ -52,14 +56,17 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.spyOn(console, "info").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
-  mocks.queryRaw.mockResolvedValue([merchantPayout]);
-  mocks.merchantProfile.findUnique.mockResolvedValue({ status: "APPROVED" });
-  mocks.affiliateProfile.findUnique.mockResolvedValue({ status: "APPROVED" });
+  payoutRows = [merchantPayout];
+  profileRows = [{ status: "APPROVED" }];
+  mocks.queryRaw.mockImplementation(async (strings: TemplateStringsArray) =>
+    strings.join("?").includes("FROM payouts") ? payoutRows : profileRows,
+  );
   mocks.merchantEarning.aggregate.mockResolvedValue(totals(80_000, 2));
   mocks.merchantEarning.updateMany.mockResolvedValue({ count: 2 });
   mocks.commission.aggregate.mockResolvedValue(totals(60_000, 3));
   mocks.commission.updateMany.mockResolvedValue({ count: 3 });
   mocks.requireAdmin.mockResolvedValue({ id: "admin-1" });
+  mocks.payout.update.mockResolvedValue({});
 });
 
 describe("markPayoutPaid (US-31)", () => {
@@ -70,14 +77,17 @@ describe("markPayoutPaid (US-31)", () => {
       items: 2,
       payeeType: "MERCHANT",
     });
-    const sql = (mocks.queryRaw.mock.calls[0][0] as TemplateStringsArray).join("?");
-    expect(sql).toMatch(/FOR UPDATE/);
+    // The payout row first (FOR UPDATE), then the payee's profile (FOR SHARE).
+    expect(sqlOf(mocks.queryRaw.mock.calls[0])).toMatch(/FROM payouts [^]*FOR UPDATE/);
     expect(mocks.queryRaw.mock.calls[0][1]).toBe(P1);
+    expect(sqlOf(mocks.queryRaw.mock.calls[1])).toMatch(/FROM merchant_profiles [^]*FOR SHARE/);
+    expect(mocks.queryRaw.mock.calls[1][1]).toBe("m-1");
+    // Items of this payout and this payee only.
     expect(mocks.merchantEarning.aggregate).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { payoutId: P1, status: "APPROVED" } }),
+      expect.objectContaining({ where: { payoutId: P1, merchantId: "m-1", status: "APPROVED" } }),
     );
     expect(mocks.merchantEarning.updateMany).toHaveBeenCalledWith({
-      where: { payoutId: P1, status: "APPROVED" },
+      where: { payoutId: P1, merchantId: "m-1", status: "APPROVED" },
       data: { status: "PAID" },
     });
     expect(mocks.payout.update).toHaveBeenCalledWith({
@@ -88,29 +98,33 @@ describe("markPayoutPaid (US-31)", () => {
   });
 
   it("pays an affiliate's commissions", async () => {
-    mocks.queryRaw.mockResolvedValue([
+    payoutRows = [
       { ...merchantPayout, payee_type: "AFFILIATE", merchant_id: null, affiliate_id: "a-1", amount_centavos: 60_000 },
-    ]);
+    ];
     expect(await markPayoutPaid(P1, "REF123", NOW)).toMatchObject({ ok: true, items: 3, payeeType: "AFFILIATE" });
-    expect(mocks.affiliateProfile.findUnique).toHaveBeenCalledWith({ where: { id: "a-1" }, select: { status: true } });
-    expect(mocks.commission.updateMany).toHaveBeenCalled();
+    expect(sqlOf(mocks.queryRaw.mock.calls[1])).toMatch(/FROM affiliate_profiles [^]*FOR SHARE/);
+    expect(mocks.queryRaw.mock.calls[1][1]).toBe("a-1");
+    expect(mocks.commission.updateMany).toHaveBeenCalledWith({
+      where: { payoutId: P1, affiliateId: "a-1", status: "APPROVED" },
+      data: { status: "PAID" },
+    });
     expect(mocks.merchantEarning.updateMany).not.toHaveBeenCalled();
   });
 
   it("refuses a payout that does not exist", async () => {
-    mocks.queryRaw.mockResolvedValue([]);
+    payoutRows = [];
     expect(await markPayoutPaid(P1, "REF123", NOW)).toEqual({ ok: false, reason: "NOT_FOUND" });
   });
 
   it("marks a payout paid only once", async () => {
-    mocks.queryRaw.mockResolvedValue([{ ...merchantPayout, status: "PAID" }]);
+    payoutRows = [{ ...merchantPayout, status: "PAID" }];
     expect(await markPayoutPaid(P1, "REF123", NOW)).toEqual({ ok: false, reason: "ALREADY_PAID" });
     expect(mocks.merchantEarning.updateMany).not.toHaveBeenCalled();
     expect(mocks.payout.update).not.toHaveBeenCalled();
   });
 
   it("refuses when the payee is no longer approved", async () => {
-    mocks.merchantProfile.findUnique.mockResolvedValue({ status: "SUSPENDED" });
+    profileRows = [{ status: "SUSPENDED" }];
     expect(await markPayoutPaid(P1, "REF123", NOW)).toEqual({ ok: false, reason: "PAYEE_NOT_APPROVED" });
     expect(mocks.payout.update).not.toHaveBeenCalled();
   });
@@ -131,14 +145,33 @@ describe("markPayoutPaid (US-31)", () => {
 
   it("refuses a payout with no items", async () => {
     mocks.merchantEarning.aggregate.mockResolvedValue(totals(null, 0));
-    mocks.queryRaw.mockResolvedValue([{ ...merchantPayout, amount_centavos: 0 }]);
+    payoutRows = [{ ...merchantPayout, amount_centavos: 0 }];
     expect(await markPayoutPaid(P1, "REF123", NOW)).toEqual({ ok: false, reason: "AMOUNT_CHANGED" });
+  });
+
+  it("refuses a reference already saved on another payout (unique index)", async () => {
+    mocks.payout.update.mockRejectedValue(Object.assign(new Error("unique"), { code: "P2002" }));
+    expect(await markPayoutPaid(P1, "REF123", NOW)).toEqual({ ok: false, reason: "DUPLICATE_REFERENCE" });
   });
 
   it("refuses when fewer items changed than were checked", async () => {
     mocks.merchantEarning.updateMany.mockResolvedValue({ count: 1 });
     expect(await markPayoutPaid(P1, "REF123", NOW)).toEqual({ ok: false, reason: "AMOUNT_CHANGED" });
     expect(mocks.payout.update).not.toHaveBeenCalled();
+  });
+});
+
+describe("checkPayout (US-31)", () => {
+  it("runs the same checks without locking or changing anything", async () => {
+    expect(await checkPayout(P1)).toEqual({ ok: true, amountCentavos: 80_000 });
+    for (const call of mocks.queryRaw.mock.calls) expect(sqlOf(call)).not.toMatch(/FOR (UPDATE|SHARE)/);
+    expect(mocks.merchantEarning.updateMany).not.toHaveBeenCalled();
+    expect(mocks.payout.update).not.toHaveBeenCalled();
+  });
+
+  it("says why a payout is not ready", async () => {
+    profileRows = [{ status: "SUSPENDED" }];
+    expect(await checkPayout(P1)).toEqual({ ok: false, reason: "PAYEE_NOT_APPROVED" });
   });
 });
 
@@ -186,11 +219,27 @@ describe("markPaidAction (US-31)", () => {
     expect(console.info).toHaveBeenCalledWith(expect.stringContaining('"event":"payout.paid"'));
   });
 
+  it("uppercases the reference so case variants hit the unique index", async () => {
+    await markPaidAction(undefined, form({ payoutId: P1, reference: "ref-abc123" }));
+    expect(mocks.payout.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ reference: "REF-ABC123" }) }),
+    );
+  });
+
+  it("keeps the dialog open when the reference is already used", async () => {
+    mocks.payout.update.mockRejectedValue(Object.assign(new Error("unique"), { code: "P2002" }));
+    const state = await markPaidAction(undefined, form({ payoutId: P1, reference: "REF123" }));
+    expect(state).toEqual({
+      referenceError: "This reference is already saved on another payout. Check the GCash receipt.",
+      reference: "REF123",
+    });
+  });
+
   const badReferences = ["", "12345", "x".repeat(31), "1234<script>"];
   it.each(badReferences)("keeps the dialog open with a field error for reference %j", async (reference) => {
     const state = await markPaidAction(undefined, form({ payoutId: P1, reference }));
     expect(state).toEqual({
-      referenceError: "Enter the GCash reference number: 6 to 30 letters or digits.",
+      referenceError: "Enter the GCash reference number: 6 to 30 letters, digits or dashes.",
       reference,
     });
     expect(mocks.queryRaw).not.toHaveBeenCalled();
@@ -206,12 +255,13 @@ describe("markPaidAction (US-31)", () => {
   });
 
   it("says why it was refused and logs the refusal", async () => {
-    mocks.queryRaw.mockResolvedValue([{ ...merchantPayout, status: "PAID" }]);
+    payoutRows = [{ ...merchantPayout, status: "PAID" }];
     const state = await markPaidAction(undefined, form({ payoutId: P1, reference: "REF123" }));
-    expect(state).toEqual({
-      error: "This payout was already marked as paid. Refresh to see the current list.",
-    });
+    expect(state?.error).toBe(
+      "This payout was already marked as paid. Refresh to see the current list. It was not marked as paid. If you already sent the money, keep the GCash receipt: this attempt is logged with your reference.",
+    );
     expect(console.info).toHaveBeenCalledWith(expect.stringContaining('"reason":"ALREADY_PAID"'));
+    expect(console.info).toHaveBeenCalledWith(expect.stringContaining('"reference":"REF123"'));
     expect(mocks.revalidatePath).not.toHaveBeenCalled();
   });
 
@@ -220,5 +270,25 @@ describe("markPaidAction (US-31)", () => {
     const state = await markPaidAction(undefined, form({ payoutId: P1, reference: "REF123" }));
     expect(state).toEqual({ error: "Could not mark the payout as paid. Please try again.", reference: "REF123" });
     expect(console.error).toHaveBeenCalled();
+  });
+});
+
+describe("checkPayoutAction (US-31)", () => {
+  it("tells an admin the payout is ready, with the amount", async () => {
+    expect(await checkPayoutAction(P1)).toEqual({ ready: true, amount: "₱800.00" });
+    expect(mocks.requireAdmin).toHaveBeenCalledWith("/admin/payouts");
+  });
+
+  it("tells the admin not to send when the items changed", async () => {
+    mocks.merchantEarning.aggregate.mockResolvedValue(totals(79_999, 2));
+    expect(await checkPayoutAction(P1)).toEqual({
+      ready: false,
+      error: "The items in this payout changed (an order may have been refunded). Do not send this amount.",
+    });
+  });
+
+  it("refuses a bad id without touching the database", async () => {
+    expect(await checkPayoutAction("x")).toMatchObject({ ready: false });
+    expect(mocks.queryRaw).not.toHaveBeenCalled();
   });
 });

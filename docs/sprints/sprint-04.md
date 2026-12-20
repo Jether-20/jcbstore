@@ -92,7 +92,15 @@ If the sprint runs late, the Should stories (US-35, 36, 37, 38, 39) move to Spri
 
 - Done: US-30 finished (e2e, docs, security-review fixes) and merged (PR #73), production deployed. 6 of 13 stories done.
 - Done: US-35 minimum payout (PR #74): the request transaction refuses a sum below `minPayoutCentavos`; the payouts page shows a disabled button with how much more is needed. 7 of 13 stories done.
-- In progress: US-31 mark payouts paid on `feat/us-31-mark-payout-paid`: `/admin/payouts` (open first, then paid), "Mark as paid" with the GCash reference in one locked, re-checked transaction (system design v1.32). Security review before merge.
+- In progress: US-31 mark payouts paid on `feat/us-31-mark-payout-paid`: `/admin/payouts` (open first, then paid), "Mark as paid" with the GCash reference in one locked, re-checked transaction (system design v1.32).
+
+**December 21: security review of US-31.** No Critical or High findings. A payout is paid only once (`FOR UPDATE` on the payout row), a `REVERSED` item never becomes `PAID`, and only an admin can do it.
+
+- Medium, fixed: the admin sent the money before the server checked anything, so a refusal could leave money sent but not recorded. The dialog now runs the same checks read-only when it opens and shows "Ready to pay" or the reason; a refusal after sending tells the admin to keep the receipt, and the log has the reference (Product Owner decision).
+- Medium, fixed: the GCash reference was not unique, so one transfer could settle two payouts. Unique index `payouts_reference_key` (migration `20261221090000_payout_reference_unique`); references are uppercased; a reused one stays in the dialog as a field error (Product Owner decision).
+- Low, fixed: the payee's profile is locked `FOR SHARE` after the payout row; items are also filtered by the payee; the reference error text now says dashes are allowed.
+- Low, for Sprint 5: a payout that cannot be paid stays `REQUESTED` and blocks new requests and refunds. Added US-42 (admin cancels a stuck payout request).
+- For US-32: lock the order's payout rows in id order, then read the items' `payoutId` again (system design v1.33).
 - Blocked: —
 
 **December 21: security review of US-30.** No Critical findings. The request path holds: own profile only (the form sends only the confirmed amount), one open request per payee (partial unique indexes in the `20261219090000_payouts` migration), one guarded claim so an item never joins two payouts, and the sum check is sound under READ COMMITTED. No GCash number in the logs.

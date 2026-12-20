@@ -218,37 +218,46 @@ async function openMarkPaid(page: Page, amount: string, payee: string) {
   return dialog;
 }
 
-test("an admin marks payouts paid once; the payees see the reference (US-31)", async () => {
+test("an admin checks, then marks payouts paid once; the payees see the reference (US-31)", async () => {
   const store = await storeName(merchant.email);
+  // References are unique across all payouts, so each run uses its own: 13 digits, typed in groups.
+  const ref = String(Date.now());
+  const affiliateRef = `aff-${RUN}`;
   const stale = await admin.page.context().newPage();
   await admin.page.goto("/admin/payouts");
   await stale.goto("/admin/payouts");
   await expect(admin.page.getByRole("link", { name: "Payouts", exact: true })).toHaveAttribute("aria-current", "page");
 
-  // A reference that is too short stays in the dialog with a field error.
+  // A second admin tab opens the same dialog first: the check says ready there too.
+  const staleDialog = await openMarkPaid(stale, "₱5,355.00", store);
+  await expect(staleDialog.getByText("Ready to pay: send ₱5,355.00 to GCash 09170000000.")).toBeVisible();
+
+  // The dialog checks the payout before the admin sends anything.
   let dialog = await openMarkPaid(admin.page, "₱5,355.00", store);
-  await expect(dialog).toContainText("GCash 09170000000");
+  await expect(dialog.getByText("Ready to pay: send ₱5,355.00 to GCash 09170000000.")).toBeVisible();
+
+  // A reference that is too short stays in the dialog with a field error.
   await dialog.getByLabel("GCash reference number").fill("123");
   await dialog.getByRole("button", { name: "Mark as paid" }).click();
-  await expect(dialog.getByText("Enter the GCash reference number: 6 to 30 letters or digits.")).toBeVisible();
+  await expect(dialog.getByText("Enter the GCash reference number: 6 to 30 letters, digits or dashes.")).toBeVisible();
   await expect(dialog.getByLabel("GCash reference number")).toHaveValue("123");
 
   // Spaces are dropped, as GCash shows the number in groups.
-  await dialog.getByLabel("GCash reference number").fill("1234 567 890123");
+  await dialog.getByLabel("GCash reference number").fill(`${ref.slice(0, 4)} ${ref.slice(4, 7)} ${ref.slice(7)}`);
   await dialog.getByRole("button", { name: "Mark as paid" }).click();
   await expect(admin.page.getByText("Marked ₱5,355.00 as paid.")).toBeVisible();
   await expect(admin.page.getByRole("button", { name: `Mark payout of ₱5,355.00 to ${store} as paid` })).toHaveCount(0);
   const paidRow = admin.page.locator("section", { hasText: "Paid" }).locator("tbody tr").filter({ hasText: store });
-  await expect(paidRow).toContainText("1234567890123");
+  await expect(paidRow).toContainText(ref);
   await expect(paidRow).toContainText("₱5,355.00");
 
-  // A page opened before cannot pay it a second time.
-  dialog = await openMarkPaid(stale, "₱5,355.00", store);
-  await dialog.getByLabel("GCash reference number").fill("9999999999999");
-  await dialog.getByRole("button", { name: "Mark as paid" }).click();
-  await expect(
-    stale.getByText("This payout was already marked as paid. Refresh to see the current list."),
-  ).toBeVisible();
+  // The tab opened before cannot pay it a second time; the refusal says what to do if money was sent.
+  await staleDialog.getByLabel("GCash reference number").fill("9999999999999");
+  await staleDialog.getByRole("button", { name: "Mark as paid" }).click();
+  await expect(stale.getByText(/^This payout was already marked as paid\..*keep the GCash receipt/)).toBeVisible();
+  // Opened now, the check itself says it is paid and shows no form.
+  await stale.reload();
+  await expect(stale.getByRole("button", { name: `Mark payout of ₱5,355.00 to ${store} as paid` })).toHaveCount(0);
   await stale.close();
 
   // Both merchant earnings are paid; the commissions are still only requested.
@@ -266,20 +275,26 @@ test("an admin marks payouts paid once; the payees see the reference (US-31)", a
   await merchant.page.goto("/merchant/payouts");
   const merchantRow = merchant.page.locator("table tbody tr").filter({ hasText: "₱5,355.00" });
   await expect(merchantRow).toContainText("Paid");
-  await expect(merchantRow).toContainText("1234567890123");
+  await expect(merchantRow).toContainText(ref);
   await expect(merchant.page.getByText("Your payout request is waiting for an admin.")).toHaveCount(0);
   await expect(merchant.page.getByText(/^Nothing to request yet\./)).toBeVisible();
 
-  // The affiliate's payout too.
+  // The affiliate's payout: the merchant's reference is refused, as one transfer pays one payout.
   dialog = await openMarkPaid(admin.page, "₱630.00", affiliate.code);
-  await dialog.getByLabel("GCash reference number").fill("REF630AFF");
+  await dialog.getByLabel("GCash reference number").fill(ref);
+  await dialog.getByRole("button", { name: "Mark as paid" }).click();
+  await expect(
+    dialog.getByText("This reference is already saved on another payout. Check the GCash receipt."),
+  ).toBeVisible();
+  // Letters are saved uppercased.
+  await dialog.getByLabel("GCash reference number").fill(affiliateRef);
   await dialog.getByRole("button", { name: "Mark as paid" }).click();
   await expect(admin.page.getByText("Marked ₱630.00 as paid.")).toBeVisible();
   expect((await payoutsOf(big)).map((r) => r.status)).toEqual(["PAID", "PAID"]);
   await affiliate.page.goto("/affiliate/payouts");
   const affiliateRow = affiliate.page.locator("table tbody tr").filter({ hasText: "₱630.00" });
   await expect(affiliateRow).toContainText("Paid");
-  await expect(affiliateRow).toContainText("REF630AFF");
+  await expect(affiliateRow).toContainText(affiliateRef.toUpperCase());
 });
 
 test("a suspended merchant or affiliate cannot open the payouts pages", async ({ browser }) => {

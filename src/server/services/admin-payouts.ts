@@ -1,5 +1,8 @@
 import "server-only";
+import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db";
+
+type Db = Prisma.TransactionClient;
 
 /** `/admin/payouts` lists up to 100 open requests (oldest first) and the newest 50 paid ones. */
 export const OPEN_PAYOUTS_LISTED = 100;
@@ -50,17 +53,21 @@ export async function listPayoutsForAdmin() {
   return { open: open.map(row), paid: paid.map(row) };
 }
 
+type Refusal = "NOT_FOUND" | "ALREADY_PAID" | "PAYEE_NOT_APPROVED" | "AMOUNT_CHANGED";
+
+export type CheckPayoutResult = { ok: true; amountCentavos: number } | { ok: false; reason: Refusal };
+
 export type MarkPaidResult =
   | { ok: true; amountCentavos: number; items: number; payeeType: "MERCHANT" | "AFFILIATE" }
-  | { ok: false; reason: "NOT_FOUND" | "ALREADY_PAID" | "PAYEE_NOT_APPROVED" | "AMOUNT_CHANGED" };
+  | { ok: false; reason: Refusal | "DUPLICATE_REFERENCE" };
 
 class Refused extends Error {
-  constructor(readonly reason: Extract<MarkPaidResult, { ok: false }>["reason"]) {
+  constructor(readonly reason: Refusal) {
     super(reason);
   }
 }
 
-type LockedPayout = {
+type PayoutRow = {
   status: "REQUESTED" | "PAID";
   payee_type: "MERCHANT" | "AFFILIATE";
   merchant_id: string | null;
@@ -68,53 +75,90 @@ type LockedPayout = {
   amount_centavos: number;
 };
 
+const isUniqueViolation = (err: unknown) =>
+  typeof err === "object" && err !== null && "code" in err && (err as { code: unknown }).code === "P2002";
+
+/**
+ * The checks before a payout may be paid (US-31, docs/04 Payouts): still `REQUESTED`, the payee
+ * still `APPROVED`, and every item in it still `APPROVED`, owned by the payee, with a sum equal to
+ * the requested amount. With `lock`, the payout row is locked `FOR UPDATE` and then the payee's
+ * profile `FOR SHARE` (always in that order), so the answer holds until the transaction ends.
+ * Throws Refused; returns what the update needs.
+ */
+async function verifyPayable(db: Db, payoutId: string, lock: boolean) {
+  const [payout] = lock
+    ? await db.$queryRaw<PayoutRow[]>`
+        SELECT status, payee_type, merchant_id, affiliate_id, amount_centavos
+        FROM payouts WHERE id = ${payoutId}::uuid FOR UPDATE`
+    : await db.$queryRaw<PayoutRow[]>`
+        SELECT status, payee_type, merchant_id, affiliate_id, amount_centavos
+        FROM payouts WHERE id = ${payoutId}::uuid`;
+  if (!payout) throw new Refused("NOT_FOUND");
+  if (payout.status !== "REQUESTED") throw new Refused("ALREADY_PAID");
+
+  const merchant = payout.payee_type === "MERCHANT";
+  const payeeId = (merchant ? payout.merchant_id : payout.affiliate_id) ?? "";
+  const [profile] = merchant
+    ? lock
+      ? await db.$queryRaw<{ status: string }[]>`
+          SELECT status FROM merchant_profiles WHERE id = ${payeeId}::uuid FOR SHARE`
+      : await db.$queryRaw<{ status: string }[]>`SELECT status FROM merchant_profiles WHERE id = ${payeeId}::uuid`
+    : lock
+      ? await db.$queryRaw<{ status: string }[]>`
+          SELECT status FROM affiliate_profiles WHERE id = ${payeeId}::uuid FOR SHARE`
+      : await db.$queryRaw<{ status: string }[]>`SELECT status FROM affiliate_profiles WHERE id = ${payeeId}::uuid`;
+  if (profile?.status !== "APPROVED") throw new Refused("PAYEE_NOT_APPROVED");
+
+  // Items of this payout and this payee only (defence in depth: requestPayout keeps that true).
+  const owner = merchant ? { merchantId: payeeId } : { affiliateId: payeeId };
+  const where = { payoutId, ...owner };
+  const args = { where, _sum: { amountCentavos: true }, _count: { _all: true } } as const;
+  const approvedArgs = { ...args, where: { ...where, status: "APPROVED" as const } };
+  // One after the other: an interactive transaction runs on one connection.
+  const all = merchant ? await db.merchantEarning.aggregate(args) : await db.commission.aggregate(args);
+  const approved = merchant
+    ? await db.merchantEarning.aggregate(approvedArgs)
+    : await db.commission.aggregate(approvedArgs);
+  const items = all._count._all;
+  if (items === 0 || approved._count._all !== items || (approved._sum.amountCentavos ?? 0) !== payout.amount_centavos) {
+    throw new Refused("AMOUNT_CHANGED");
+  }
+  return { payout, merchant, items, itemWhere: approvedArgs.where };
+}
+
+/**
+ * Read-only check the dialog runs before the admin sends money (US-31 security review): the same
+ * checks as markPayoutPaid, without changing or locking anything.
+ */
+export async function checkPayout(payoutId: string): Promise<CheckPayoutResult> {
+  try {
+    const { payout } = await verifyPayable(prisma, payoutId, false);
+    return { ok: true, amountCentavos: payout.amount_centavos };
+  } catch (err) {
+    if (err instanceof Refused) return { ok: false, reason: err.reason };
+    throw err;
+  }
+}
+
 /**
  * Marks a payout paid with the admin's GCash reference (US-31, FR-PAY-08, docs/04 Payouts), in one
  * transaction:
  *
- * 1. Lock the payout row (`FOR UPDATE`), so two admins, or a refund (US-32), wait for each other.
- * 2. Refuse unless it is still `REQUESTED` (paid only once) and the payee is still `APPROVED`.
- * 3. Refuse unless every item in it is still `APPROVED` and their sum equals the requested amount,
- *    so a reversed item is never paid.
- * 4. Set the items to `PAID` (guarded on this payout and `APPROVED`), then the payout with the
- *    reference and the date.
+ * 1. Lock the payout row, then the payee's profile, and run the checks of verifyPayable: two
+ *    admins, a suspension or a refund (US-32) wait for each other.
+ * 2. Set the items to `PAID` (guarded on this payout, the payee and `APPROVED`; the count must
+ *    match, so a reversed item is never paid), then the payout with the reference and the date.
+ * 3. A reference already saved on another payout is refused (unique index), so one transfer cannot
+ *    settle two payouts.
  */
 export async function markPayoutPaid(payoutId: string, reference: string, now = new Date()): Promise<MarkPaidResult> {
   try {
     return await prisma.$transaction(async (tx) => {
-      const [payout] = await tx.$queryRaw<LockedPayout[]>`
-        SELECT status, payee_type, merchant_id, affiliate_id, amount_centavos
-        FROM payouts WHERE id = ${payoutId}::uuid FOR UPDATE`;
-      if (!payout) throw new Refused("NOT_FOUND");
-      if (payout.status !== "REQUESTED") throw new Refused("ALREADY_PAID");
-
-      const merchant = payout.payee_type === "MERCHANT";
-      const profile = merchant
-        ? await tx.merchantProfile.findUnique({ where: { id: payout.merchant_id ?? "" }, select: { status: true } })
-        : await tx.affiliateProfile.findUnique({ where: { id: payout.affiliate_id ?? "" }, select: { status: true } });
-      if (profile?.status !== "APPROVED") throw new Refused("PAYEE_NOT_APPROVED");
-
-      const args = { where: { payoutId }, _sum: { amountCentavos: true }, _count: { _all: true } } as const;
-      const approvedArgs = { ...args, where: { payoutId, status: "APPROVED" as const } };
-      // One after the other: an interactive transaction runs on one connection.
-      const all = merchant ? await tx.merchantEarning.aggregate(args) : await tx.commission.aggregate(args);
-      const approved = merchant
-        ? await tx.merchantEarning.aggregate(approvedArgs)
-        : await tx.commission.aggregate(approvedArgs);
-      const items = all._count._all;
-      if (
-        items === 0 ||
-        approved._count._all !== items ||
-        (approved._sum.amountCentavos ?? 0) !== payout.amount_centavos
-      ) {
-        throw new Refused("AMOUNT_CHANGED");
-      }
-
-      const where = { payoutId, status: "APPROVED" as const };
+      const { payout, merchant, items, itemWhere } = await verifyPayable(tx, payoutId, true);
       const data = { status: "PAID" as const };
       const { count } = merchant
-        ? await tx.merchantEarning.updateMany({ where, data })
-        : await tx.commission.updateMany({ where, data });
+        ? await tx.merchantEarning.updateMany({ where: itemWhere, data })
+        : await tx.commission.updateMany({ where: itemWhere, data });
       if (count !== items) throw new Refused("AMOUNT_CHANGED");
 
       await tx.payout.update({ where: { id: payoutId }, data: { status: "PAID", reference, paidAt: now } });
@@ -122,6 +166,7 @@ export async function markPayoutPaid(payoutId: string, reference: string, now = 
     });
   } catch (err) {
     if (err instanceof Refused) return { ok: false, reason: err.reason };
+    if (isUniqueViolation(err)) return { ok: false, reason: "DUPLICATE_REFERENCE" };
     throw err;
   }
 }

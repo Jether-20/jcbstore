@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   merchantEarning: { updateMany: vi.fn(), aggregate: vi.fn() },
   commission: { updateMany: vi.fn(), aggregate: vi.fn() },
   payout: { create: vi.fn(), update: vi.fn(), findFirst: vi.fn(), findMany: vi.fn() },
+  setting: { findUniqueOrThrow: vi.fn() },
   requireMerchant: vi.fn(),
   requireAffiliate: vi.fn(),
   revalidatePath: vi.fn(),
@@ -20,6 +21,7 @@ vi.mock("@/lib/db", () => {
     merchantEarning: mocks.merchantEarning,
     commission: mocks.commission,
     payout: mocks.payout,
+    setting: mocks.setting,
   };
   return { prisma: { ...client, $transaction: (fn: (tx: typeof client) => unknown) => fn(client) } };
 });
@@ -54,10 +56,11 @@ beforeEach(() => {
   mocks.merchantProfile.findUnique.mockResolvedValue(profile);
   mocks.affiliateProfile.findUnique.mockResolvedValue(profile);
   mocks.payout.create.mockResolvedValue({ id: "p-1" });
+  mocks.setting.findUniqueOrThrow.mockResolvedValue({ minPayoutCentavos: 50_000 });
   mocks.merchantEarning.updateMany.mockResolvedValue({ count: 2 });
   mocks.commission.updateMany.mockResolvedValue({ count: 3 });
   mocks.merchantEarning.aggregate.mockResolvedValue(totals(80_000, 2));
-  mocks.commission.aggregate.mockResolvedValue(totals(12_345, 3));
+  mocks.commission.aggregate.mockResolvedValue(totals(62_345, 3));
   mocks.requireMerchant.mockResolvedValue({ user: { id: "u-1" }, merchant: { id: "m-1" } });
   mocks.requireAffiliate.mockResolvedValue({ user: { id: "u-2" }, affiliate: { id: "a-1" } });
 });
@@ -86,7 +89,7 @@ describe("requestPayout (US-30)", () => {
   });
 
   it("claims an affiliate's commissions only", async () => {
-    expect(await requestPayout(AFFILIATE, 12_345)).toMatchObject({ ok: true, amountCentavos: 12_345, items: 3 });
+    expect(await requestPayout(AFFILIATE, 62_345)).toMatchObject({ ok: true, amountCentavos: 62_345, items: 3 });
     expect(mocks.payout.create).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ payeeType: "AFFILIATE", affiliateId: "a-1" }) }),
     );
@@ -120,6 +123,26 @@ describe("requestPayout (US-30)", () => {
     expect(mocks.payout.update).not.toHaveBeenCalled();
   });
 
+  it("refuses a balance below the minimum payout (US-35), and saves nothing", async () => {
+    mocks.merchantEarning.aggregate.mockResolvedValue(totals(49_999, 2));
+    expect(await requestPayout(MERCHANT, 49_999)).toEqual({ ok: false, reason: "BELOW_MINIMUM" });
+    expect(mocks.setting.findUniqueOrThrow).toHaveBeenCalledWith({
+      where: { id: 1 },
+      select: { minPayoutCentavos: true },
+    });
+    expect(mocks.payout.update).not.toHaveBeenCalled();
+  });
+
+  it("accepts a balance exactly at the minimum (US-35)", async () => {
+    mocks.merchantEarning.aggregate.mockResolvedValue(totals(50_000, 2));
+    expect(await requestPayout(MERCHANT, 50_000)).toMatchObject({ ok: true, amountCentavos: 50_000 });
+  });
+
+  it("uses the minimum from the settings, not a fixed ₱500", async () => {
+    mocks.setting.findUniqueOrThrow.mockResolvedValue({ minPayoutCentavos: 100_000 });
+    expect(await requestPayout(MERCHANT, 80_000)).toEqual({ ok: false, reason: "BELOW_MINIMUM" });
+  });
+
   it("refuses a payee who is no longer approved", async () => {
     mocks.merchantProfile.findUnique.mockResolvedValue({ gcashNumber: "09171234567", status: "SUSPENDED" });
     expect(await requestPayout(MERCHANT, 80_000)).toEqual({ ok: false, reason: "NOT_ALLOWED" });
@@ -140,6 +163,7 @@ describe("getPayoutOverview (US-30)", () => {
     expect(await getPayoutOverview(AFFILIATE)).toEqual({
       gcashNumber: "09171234567",
       balance: { centavos: 5_000, count: 1 },
+      minPayoutCentavos: 50_000,
       hasOpenRequest: true,
       payouts: [],
     });
@@ -168,7 +192,7 @@ describe("payout request actions (US-30)", () => {
   });
 
   it("requests an affiliate payout for the signed-in affiliate's own profile", async () => {
-    const state = await requestAffiliatePayoutAction(undefined, form({ expectedCentavos: "12345" }));
+    const state = await requestAffiliatePayoutAction(undefined, form({ expectedCentavos: "62345" }));
     expect(state).toMatchObject({ ok: true });
     expect(mocks.requireAffiliate).toHaveBeenCalledWith("/affiliate/payouts");
     expect(mocks.revalidatePath).toHaveBeenCalledWith("/affiliate/payouts");
@@ -192,6 +216,13 @@ describe("payout request actions (US-30)", () => {
     expect(state).toEqual({
       error: "You already have a payout request waiting. You can request again after it is paid.",
     });
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("says why a balance below the minimum was refused (US-35)", async () => {
+    mocks.merchantEarning.aggregate.mockResolvedValue(totals(30_000, 1));
+    const state = await requestMerchantPayoutAction(undefined, form({ expectedCentavos: "30000" }));
+    expect(state?.error).toMatch(/below the minimum payout/);
     expect(mocks.revalidatePath).not.toHaveBeenCalled();
   });
 

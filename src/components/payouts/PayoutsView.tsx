@@ -1,4 +1,4 @@
-import { Clock, Wallet } from "lucide-react";
+import { Clock, Send, Wallet } from "lucide-react";
 import { formatDateTime } from "@/lib/format";
 import { formatPeso } from "@/server/domain/money";
 import type { PayoutRequestState } from "@/server/payout-request";
@@ -6,6 +6,7 @@ import { PAYOUTS_LISTED, type getPayoutOverview } from "@/server/services/payout
 import { EmptyState } from "@/components/EmptyState";
 import { StatCard } from "@/components/StatCard";
 import { StatusBadge } from "@/components/StatusBadge";
+import { Button } from "@/components/ui/button";
 import { RequestPayoutButton } from "./RequestPayoutButton";
 
 type Props = {
@@ -20,7 +21,8 @@ type Props = {
  * unpaid balance, the GCash number, a request button and past requests.
  */
 export function PayoutsView({ overview, itemWord, action }: Props) {
-  const { balance, gcashNumber, hasOpenRequest, payouts } = overview;
+  const { balance, gcashNumber, minPayoutCentavos, hasOpenRequest, payouts } = overview;
+  const minimum = formatPeso(minPayoutCentavos);
   const rows = payouts.map((p) => ({
     id: p.id,
     requested: formatDateTime(p.requestedAt),
@@ -36,7 +38,8 @@ export function PayoutsView({ overview, itemWord, action }: Props) {
       <div className="space-y-1">
         <h1 className="text-2xl font-semibold">Payouts</h1>
         <p className="text-sm text-neutral-600">
-          Approved {itemWord} can be requested as a payout. An admin sends the money to your GCash.
+          Approved {itemWord} can be requested as a payout once they reach {minimum}. An admin sends the money to your
+          GCash.
         </p>
       </div>
 
@@ -58,6 +61,17 @@ export function PayoutsView({ overview, itemWord, action }: Props) {
             <Clock className="size-4 shrink-0" aria-hidden />
             Your payout request is waiting for an admin. You can request again after it is paid.
           </p>
+        ) : balance.centavos > 0 && balance.centavos < minPayoutCentavos ? (
+          // US-35: below the minimum the button stays visible but disabled, with how much more is needed.
+          <div className="flex flex-col items-start gap-2">
+            <Button disabled aria-describedby="payout-minimum">
+              <Send aria-hidden />
+              Request payout
+            </Button>
+            <p id="payout-minimum" className="text-sm text-neutral-600">
+              {formatPeso(minPayoutCentavos - balance.centavos)} more needed to reach the {minimum} minimum payout.
+            </p>
+          </div>
         ) : balance.centavos > 0 ? (
           <RequestPayoutButton
             action={action}

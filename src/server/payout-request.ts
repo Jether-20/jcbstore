@@ -22,6 +22,7 @@ const ERRORS: Record<Extract<RequestPayoutResult, { ok: false }>["reason"], stri
   NOTHING_APPROVED: "You have no approved balance to request yet.",
   BALANCE_CHANGED:
     "Your approved balance changed since you opened this page. Refresh to see the new amount, then try again.",
+  BELOW_MINIMUM: "Your approved balance is below the minimum payout. You can request once it reaches the minimum.",
   NOT_ALLOWED: "Could not request the payout. Please try again.",
 };
 

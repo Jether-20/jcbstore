@@ -25,6 +25,11 @@ async function itemTotals(db: Db, payee: Payee, where: { status?: "APPROVED"; pa
   return { centavos: result._sum.amountCentavos ?? 0, count: result._count._all };
 }
 
+/** The minimum payout from the settings row (US-35, FR-PAY-09; ₱500 by default). */
+function minPayout(db: Db) {
+  return db.setting.findUniqueOrThrow({ where: { id: 1 }, select: { minPayoutCentavos: true } });
+}
+
 async function profileOf(db: Db, payee: Payee) {
   const select = { gcashNumber: true, status: true } as const;
   return payee.type === "MERCHANT"
@@ -39,7 +44,8 @@ async function profileOf(db: Db, payee: Payee) {
  */
 export async function getPayoutOverview(payee: Payee) {
   const owner = ownerOf(payee);
-  const [profile, balance, open, payouts] = await Promise.all([
+  const [settings, profile, balance, open, payouts] = await Promise.all([
+    minPayout(prisma),
     profileOf(prisma, payee),
     itemTotals(prisma, payee, READY),
     prisma.payout.findFirst({ where: { ...owner, status: "REQUESTED" }, select: { id: true } }),
@@ -58,12 +64,21 @@ export async function getPayoutOverview(payee: Payee) {
       },
     }),
   ]);
-  return { gcashNumber: profile?.gcashNumber ?? "", balance, hasOpenRequest: open !== null, payouts };
+  return {
+    gcashNumber: profile?.gcashNumber ?? "",
+    balance,
+    minPayoutCentavos: settings.minPayoutCentavos,
+    hasOpenRequest: open !== null,
+    payouts,
+  };
 }
 
 export type RequestPayoutResult =
   | { ok: true; payoutId: string; amountCentavos: number; items: number }
-  | { ok: false; reason: "OPEN_REQUEST" | "NOTHING_APPROVED" | "BALANCE_CHANGED" | "NOT_ALLOWED" };
+  | {
+      ok: false;
+      reason: "OPEN_REQUEST" | "NOTHING_APPROVED" | "BALANCE_CHANGED" | "BELOW_MINIMUM" | "NOT_ALLOWED";
+    };
 
 class Refused extends Error {
   constructor(readonly reason: Extract<RequestPayoutResult, { ok: false }>["reason"]) {
@@ -84,6 +99,7 @@ const isUniqueViolation = (err: unknown) =>
  *    into two payouts.
  * 3. Sum what was claimed. If it is not the amount the payee confirmed (`expectedCentavos`, from the
  *    page they saw), nothing is saved and they are asked to refresh.
+ * 4. Refuse a sum below the minimum payout (US-35), read from the settings in the same transaction.
  */
 export async function requestPayout(payee: Payee, expectedCentavos: number): Promise<RequestPayoutResult> {
   try {
@@ -104,6 +120,8 @@ export async function requestPayout(payee: Payee, expectedCentavos: number): Pro
       const claimed = await itemTotals(tx, payee, { payoutId: payout.id });
       if (count === 0 || claimed.centavos <= 0) throw new Refused("NOTHING_APPROVED");
       if (claimed.centavos !== expectedCentavos) throw new Refused("BALANCE_CHANGED");
+      const { minPayoutCentavos } = await minPayout(tx);
+      if (claimed.centavos < minPayoutCentavos) throw new Refused("BELOW_MINIMUM");
 
       await tx.payout.update({ where: { id: payout.id }, data: { amountCentavos: claimed.centavos } });
       return { ok: true as const, payoutId: payout.id, amountCentavos: claimed.centavos, items: count };

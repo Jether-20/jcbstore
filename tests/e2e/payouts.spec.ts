@@ -12,14 +12,19 @@ import {
   setRole,
 } from "./helpers/db";
 
-// US-30 Merchants and affiliates request payouts. Each run makes its own merchant, affiliate and
-// product, so their approved balances hold only this run's items. Ordering, paying, shipping and
+// US-30 Merchants and affiliates request payouts; US-35 minimum payout (₱500 in the dev settings).
+// Each run makes its own merchant, affiliate and products, so their approved balances hold only this
+// run's items. Ordering, paying, shipping and
 // approving are covered in payment.spec.ts; here delivery is set in the database.
 const unique = (local: string) => `${local}+e2e${Date.now()}${Math.floor(Math.random() * 1000)}@jcbstore.test`;
 const randomIp = () => `198.51.${Math.floor(Math.random() * 256)}.${Math.floor(Math.random() * 256)}`;
 const PASSWORD = "secret123";
 const RUN = `zz${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
-const PRODUCT = { name: `Zz ${RUN} Ensaymada`, slug: `${RUN}-ensaymada`, priceCentavos: 16_599, stock: 10 };
+// Fee 5%, commission 10%. ₱300: merchant ₱255, commission ₱30 (both below ₱500).
+// ₱6,000: merchant ₱5,100, commission ₱600.
+const SMALL = { name: `Zz ${RUN} Ensaymada`, slug: `${RUN}-ensaymada`, priceCentavos: 30_000, stock: 10 };
+const BIG = { name: `Zz ${RUN} Cake Tray`, slug: `${RUN}-cake-tray`, priceCentavos: 600_000, stock: 10 };
+type Product = typeof SMALL;
 
 let merchant: { page: Page; email: string };
 let affiliate: { page: Page; email: string; code: string };
@@ -44,7 +49,8 @@ test.beforeAll(async ({ browser }) => {
   merchant = await register(browser, "payout.merchant");
   await setMerchantStatus(merchant.email, "APPROVED");
   const categoryId = await createCategory(`Zz ${RUN} Bread`, `${RUN}-bread`);
-  await createProduct(merchant.email, { ...PRODUCT, categoryId });
+  await createProduct(merchant.email, { ...SMALL, categoryId });
+  await createProduct(merchant.email, { ...BIG, categoryId });
 
   const code = `ZZ${String(Math.floor(Math.random() * 1_000_000)).padStart(6, "0")}`;
   affiliate = { ...(await register(browser, "payout.affiliate")), code };
@@ -62,11 +68,11 @@ test.afterAll(async () => {
   await disconnect();
 });
 
-/** A customer buys the product through the affiliate's link and pays. Returns the order number. */
-async function referredPaidOrder(browser: Browser): Promise<string> {
+/** A customer buys `product` through the affiliate's link and pays. Returns the order number. */
+async function referredPaidOrder(browser: Browser, product: Product): Promise<string> {
   const { page } = await register(browser, "payout.buyer");
-  await page.goto(`/products/${PRODUCT.slug}?ref=${affiliate.code.toLowerCase()}`);
-  await expect(page).toHaveURL(`/products/${PRODUCT.slug}`);
+  await page.goto(`/products/${product.slug}?ref=${affiliate.code.toLowerCase()}`);
+  await expect(page).toHaveURL(`/products/${product.slug}`);
   await expect
     .poll(async () => (await page.context().cookies()).find((c) => c.name === "jcb_ref")?.value)
     .toBe(affiliate.code);
@@ -79,7 +85,7 @@ async function referredPaidOrder(browser: Browser): Promise<string> {
   await page.getByRole("button", { name: "Pay with GCash" }).click();
   await expect(page).toHaveURL(/\/checkout\/pay\/sim_/);
   const orderNumber = (await page.getByText(/^Order JCB-/).textContent())!.replace("Order ", "").trim();
-  await page.getByRole("button", { name: "Pay ₱165.99" }).click();
+  await page.getByRole("button", { name: /^Pay ₱/ }).click();
   await expect(page.getByRole("heading", { name: "Payment received!" })).toBeVisible();
   await page.context().close();
   return orderNumber;
@@ -102,7 +108,7 @@ async function requestPayout(page: Page, second: Page, path: string, amount: str
   await second.goto(path);
   await expect(page.getByRole("link", { name: "Payouts", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(stat(page, "Approved balance")).toContainText(amount);
-  await expect(stat(page, "Approved balance")).toContainText("1 approved item not yet requested");
+  await expect(stat(page, "Approved balance")).toContainText("2 approved items not yet requested");
   await expect(stat(page, "GCash number")).toContainText("09170000000");
   await expect(page.getByText("No payout requests yet.")).toBeVisible();
 
@@ -139,46 +145,64 @@ async function requestPayout(page: Page, second: Page, path: string, amount: str
   await expect(row).toContainText("09170000000");
 }
 
-test("a merchant and an affiliate request payouts of their approved balance", async ({ browser }) => {
-  const orderNumber = await referredPaidOrder(browser);
-  // Past the 7-day return window, shipped 3 days before delivery (not a fast delivery).
+/** Past the return window, then the admin approves the order's earning and commission (US-29). */
+async function deliverAndApprove(orderNumber: string) {
+  // Delivered 8 days ago (7-day window), shipped 3 days before that (not a fast delivery).
   await markDelivered(orderNumber, 8, 72);
+  await admin.page.goto("/admin/earnings");
+  const escaped = orderNumber.replace(/[-]/g, "\\-");
+  for (const kind of ["merchant earning", "commission"]) {
+    const button = admin.page.getByRole("button", { name: new RegExp(`^Approve ${kind} of .+ for order ${escaped}$`) });
+    await button.click();
+    await expect(admin.page.getByText("Approved 1 item.").last()).toBeVisible();
+    await expect(button).toHaveCount(0);
+  }
+}
+
+/** Below the minimum: the button shows but is disabled, with how much more is needed (US-35). */
+async function expectBelowMinimum(page: Page, path: string, balance: string, more: string) {
+  await page.goto(path);
+  await expect(stat(page, "Approved balance")).toContainText(balance);
+  const button = page.getByRole("button", { name: "Request payout" });
+  await expect(button).toBeDisabled();
+  await expect(button).toHaveAccessibleDescription(`${more} more needed to reach the ₱500.00 minimum payout.`);
+}
+
+test("payouts open at the minimum; a merchant and an affiliate request their approved balance", async ({ browser }) => {
+  const small = await referredPaidOrder(browser, SMALL);
 
   // Nothing approved yet: no request button.
   await merchant.page.goto("/merchant/payouts");
   await expect(merchant.page.getByText(/^Nothing to request yet\./)).toBeVisible();
   await expect(merchant.page.getByRole("button", { name: "Request payout" })).toHaveCount(0);
 
-  // The admin approves both items (US-29). 16,599: merchant 14,111, commission 1,659.
-  await admin.page.goto("/admin/earnings");
-  const escaped = orderNumber.replace(/[-]/g, "\\-");
-  for (const kind of ["merchant earning", "commission"]) {
-    await admin.page.getByRole("button", { name: new RegExp(`^Approve ${kind} of .+ for order ${escaped}$`) }).click();
-    await expect(admin.page.getByText("Approved 1 item.").last()).toBeVisible();
-    await expect(
-      admin.page.getByRole("button", { name: new RegExp(`^Approve ${kind} of .+ for order ${escaped}$`) }),
-    ).toHaveCount(0);
-  }
+  // ₱300 order approved: merchant ₱255, commission ₱30, both below the ₱500 minimum.
+  await deliverAndApprove(small);
+  await expectBelowMinimum(merchant.page, "/merchant/payouts", "₱255.00", "₱245.00");
+  await expectBelowMinimum(affiliate.page, "/affiliate/payouts", "₱30.00", "₱470.00");
+
+  // ₱6,000 order approved: merchant ₱255 + ₱5,100 = ₱5,355, commission ₱30 + ₱600 = ₱630.
+  const big = await referredPaidOrder(browser, BIG);
+  await deliverAndApprove(big);
 
   // The merchant confirms on two tabs at once (a double submit); the affiliate from a stale tab.
   const merchantSecond = await merchant.page.context().newPage();
-  await requestPayout(merchant.page, merchantSecond, "/merchant/payouts", "₱141.11", true);
-  // Only the merchant earning went into a payout so far.
-  expect(await payoutsOf(orderNumber)).toEqual([
-    { kind: "COMMISSION", status: "APPROVED", payout_status: null, payout_amount: null },
-    { kind: "EARNING", status: "APPROVED", payout_status: "REQUESTED", payout_amount: 14_111 },
-  ]);
+  await requestPayout(merchant.page, merchantSecond, "/merchant/payouts", "₱5,355.00", true);
+  // Only the merchant earnings went into a payout so far, both into the same one.
+  const merchantDone = { kind: "EARNING", status: "APPROVED", payout_status: "REQUESTED", payout_amount: 535_500 };
+  const commissionWaiting = { kind: "COMMISSION", status: "APPROVED", payout_status: null, payout_amount: null };
+  expect(await payoutsOf(small)).toEqual([commissionWaiting, merchantDone]);
+  expect(await payoutsOf(big)).toEqual([commissionWaiting, merchantDone]);
 
   const affiliateSecond = await affiliate.page.context().newPage();
-  await requestPayout(affiliate.page, affiliateSecond, "/affiliate/payouts", "₱16.59", false);
-  expect(await payoutsOf(orderNumber)).toEqual([
-    { kind: "COMMISSION", status: "APPROVED", payout_status: "REQUESTED", payout_amount: 1_659 },
-    { kind: "EARNING", status: "APPROVED", payout_status: "REQUESTED", payout_amount: 14_111 },
-  ]);
+  await requestPayout(affiliate.page, affiliateSecond, "/affiliate/payouts", "₱630.00", false);
+  const affiliateDone = { kind: "COMMISSION", status: "APPROVED", payout_status: "REQUESTED", payout_amount: 63_000 };
+  expect(await payoutsOf(small)).toEqual([affiliateDone, merchantDone]);
+  expect(await payoutsOf(big)).toEqual([affiliateDone, merchantDone]);
 
   // Each payee sees only their own request.
   await merchant.page.goto("/merchant/payouts");
-  await expect(merchant.page.locator("table").getByText("₱16.59")).toHaveCount(0);
+  await expect(merchant.page.locator("table").getByText("₱630.00")).toHaveCount(0);
 });
 
 test("a suspended merchant or affiliate cannot open the payouts pages", async ({ browser }) => {

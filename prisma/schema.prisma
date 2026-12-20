@@ -482,8 +482,9 @@ model Payout {
   /// The payee's GCash number when they asked; later profile changes do not touch it.
   gcashNumber    String            @map("gcash_number")
   status         PayoutStatus      @default(REQUESTED)
-  /// The admin's GCash reference number, saved when the payout is marked paid.
-  reference      String?
+  /// The admin's GCash reference number, saved when the payout is marked paid. Unique, so one
+  /// transfer cannot settle two payouts (US-31 security review).
+  reference      String?           @unique
   requestedAt    DateTime          @default(now()) @map("requested_at") @db.Timestamptz
   paidAt         DateTime?         @map("paid_at") @db.Timestamptz
   updatedAt      DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz

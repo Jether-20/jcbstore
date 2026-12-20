@@ -505,6 +505,9 @@
 | TS-13 | Demo activity seed: orders, clicks, earnings, commissions, payouts (via real services) | NFR-DATA-04                  | M   | 3   |
 | US-40 | Affiliate filters stats by date range                                                  | FR-AFF-10                    | C   | 2   |
 | US-41 | Flag paid orders with no stock for refund                                              | FR-ORD-11                    | S   | 2   |
+| US-42 | Admin cancels a stuck payout request                                                   | FR-ADM-08                    | S   | 2   |
+
+**US-42** (from the US-31 security review): a payout that cannot be paid (payee suspended, items changed) stays `REQUESTED`, which blocks a new request and, under the US-32 rule, refunds of its orders. The admin cancels it after a confirm: in one transaction lock the payout, release its `APPROVED` items (`payoutId = null`) and cancel the request, with an audit log line.
 
 ---
 
@@ -517,7 +520,7 @@
 | Sprint 2 | 36       | 8                |
 | Sprint 3 | 25       | 1                |
 | Sprint 4 | 24       | 9                |
-| Sprint 5 | 22       | 4                |
+| Sprint 5 | 22       | 6                |
 
 If a sprint runs late, drop its **Should** and **Could** stories first and move them to the next sprint or to Future.
 
@@ -561,3 +564,4 @@ If a sprint runs late, drop its **Should** and **Could** stories first and move 
 | 1.17    | Dec 17, 2026 | Sprint 3 starts Dec 18; added TS-15; acceptance criteria for US-20, 21, 22, 26 and more for US-23, 24, 25; `MARIA01` codes; `?ref=CODE` links only; merchants may be affiliates                          | Product Owner decisions during Sprint 3 planning                                     |
 | 1.17    | Dec 17, 2026 | US-11b: live search suggestions under the search box; 3 to 5 points                                                                                                                                      | Product Owner wants products to show while typing                                    |
 | 1.18    | Dec 18, 2026 | Sprint 4 starts Dec 19; added TS-16 (payout table); acceptance criteria for all Sprint 4 stories; refunds keep stock; store name fixed; manual approval; one open payout with all approved items         | Product Owner decisions during Sprint 4 planning                                     |
+| 1.19    | Dec 21, 2026 | Added US-42 admin cancels a stuck payout request (Should, 2 pts) to Sprint 5                                                                                                                             | US-31 security review                                                                |

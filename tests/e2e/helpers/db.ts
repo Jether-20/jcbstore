@@ -270,6 +270,15 @@ export async function payoutsOf(orderNumber: string) {
   return rows;
 }
 
+/** The store name setMerchantStatus gave this user (US-31: the admin payouts list shows it). */
+export async function storeName(email: string): Promise<string> {
+  const { rows } = await db().query<{ store_name: string }>(
+    `SELECT m.store_name FROM merchant_profiles m JOIN "user" u ON u.id = m.user_id WHERE u.email = $1`,
+    [email],
+  );
+  return rows[0].store_name;
+}
+
 /** Stored payment events for a checkout (US-16). */
 export async function webhookEvents(checkoutId: string) {
   const { rows } = await db().query<{ id: string; type: string; status: string }>(

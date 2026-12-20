@@ -91,7 +91,8 @@ If the sprint runs late, the Should stories (US-35, 36, 37, 38, 39) move to Spri
 ### Dec 21
 
 - Done: US-30 finished (e2e, docs, security-review fixes) and merged (PR #73), production deployed. 6 of 13 stories done.
-- In progress: US-35 minimum payout on `feat/us-35-minimum-payout`: the request transaction refuses a sum below `minPayoutCentavos`; the payouts page shows a disabled button with how much more is needed.
+- Done: US-35 minimum payout (PR #74): the request transaction refuses a sum below `minPayoutCentavos`; the payouts page shows a disabled button with how much more is needed. 7 of 13 stories done.
+- In progress: US-31 mark payouts paid on `feat/us-31-mark-payout-paid`: `/admin/payouts` (open first, then paid), "Mark as paid" with the GCash reference in one locked, re-checked transaction (system design v1.32). Security review before merge.
 - Blocked: —
 
 **December 21: security review of US-30.** No Critical findings. The request path holds: own profile only (the form sends only the confirmed amount), one open request per payee (partial unique indexes in the `20261219090000_payouts` migration), one guarded claim so an item never joins two payouts, and the sum check is sound under READ COMMITTED. No GCash number in the logs.

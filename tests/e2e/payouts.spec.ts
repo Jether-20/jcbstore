@@ -10,9 +10,11 @@ import {
   setAffiliateStatus,
   setMerchantStatus,
   setRole,
+  storeName,
 } from "./helpers/db";
 
-// US-30 Merchants and affiliates request payouts; US-35 minimum payout (₱500 in the dev settings).
+// US-30 Merchants and affiliates request payouts; US-35 minimum payout (₱500 in the dev settings);
+// US-31 an admin marks them paid.
 // Each run makes its own merchant, affiliate and products, so their approved balances hold only this
 // run's items. Ordering, paying, shipping and
 // approving are covered in payment.spec.ts; here delivery is set in the database.
@@ -29,6 +31,9 @@ type Product = typeof SMALL;
 let merchant: { page: Page; email: string };
 let affiliate: { page: Page; email: string; code: string };
 let admin: { page: Page; email: string };
+// The two orders of the first test; the US-31 test pays their payouts.
+let small: string;
+let big: string;
 
 test.describe.configure({ timeout: 120_000, mode: "serial" });
 
@@ -169,7 +174,7 @@ async function expectBelowMinimum(page: Page, path: string, balance: string, mor
 }
 
 test("payouts open at the minimum; a merchant and an affiliate request their approved balance", async ({ browser }) => {
-  const small = await referredPaidOrder(browser, SMALL);
+  small = await referredPaidOrder(browser, SMALL);
 
   // Nothing approved yet: no request button.
   await merchant.page.goto("/merchant/payouts");
@@ -182,7 +187,7 @@ test("payouts open at the minimum; a merchant and an affiliate request their app
   await expectBelowMinimum(affiliate.page, "/affiliate/payouts", "₱30.00", "₱470.00");
 
   // ₱6,000 order approved: merchant ₱255 + ₱5,100 = ₱5,355, commission ₱30 + ₱600 = ₱630.
-  const big = await referredPaidOrder(browser, BIG);
+  big = await referredPaidOrder(browser, BIG);
   await deliverAndApprove(big);
 
   // The merchant confirms on two tabs at once (a double submit); the affiliate from a stale tab.
@@ -205,6 +210,78 @@ test("payouts open at the minimum; a merchant and an affiliate request their app
   await expect(merchant.page.locator("table").getByText("₱630.00")).toHaveCount(0);
 });
 
+/** The admin's "Mark as paid" dialog for one payout; returns the dialog. */
+async function openMarkPaid(page: Page, amount: string, payee: string) {
+  await page.getByRole("button", { name: `Mark payout of ${amount} to ${payee} as paid` }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("heading", { name: `Mark ${amount} as paid?` })).toBeVisible();
+  return dialog;
+}
+
+test("an admin marks payouts paid once; the payees see the reference (US-31)", async () => {
+  const store = await storeName(merchant.email);
+  const stale = await admin.page.context().newPage();
+  await admin.page.goto("/admin/payouts");
+  await stale.goto("/admin/payouts");
+  await expect(admin.page.getByRole("link", { name: "Payouts", exact: true })).toHaveAttribute("aria-current", "page");
+
+  // A reference that is too short stays in the dialog with a field error.
+  let dialog = await openMarkPaid(admin.page, "₱5,355.00", store);
+  await expect(dialog).toContainText("GCash 09170000000");
+  await dialog.getByLabel("GCash reference number").fill("123");
+  await dialog.getByRole("button", { name: "Mark as paid" }).click();
+  await expect(dialog.getByText("Enter the GCash reference number: 6 to 30 letters or digits.")).toBeVisible();
+  await expect(dialog.getByLabel("GCash reference number")).toHaveValue("123");
+
+  // Spaces are dropped, as GCash shows the number in groups.
+  await dialog.getByLabel("GCash reference number").fill("1234 567 890123");
+  await dialog.getByRole("button", { name: "Mark as paid" }).click();
+  await expect(admin.page.getByText("Marked ₱5,355.00 as paid.")).toBeVisible();
+  await expect(admin.page.getByRole("button", { name: `Mark payout of ₱5,355.00 to ${store} as paid` })).toHaveCount(0);
+  const paidRow = admin.page.locator("section", { hasText: "Paid" }).locator("tbody tr").filter({ hasText: store });
+  await expect(paidRow).toContainText("1234567890123");
+  await expect(paidRow).toContainText("₱5,355.00");
+
+  // A page opened before cannot pay it a second time.
+  dialog = await openMarkPaid(stale, "₱5,355.00", store);
+  await dialog.getByLabel("GCash reference number").fill("9999999999999");
+  await dialog.getByRole("button", { name: "Mark as paid" }).click();
+  await expect(
+    stale.getByText("This payout was already marked as paid. Refresh to see the current list."),
+  ).toBeVisible();
+  await stale.close();
+
+  // Both merchant earnings are paid; the commissions are still only requested.
+  const merchantPaid = { kind: "EARNING", status: "PAID", payout_status: "PAID", payout_amount: 535_500 };
+  const affiliateWaiting = {
+    kind: "COMMISSION",
+    status: "APPROVED",
+    payout_status: "REQUESTED",
+    payout_amount: 63_000,
+  };
+  expect(await payoutsOf(small)).toEqual([affiliateWaiting, merchantPaid]);
+  expect(await payoutsOf(big)).toEqual([affiliateWaiting, merchantPaid]);
+
+  // The merchant sees it paid with the reference, and no longer has an open request.
+  await merchant.page.goto("/merchant/payouts");
+  const merchantRow = merchant.page.locator("table tbody tr").filter({ hasText: "₱5,355.00" });
+  await expect(merchantRow).toContainText("Paid");
+  await expect(merchantRow).toContainText("1234567890123");
+  await expect(merchant.page.getByText("Your payout request is waiting for an admin.")).toHaveCount(0);
+  await expect(merchant.page.getByText(/^Nothing to request yet\./)).toBeVisible();
+
+  // The affiliate's payout too.
+  dialog = await openMarkPaid(admin.page, "₱630.00", affiliate.code);
+  await dialog.getByLabel("GCash reference number").fill("REF630AFF");
+  await dialog.getByRole("button", { name: "Mark as paid" }).click();
+  await expect(admin.page.getByText("Marked ₱630.00 as paid.")).toBeVisible();
+  expect((await payoutsOf(big)).map((r) => r.status)).toEqual(["PAID", "PAID"]);
+  await affiliate.page.goto("/affiliate/payouts");
+  const affiliateRow = affiliate.page.locator("table tbody tr").filter({ hasText: "₱630.00" });
+  await expect(affiliateRow).toContainText("Paid");
+  await expect(affiliateRow).toContainText("REF630AFF");
+});
+
 test("a suspended merchant or affiliate cannot open the payouts pages", async ({ browser }) => {
   const { page, email } = await register(browser, "payout.suspended");
   await setMerchantStatus(email, "SUSPENDED");
@@ -218,6 +295,8 @@ test("a suspended merchant or affiliate cannot open the payouts pages", async ({
 
 test("a customer cannot open the payouts pages", async ({ browser }) => {
   const { page } = await register(browser, "payout.customer");
+  await page.goto("/admin/payouts");
+  await expect(page).not.toHaveURL(/\/admin\/payouts/);
   await page.goto("/merchant/payouts");
   await expect(page).not.toHaveURL(/\/merchant\/payouts/);
   await page.goto("/affiliate/payouts");

@@ -233,6 +233,43 @@ export async function earningStatuses(orderNumber: string) {
   return rows;
 }
 
+/**
+ * Mark an order's merchant orders delivered `days` ago, shipped `shippedHoursBefore` hours before
+ * that (US-30 setup: skips the ship and deliver clicks that payment.spec.ts already covers).
+ */
+export async function markDelivered(orderNumber: string, days: number, shippedHoursBefore: number) {
+  await db().query(
+    `UPDATE merchant_orders
+     SET status = 'DELIVERED', delivered_at = now() - make_interval(days => $2),
+         shipped_at = now() - make_interval(days => $2) - make_interval(hours => $3)
+     WHERE order_id = (SELECT id FROM orders WHERE order_number = $1) AND status = 'TO_SHIP'`,
+    [orderNumber, days, shippedHoursBefore],
+  );
+}
+
+/** Each of an order's earnings and commissions with the payout it went into, if any (US-30). */
+export async function payoutsOf(orderNumber: string) {
+  const { rows } = await db().query<{
+    kind: string;
+    status: string;
+    payout_status: string | null;
+    payout_amount: number | null;
+  }>(
+    `SELECT 'EARNING' AS kind, e.status, p.status AS payout_status, p.amount_centavos AS payout_amount
+     FROM merchant_earnings e JOIN merchant_orders mo ON mo.id = e.merchant_order_id
+     JOIN orders o ON o.id = mo.order_id LEFT JOIN payouts p ON p.id = e.payout_id
+     WHERE o.order_number = $1
+     UNION ALL
+     SELECT 'COMMISSION', c.status, p.status, p.amount_centavos
+     FROM commissions c JOIN merchant_orders mo ON mo.id = c.merchant_order_id
+     JOIN orders o ON o.id = mo.order_id LEFT JOIN payouts p ON p.id = c.payout_id
+     WHERE o.order_number = $1
+     ORDER BY 1`,
+    [orderNumber],
+  );
+  return rows;
+}
+
 /** Stored payment events for a checkout (US-16). */
 export async function webhookEvents(checkoutId: string) {
   const { rows } = await db().query<{ id: string; type: string; status: string }>(

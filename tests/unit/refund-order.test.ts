@@ -1,0 +1,192 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// US-32: refundOrder and refundOrderAction with the database, session and cache mocked. The
+// transaction runs its callback with the same mocked client.
+const mocks = vi.hoisted(() => ({
+  queryRaw: vi.fn(),
+  order: { update: vi.fn() },
+  merchantOrder: { updateMany: vi.fn() },
+  merchantEarning: { updateMany: vi.fn() },
+  commission: { updateMany: vi.fn() },
+  requireAdmin: vi.fn(),
+  revalidatePath: vi.fn(),
+}));
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/db", () => {
+  const client = {
+    $queryRaw: mocks.queryRaw,
+    order: mocks.order,
+    merchantOrder: mocks.merchantOrder,
+    merchantEarning: mocks.merchantEarning,
+    commission: mocks.commission,
+  };
+  return { prisma: { ...client, $transaction: (fn: (tx: typeof client) => unknown) => fn(client) } };
+});
+vi.mock("@/server/auth/session", () => ({ requireAdmin: mocks.requireAdmin }));
+vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
+const { refundOrder } = await import("@/server/services/admin-orders");
+const { refundOrderAction } = await import("@/app/admin/orders/actions");
+
+const ORDER_ID = "019b1d2e-3f40-7a00-8000-000000000001";
+const NUMBER = "JCB-20261221-0001";
+const NOW = new Date("2026-12-21T03:00:00Z");
+const row = (status: string, amount_centavos: number, payout_id: string | null = null) => ({
+  status,
+  payout_id,
+  amount_centavos,
+});
+/** The raw queries: the order row, then its earnings, then its commissions. */
+let orderRows: unknown[];
+let earningRows: unknown[];
+let commissionRows: unknown[];
+const sqlOf = (call: unknown[]) => (call[0] as TemplateStringsArray).join("?");
+const form = (fields: Record<string, string>) => {
+  const fd = new FormData();
+  for (const [k, v] of Object.entries(fields)) fd.set(k, v);
+  return fd;
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.spyOn(console, "info").mockImplementation(() => {});
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  orderRows = [{ id: ORDER_ID, status: "PAID" }];
+  earningRows = [row("APPROVED", 80_000), row("PENDING", 20_000)];
+  commissionRows = [row("PENDING", 5_000)];
+  mocks.queryRaw.mockImplementation(async (strings: TemplateStringsArray) => {
+    const sql = strings.join("?");
+    if (sql.includes("FROM orders")) return orderRows;
+    return sql.includes("FROM merchant_earnings") ? earningRows : commissionRows;
+  });
+  mocks.order.update.mockResolvedValue({});
+  mocks.merchantOrder.updateMany.mockResolvedValue({ count: 2 });
+  mocks.merchantEarning.updateMany.mockResolvedValue({ count: 2 });
+  mocks.commission.updateMany.mockResolvedValue({ count: 1 });
+  mocks.requireAdmin.mockResolvedValue({ id: "admin-1" });
+});
+
+describe("refundOrder (US-32)", () => {
+  it("locks the order, then its items, and refunds the whole order", async () => {
+    expect(await refundOrder(NUMBER, NOW)).toEqual({
+      ok: true,
+      orderId: ORDER_ID,
+      reversed: 3,
+      paidItems: 0,
+      paidCentavos: 0,
+    });
+    const sql = mocks.queryRaw.mock.calls.map(sqlOf);
+    expect(sql[0]).toMatch(/FROM orders WHERE order_number = \? FOR UPDATE/);
+    expect(sql[1]).toMatch(/FROM merchant_earnings e[\s\S]*?ORDER BY e\.id FOR UPDATE OF e/);
+    expect(sql[2]).toMatch(/FROM commissions c[\s\S]*?ORDER BY c\.id FOR UPDATE OF c/);
+    expect(mocks.queryRaw.mock.calls[0][1]).toBe(NUMBER);
+    expect(mocks.order.update).toHaveBeenCalledWith({
+      where: { id: ORDER_ID },
+      data: { status: "REFUNDED", refundedAt: NOW },
+    });
+  });
+
+  it("sets every merchant order REFUNDED with no status condition, so a ship or deliver cannot win", async () => {
+    await refundOrder(NUMBER, NOW);
+    expect(mocks.merchantOrder.updateMany).toHaveBeenCalledWith({
+      where: { orderId: ORDER_ID },
+      data: { status: "REFUNDED" },
+    });
+  });
+
+  it("reverses every item that is not PAID, an APPROVED one too, with one updateMany each", async () => {
+    await refundOrder(NUMBER, NOW);
+    const where = { merchantOrder: { orderId: ORDER_ID }, status: { not: "PAID" } };
+    expect(mocks.merchantEarning.updateMany).toHaveBeenCalledWith({ where, data: { status: "REVERSED" } });
+    expect(mocks.commission.updateMany).toHaveBeenCalledWith({ where, data: { status: "REVERSED" } });
+  });
+
+  it("keeps PAID items and returns them for the warning", async () => {
+    earningRows = [row("PAID", 80_000, "p-1"), row("PENDING", 20_000)];
+    commissionRows = [row("PAID", 5_000, "p-2")];
+    expect(await refundOrder(NUMBER, NOW)).toMatchObject({ ok: true, paidItems: 2, paidCentavos: 85_000 });
+  });
+
+  it("refuses while an item is in a REQUESTED payout and changes nothing", async () => {
+    commissionRows = [row("APPROVED", 5_000, "p-3")];
+    expect(await refundOrder(NUMBER, NOW)).toEqual({ ok: false, reason: "IN_PAYOUT_REQUEST" });
+    expect(mocks.order.update).not.toHaveBeenCalled();
+    expect(mocks.merchantOrder.updateMany).not.toHaveBeenCalled();
+    expect(mocks.merchantEarning.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("refuses an order that is not PAID, before locking any item", async () => {
+    for (const status of ["PENDING", "CANCELLED", "REFUNDED"]) {
+      mocks.queryRaw.mockClear();
+      orderRows = [{ id: ORDER_ID, status }];
+      expect(await refundOrder(NUMBER, NOW)).toEqual({ ok: false, reason: "NOT_PAID" });
+      expect(mocks.queryRaw).toHaveBeenCalledTimes(1);
+    }
+    expect(mocks.order.update).not.toHaveBeenCalled();
+  });
+
+  it("refuses an unknown order", async () => {
+    orderRows = [];
+    expect(await refundOrder(NUMBER, NOW)).toEqual({ ok: false, reason: "NOT_FOUND" });
+  });
+
+  it("lets a database error through so the transaction is undone", async () => {
+    mocks.commission.updateMany.mockRejectedValue(new Error("deadlock"));
+    await expect(refundOrder(NUMBER, NOW)).rejects.toThrow("deadlock");
+  });
+});
+
+describe("refundOrderAction (US-32)", () => {
+  it("refunds the order, logs it and refreshes every affected page", async () => {
+    expect(await refundOrderAction(undefined, form({ orderNumber: NUMBER }))).toEqual({
+      ok: true,
+      message: `Order ${NUMBER} refunded. Return the money to the customer in GCash.`,
+    });
+    const log = JSON.parse((console.info as unknown as { mock: { calls: string[][] } }).mock.calls[0][0]);
+    expect(log).toMatchObject({ event: "order.refunded", adminId: "admin-1", orderId: ORDER_ID, reversed: 3 });
+    for (const path of ["/admin", "/merchant", "/affiliate", "/account/orders"]) {
+      expect(mocks.revalidatePath).toHaveBeenCalledWith(path, "layout");
+    }
+  });
+
+  it("warns about money already paid out", async () => {
+    earningRows = [row("PAID", 80_000, "p-1")];
+    commissionRows = [];
+    const result = await refundOrderAction(undefined, form({ orderNumber: NUMBER }));
+    expect(result?.warning).toBe("₱800.00 was already paid out to merchants or affiliates and was not reversed.");
+  });
+
+  it("checks the admin before anything else", async () => {
+    mocks.requireAdmin.mockRejectedValue(new Error("REDIRECT"));
+    await expect(refundOrderAction(undefined, form({ orderNumber: NUMBER }))).rejects.toThrow("REDIRECT");
+    expect(mocks.queryRaw).not.toHaveBeenCalled();
+  });
+
+  it("refuses a bad order number or an extra field without touching the database", async () => {
+    for (const fields of <Record<string, string>[]>[
+      { orderNumber: "x' OR 1=1" },
+      { orderNumber: NUMBER, status: "PAID" },
+      {},
+    ]) {
+      expect(await refundOrderAction(undefined, form(fields))).toEqual({
+        error: "This order no longer exists. Refresh the page.",
+      });
+    }
+    expect(mocks.queryRaw).not.toHaveBeenCalled();
+  });
+
+  it("explains a refusal and logs it", async () => {
+    commissionRows = [row("APPROVED", 5_000, "p-3")];
+    const result = await refundOrderAction(undefined, form({ orderNumber: NUMBER }));
+    expect(result?.error).toMatch(/payout request/);
+    const log = JSON.parse((console.info as unknown as { mock: { calls: string[][] } }).mock.calls[0][0]);
+    expect(log).toMatchObject({ event: "order.refund_refused", reason: "IN_PAYOUT_REQUEST" });
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("reports an unexpected failure without details", async () => {
+    mocks.queryRaw.mockRejectedValue(new Error("connection lost"));
+    expect(await refundOrderAction(undefined, form({ orderNumber: NUMBER }))).toEqual({
+      error: "Could not refund the order. Please try again.",
+    });
+  });
+});

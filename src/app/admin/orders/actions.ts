@@ -4,7 +4,9 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { formFields } from "@/lib/validation/form-data";
 import { requireAdmin } from "@/server/auth/session";
-import { markDeliveredByAdmin } from "@/server/services/admin-orders";
+import { formatPeso } from "@/server/domain/money";
+import { ORDER_NUMBER_PATTERN } from "@/server/domain/refund";
+import { markDeliveredByAdmin, refundOrder, type RefundResult } from "@/server/services/admin-orders";
 
 export type DeliveredState = { ok?: true; message?: string; error?: string } | undefined;
 
@@ -22,4 +24,63 @@ export async function markDeliveredAction(_prev: DeliveredState, formData: FormD
   revalidatePath("/merchant", "layout");
   revalidatePath("/account/orders", "layout");
   return { ok: true, message: "Marked as delivered. The return window starts now." };
+}
+
+export type RefundState = { ok?: true; message?: string; warning?: string; error?: string } | undefined;
+
+const refundSchema = z.object({ orderNumber: z.string().regex(ORDER_NUMBER_PATTERN) }).strict();
+
+const REFUND_ERRORS: Record<Extract<RefundResult, { ok: false }>["reason"], string> = {
+  NOT_FOUND: "This order no longer exists. Refresh the page.",
+  NOT_PAID: "Only a paid order can be refunded. Refresh the page to see its status.",
+  IN_PAYOUT_REQUEST:
+    "A merchant or affiliate has a payout request with money from this order. Pay or cancel that request first.",
+};
+
+/**
+ * Refunds a full paid order (US-32, FR-ADM-06, FR-PAY-07). Admins only. Everything is checked
+ * again in the transaction; see refundOrder. The admin returns the money to the buyer in GCash.
+ */
+export async function refundOrderAction(_prev: RefundState, formData: FormData): Promise<RefundState> {
+  const admin = await requireAdmin("/admin/orders");
+  const parsed = refundSchema.safeParse(formFields(formData));
+  if (!parsed.success) return { error: REFUND_ERRORS.NOT_FOUND };
+  const { orderNumber } = parsed.data;
+
+  let result: RefundResult;
+  try {
+    result = await refundOrder(orderNumber);
+  } catch (err) {
+    console.error(JSON.stringify({ event: "order.refund_failed", adminId: admin.id, orderNumber }), err);
+    return { error: "Could not refund the order. Please try again." };
+  }
+  // Audit line: who refunded which order, or why it was refused. Ids and counts only.
+  console.info(
+    JSON.stringify(
+      result.ok
+        ? {
+            event: "order.refunded",
+            adminId: admin.id,
+            orderId: result.orderId,
+            orderNumber,
+            reversed: result.reversed,
+            paidItems: result.paidItems,
+            paidCentavos: result.paidCentavos,
+          }
+        : { event: "order.refund_refused", adminId: admin.id, orderNumber, reason: result.reason },
+    ),
+  );
+  if (!result.ok) return { error: REFUND_ERRORS[result.reason] };
+
+  revalidatePath("/admin", "layout");
+  revalidatePath("/merchant", "layout");
+  revalidatePath("/affiliate", "layout");
+  revalidatePath("/account/orders", "layout");
+  return {
+    ok: true,
+    message: `Order ${orderNumber} refunded. Return the money to the customer in GCash.`,
+    ...(result.paidItems > 0 && {
+      warning: `${formatPeso(result.paidCentavos)} was already paid out to merchants or affiliates and was not reversed.`,
+    }),
+  };
 }

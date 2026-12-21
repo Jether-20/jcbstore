@@ -95,6 +95,7 @@ If the sprint runs late, the Should stories (US-35, 36, 37, 38, 39) move to Spri
 - Done: US-31 mark payouts paid (PR #75): `/admin/payouts` (open first, then paid), "Mark as paid" with the GCash reference in one locked, re-checked transaction (system design v1.32), with the security-review fixes below; production deployed. 8 of 13 stories done.
 - Next: US-32 admin refunds a full order
 - Stopped at: about 3:52 AM (past the 3 AM limit)
+- In progress (evening): US-32 on `feat/us-32-refund-order`: "Refund order" on the admin order page, one transaction that locks the order and then its earnings and commissions (not the payout rows, which left a gap for a request committing mid-refund; system design v1.34), unit tests and e2e (refund and ship at the same moment; refused while a payout request holds the money; paid money stays with a warning, approved is reversed).
 
 **December 21: security review of US-31.** No Critical or High findings. A payout is paid only once (`FOR UPDATE` on the payout row), a `REVERSED` item never becomes `PAID`, and only an admin can do it.
 

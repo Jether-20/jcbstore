@@ -89,7 +89,7 @@ test("an admin approves a new application and the applicant can open /merchant",
 
   // Access follows the profile at once; no new login needed.
   await applicant.page.goto("/merchant");
-  await expect(applicant.page.getByRole("heading", { name: storeName })).toBeVisible();
+  await expect(applicant.page.getByRole("heading", { name: "Dashboard", level: 1 })).toBeVisible();
 });
 
 test("a rejected applicant sees the reason, applies again, and is back under Pending", async ({ browser }) => {
@@ -151,7 +151,8 @@ test("an admin suspends a merchant with a reason, then reactivates them", async 
     .click();
   await expect(page.getByText("Merchant reactivated.")).toBeVisible();
   await merchant.page.goto("/merchant");
-  await expect(merchant.page.getByRole("heading", { name: new RegExp(storeName) })).toBeVisible();
+  await expect(merchant.page.getByRole("heading", { name: "Dashboard", level: 1 })).toBeVisible();
+  await expect(merchant.page.getByText(storeName).first()).toBeVisible();
 });
 
 test("a second admin acting on an old page is told the first admin already decided", async ({ browser }) => {

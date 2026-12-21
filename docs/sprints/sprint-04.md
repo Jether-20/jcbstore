@@ -92,7 +92,9 @@ If the sprint runs late, the Should stories (US-35, 36, 37, 38, 39) move to Spri
 
 - Done: US-30 finished (e2e, docs, security-review fixes) and merged (PR #73), production deployed. 6 of 13 stories done.
 - Done: US-35 minimum payout (PR #74): the request transaction refuses a sum below `minPayoutCentavos`; the payouts page shows a disabled button with how much more is needed. 7 of 13 stories done.
-- In progress: US-31 mark payouts paid on `feat/us-31-mark-payout-paid`: `/admin/payouts` (open first, then paid), "Mark as paid" with the GCash reference in one locked, re-checked transaction (system design v1.32).
+- Done: US-31 mark payouts paid (PR #75): `/admin/payouts` (open first, then paid), "Mark as paid" with the GCash reference in one locked, re-checked transaction (system design v1.32), with the security-review fixes below; production deployed. 8 of 13 stories done.
+- Next: US-32 admin refunds a full order
+- Stopped at: about 3:52 AM (past the 3 AM limit)
 
 **December 21: security review of US-31.** No Critical or High findings. A payout is paid only once (`FOR UPDATE` on the payout row), a `REVERSED` item never becomes `PAID`, and only an admin can do it.
 

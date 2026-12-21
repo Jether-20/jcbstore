@@ -32,7 +32,8 @@
 ### Dec 10
 
 - Done: TS-05 (`CLAUDE.md`, `.env.example`); UUID v7 switch; TS-04 quality tooling and CI; image optimization; added `code-reviewer` and `security-reviewer` subagents; installed Security Guidance plugin; fixed CI failure caused by out-of-sync `package-lock.json` (first PR workflow)
-- Next: Neon `dev` branch for localhost; Sprint 1 planning (Dec 11)
+- Done (afternoon): fixed red CI on `master` — ESLint 10 → 9 peer conflict with `eslint-config-next`, added Next.js `typegen` before `tsc`, pinned Node with `.nvmrc`; cleaned up Neon (branch limit 10/10 reached by old preview branches) and GitHub merged branches; created Neon `dev` branch for localhost; `.env` → `.env.local` as the single source of local secrets; `prisma.config.ts` loads `.env.local` via `@next/env` and uses the unpooled URL for migrations
+- Next: Sprint 1 planning (Dec 11)
 - Blocked: —
 
 ## Key Decisions
@@ -50,6 +51,8 @@
 | Split hero with AI-generated portrait image                                   | Matches the palette exactly                                              |
 | Custom `code-reviewer` + `security-reviewer` subagents, run before every push | Fast delivery without losing quality; reviewers know jcbstore rules      |
 | Keep Jan 15 as the commitment, execute as fast as possible                    | Underpromise, overdeliver; finishing early pulls the next sprint forward |
+| Separate Neon `dev` branch for localhost                                      | Local testing never touches production data                              |
+| Never merge with a red check                                                  | Red checks hid three problems (ESLint, types, Neon limit)                |
 
 ## Review
 
@@ -74,6 +77,8 @@
   - Scope changed a lot (Merchant, GCash) in the middle of documentation
   - CI failed because of an out-of-sync lock file I did not notice
   - Some failed attempts cost thousands of tokens
+  - Ignored a red CI check overnight, thinking it was normal; it hid three separate problems
+  - Put real connection strings in `.env.example` by mistake (caught before commit)
 - **Change next sprint:**
   - Stop working by 3 AM
   - Research and clarify every listed requirement before building

@@ -158,6 +158,8 @@ export async function updateProductAction(_prev: ProductFormState, formData: For
 
 export type ActiveState = { ok?: boolean; message?: string; error?: string } | undefined;
 
+const ADMIN_LOCKED = "An admin deactivated this product. Only an admin can activate it again.";
+
 const activeSchema = z.object({ id: z.uuid(), active: z.enum(["true", "false"]) }).strict();
 
 /**
@@ -170,11 +172,17 @@ export async function setProductActiveAction(_prev: ActiveState, formData: FormD
   if (!parsed.success) return { error: NOT_FOUND };
   const isActive = parsed.data.active === "true";
 
+  // A product an admin deactivated stays hidden until an admin activates it (US-34).
   const { count } = await prisma.product.updateMany({
-    where: { id: parsed.data.id, merchantId: merchant.id },
+    where: { id: parsed.data.id, merchantId: merchant.id, adminDeactivatedAt: null },
     data: { isActive },
   });
-  if (count === 0) return { error: NOT_FOUND };
+  if (count === 0) {
+    const locked = await prisma.product.count({
+      where: { id: parsed.data.id, merchantId: merchant.id, adminDeactivatedAt: { not: null } },
+    });
+    return { error: locked ? ADMIN_LOCKED : NOT_FOUND };
+  }
 
   revalidateProductPages();
   return {

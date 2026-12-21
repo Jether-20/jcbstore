@@ -3,7 +3,18 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Banknote, ClipboardList, LayoutDashboard, Megaphone, Menu, Settings, Store, Tags, Wallet } from "lucide-react";
+import {
+  Banknote,
+  ClipboardList,
+  LayoutDashboard,
+  Megaphone,
+  Menu,
+  Package,
+  Settings,
+  Store,
+  Tags,
+  Wallet,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -13,6 +24,7 @@ const ITEMS = [
   { href: "/admin/merchants", label: "Merchants", icon: Store },
   { href: "/admin/affiliates", label: "Affiliates", icon: Megaphone },
   { href: "/admin/categories", label: "Categories", icon: Tags },
+  { href: "/admin/products", label: "Products", icon: Package },
   { href: "/admin/orders", label: "Orders", icon: ClipboardList },
   { href: "/admin/earnings", label: "Earnings", icon: Wallet },
   { href: "/admin/payouts", label: "Payouts", icon: Banknote },

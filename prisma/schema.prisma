@@ -220,28 +220,31 @@ model Category {
 /// Check constraints (price > 0, stock >= 0, commission 0–10000 bps) are added in the migration SQL.
 /// Shown in the store only when active AND its merchant is APPROVED (src/lib/products.ts).
 model Product {
-  id                String          @id @default(uuid(7)) @db.Uuid
-  merchantId        String          @map("merchant_id") @db.Uuid
-  merchant          MerchantProfile @relation(fields: [merchantId], references: [id], onDelete: Restrict)
+  id                 String          @id @default(uuid(7)) @db.Uuid
+  merchantId         String          @map("merchant_id") @db.Uuid
+  merchant           MerchantProfile @relation(fields: [merchantId], references: [id], onDelete: Restrict)
   /// Set once from the name and never changed, so shared (affiliate) links keep working.
-  slug              String          @unique
-  name              String
-  description       String
+  slug               String          @unique
+  name               String
+  description        String
   /// A category that still has products cannot be deleted (Restrict).
-  categoryId        String          @map("category_id") @db.Uuid
-  category          Category        @relation(fields: [categoryId], references: [id], onDelete: Restrict)
-  priceCentavos     Int             @map("price_centavos")
-  stock             Int
+  categoryId         String          @map("category_id") @db.Uuid
+  category           Category        @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  priceCentavos      Int             @map("price_centavos")
+  stock              Int
   /// Affiliate commission in basis points: 1000 = 10%. Within the Setting min/max when saved; at most
   /// 5000 in the database (products_commission_check, US-33).
-  commissionRateBps Int             @map("commission_rate_bps")
+  commissionRateBps  Int             @map("commission_rate_bps")
   /// 1–5 images; the first is the cover. Our Blob store URLs or /images/products/... paths.
-  imageUrls         String[]        @default([]) @map("image_urls")
-  isActive          Boolean         @default(true) @map("is_active")
-  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt         DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
-  cartItems         CartItem[]
-  orderItems        OrderItem[]
+  imageUrls          String[]        @default([]) @map("image_urls")
+  isActive           Boolean         @default(true) @map("is_active")
+  /// Set when an admin deactivates the product (US-34); only an admin can activate it again.
+  /// Check constraint (null or not active) is added in the migration SQL.
+  adminDeactivatedAt DateTime?       @map("admin_deactivated_at") @db.Timestamptz
+  createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  cartItems          CartItem[]
+  orderItems         OrderItem[]
 
   @@index([isActive, categoryId])
   @@index([merchantId])

@@ -1,4 +1,5 @@
 import "server-only";
+import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db";
 import { formatDateTime } from "@/lib/format";
 import { formatPeso } from "@/server/domain/money";
@@ -47,10 +48,16 @@ export function listOldestToShip(merchantId: string, take: number) {
   return prisma.merchantOrder.findMany({
     where: { merchantId, status: "TO_SHIP" },
     orderBy: [{ order: { paidAt: "asc" } }, { id: "asc" }],
-    take,
+    take: Math.min(Math.max(1, take), MAX_TO_SHIP_LISTED),
     select: listSelect,
   });
 }
+
+/** listOldestToShip never returns more than this, whatever a caller asks for. */
+const MAX_TO_SHIP_LISTED = 10;
+
+/** One merchant order as the list queries return it. */
+export type MerchantOrderListItem = Prisma.MerchantOrderGetPayload<{ select: typeof listSelect }>;
 
 export type MerchantOrderRow = {
   id: string;
@@ -64,7 +71,7 @@ export type MerchantOrderRow = {
 };
 
 /** Merchant orders as list rows: order number, paid date, customer, item count, subtotal, status. */
-export function merchantOrderRows(orders: Awaited<ReturnType<typeof listMerchantOrders>>): MerchantOrderRow[] {
+export function merchantOrderRows(orders: MerchantOrderListItem[]): MerchantOrderRow[] {
   return orders.map((mo) => ({
     id: mo.id,
     href: `/merchant/orders/${mo.id}`,

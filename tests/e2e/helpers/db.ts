@@ -272,6 +272,7 @@ export async function refundInDb(orderNumber: string) {
     `UPDATE orders SET status = 'REFUNDED', refunded_at = now() WHERE order_number = $1 RETURNING id`,
     [orderNumber],
   );
+  if (!rows[0]) throw new Error(`refundInDb: no order ${orderNumber}`);
   const orderId = rows[0].id;
   await db().query(`UPDATE merchant_orders SET status = 'REFUNDED' WHERE order_id = $1`, [orderId]);
   for (const table of ["merchant_earnings", "commissions"]) {

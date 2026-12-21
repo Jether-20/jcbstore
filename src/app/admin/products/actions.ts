@@ -40,7 +40,7 @@ export async function setProductActiveByAdminAction(
   return {
     ok: true,
     message: active
-      ? "Product activated. It shows in the store again."
+      ? "Product activated. It is back to how its merchant had it."
       : "Product deactivated. It is hidden from the store, and the merchant cannot activate it again.",
   };
 }

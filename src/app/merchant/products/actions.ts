@@ -158,7 +158,7 @@ export async function updateProductAction(_prev: ProductFormState, formData: For
 
 export type ActiveState = { ok?: boolean; message?: string; error?: string } | undefined;
 
-const ADMIN_LOCKED = "An admin deactivated this product. Only an admin can activate it again.";
+const ADMIN_LOCKED = "An admin deactivated this product. Only an admin can change it.";
 
 const activeSchema = z.object({ id: z.uuid(), active: z.enum(["true", "false"]) }).strict();
 

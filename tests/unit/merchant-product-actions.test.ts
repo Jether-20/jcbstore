@@ -224,7 +224,7 @@ describe("setProductActiveAction", () => {
     mocks.productUpdateMany.mockResolvedValue({ count: 0 });
     mocks.productCount.mockResolvedValue(1);
     const result = await setProductActiveAction(undefined, form({ id: PRODUCT, active: "true" }));
-    expect(result).toEqual({ error: "An admin deactivated this product. Only an admin can activate it again." });
+    expect(result).toEqual({ error: "An admin deactivated this product. Only an admin can change it." });
     expect(mocks.productCount).toHaveBeenCalledWith({
       where: { id: PRODUCT, merchantId: MERCHANT, adminDeactivatedAt: { not: null } },
     });

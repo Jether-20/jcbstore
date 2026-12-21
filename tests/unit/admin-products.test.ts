@@ -4,13 +4,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   count: vi.fn(),
   findMany: vi.fn(),
-  updateMany: vi.fn(),
+  executeRaw: vi.fn(),
   requireAdmin: vi.fn(),
   revalidatePath: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({
-  prisma: { product: { count: mocks.count, findMany: mocks.findMany, updateMany: mocks.updateMany } },
+  prisma: { $executeRaw: mocks.executeRaw, product: { count: mocks.count, findMany: mocks.findMany } },
 }));
 vi.mock("@/server/auth/session", () => ({ requireAdmin: mocks.requireAdmin }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
@@ -29,7 +29,7 @@ const form = (fields: Record<string, string>) => {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.spyOn(console, "info").mockImplementation(() => {});
-  mocks.updateMany.mockResolvedValue({ count: 1 });
+  mocks.executeRaw.mockResolvedValue(1);
   mocks.findMany.mockResolvedValue([]);
   mocks.requireAdmin.mockResolvedValue({ id: "admin-1" });
 });
@@ -51,6 +51,11 @@ describe("listAdminProducts (US-34)", () => {
     );
   });
 
+  it("searches % and _ as text, not wildcards (security review L1)", async () => {
+    await countAdminProducts("50%_off");
+    expect(mocks.count).toHaveBeenCalledWith({ where: { name: { contains: "50\\%\\_off", mode: "insensitive" } } });
+  });
+
   it("searches by name, ignoring case, in the list and the count", async () => {
     await listAdminProducts("Ube", 1);
     await countAdminProducts("Ube");
@@ -61,24 +66,23 @@ describe("listAdminProducts (US-34)", () => {
 });
 
 describe("setProductActiveByAdmin (US-34)", () => {
-  it("deactivates a product no admin has deactivated, with the date", async () => {
+  const sqlOf = () => (mocks.executeRaw.mock.calls[0][0] as TemplateStringsArray).join("?").replace(/\s+/g, " ");
+
+  it("deactivates a product no admin has deactivated, saving the merchant's own state", async () => {
     expect(await setProductActiveByAdmin(ID, false, NOW)).toBe(true);
-    expect(mocks.updateMany).toHaveBeenCalledWith({
-      where: { id: ID, adminDeactivatedAt: null },
-      data: { isActive: false, adminDeactivatedAt: NOW },
-    });
+    expect(sqlOf()).toContain("SET active_before_admin = is_active, is_active = false, admin_deactivated_at = ?");
+    expect(sqlOf()).toContain("WHERE id = ?::uuid AND admin_deactivated_at IS NULL");
+    expect(mocks.executeRaw.mock.calls[0].slice(1)).toEqual([NOW, NOW, ID]);
   });
 
-  it("activates only a product an admin deactivated", async () => {
+  it("activates only a product an admin deactivated, back to the merchant's own state (security review M1)", async () => {
     expect(await setProductActiveByAdmin(ID, true, NOW)).toBe(true);
-    expect(mocks.updateMany).toHaveBeenCalledWith({
-      where: { id: ID, adminDeactivatedAt: { not: null } },
-      data: { isActive: true, adminDeactivatedAt: null },
-    });
+    expect(sqlOf()).toContain("SET is_active = COALESCE(active_before_admin, true), active_before_admin = NULL");
+    expect(sqlOf()).toContain("WHERE id = ?::uuid AND admin_deactivated_at IS NOT NULL");
   });
 
   it("changes nothing when the product moved on", async () => {
-    mocks.updateMany.mockResolvedValue({ count: 0 });
+    mocks.executeRaw.mockResolvedValue(0);
     expect(await setProductActiveByAdmin(ID, false, NOW)).toBe(false);
   });
 });
@@ -96,7 +100,7 @@ describe("setProductActiveByAdminAction (US-34)", () => {
 
   it("activates again", async () => {
     const result = await setProductActiveByAdminAction(undefined, form({ id: ID, active: "true" }));
-    expect(result?.message).toBe("Product activated. It shows in the store again.");
+    expect(result?.message).toBe("Product activated. It is back to how its merchant had it.");
   });
 
   it("checks the admin before anything else", async () => {
@@ -104,7 +108,7 @@ describe("setProductActiveByAdminAction (US-34)", () => {
     await expect(setProductActiveByAdminAction(undefined, form({ id: ID, active: "false" }))).rejects.toThrow(
       "REDIRECT",
     );
-    expect(mocks.updateMany).not.toHaveBeenCalled();
+    expect(mocks.executeRaw).not.toHaveBeenCalled();
   });
 
   it("refuses tampered fields and says when the product moved on", async () => {
@@ -117,8 +121,8 @@ describe("setProductActiveByAdminAction (US-34)", () => {
     for (const fields of tampered) {
       expect(await setProductActiveByAdminAction(undefined, form(fields))).toEqual(stale);
     }
-    expect(mocks.updateMany).not.toHaveBeenCalled();
-    mocks.updateMany.mockResolvedValue({ count: 0 });
+    expect(mocks.executeRaw).not.toHaveBeenCalled();
+    mocks.executeRaw.mockResolvedValue(0);
     expect(await setProductActiveByAdminAction(undefined, form({ id: ID, active: "false" }))).toEqual(stale);
     expect(mocks.revalidatePath).not.toHaveBeenCalled();
   });

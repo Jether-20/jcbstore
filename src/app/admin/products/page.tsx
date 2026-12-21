@@ -31,12 +31,8 @@ const href = (q: string, page = 1) => {
 
 /** Active, hidden by its merchant, or deactivated by an admin (only an admin can undo that). */
 function ProductStatus({ isActive, byAdmin }: { isActive: boolean; byAdmin: boolean }) {
-  if (byAdmin) return <StatusBadge status="REJECTED" label="Deactivated by admin" />;
-  return isActive ? (
-    <StatusBadge status="APPROVED" label="Active" />
-  ) : (
-    <StatusBadge status="INACTIVE" label="Inactive" />
-  );
+  if (byAdmin) return <StatusBadge status="SUSPENDED" label="Deactivated by admin" />;
+  return <StatusBadge status={isActive ? "ACTIVE" : "INACTIVE"} />;
 }
 
 /**
@@ -56,13 +52,21 @@ export default async function AdminProductsPage(props: PageProps<"/admin/product
   const rows = products.map((p) => ({
     id: p.id,
     name: p.name,
-    storeHref: p.isActive ? `/products/${p.slug}` : null,
+    // Only a product the store shows gets a link: active, of an approved merchant.
+    storeHref: p.isActive && p.merchant.status === "APPROVED" ? `/products/${p.slug}` : null,
     store: p.merchant.storeName,
     category: p.category.name,
     price: formatPeso(p.priceCentavos),
     stock: p.stock.toLocaleString("en-PH"),
     isActive: p.isActive,
     byAdmin: p.adminDeactivatedAt !== null,
+    button: {
+      id: p.id,
+      name: p.name,
+      storeName: p.merchant.storeName,
+      isActive: p.isActive,
+      byAdmin: p.adminDeactivatedAt !== null,
+    },
   }));
 
   return (
@@ -95,11 +99,18 @@ export default async function AdminProductsPage(props: PageProps<"/admin/product
 
       {rows.length === 0 ? (
         <div className="rounded-xl bg-white shadow-sm">
-          <EmptyState icon={Package} message={q ? `No products match “${q}”.` : "No products yet."} />
+          <EmptyState icon={Package} message={q ? `No products match “${q}”.` : "No products yet."}>
+            {q && (
+              <Button asChild variant="outline">
+                <Link href="/admin/products">Clear search</Link>
+              </Button>
+            )}
+          </EmptyState>
         </div>
       ) : (
         <>
-          <div className="overflow-x-auto rounded-xl bg-white shadow-sm">
+          {/* Desktop: a table; mobile: stacked cards (docs/05 Tables). */}
+          <div className="hidden overflow-hidden rounded-xl bg-white shadow-sm md:block">
             <table className="w-full text-sm">
               <thead className="bg-neutral-100 text-left text-xs font-medium text-neutral-600">
                 <tr>
@@ -109,7 +120,7 @@ export default async function AdminProductsPage(props: PageProps<"/admin/product
                   <th scope="col" className="px-4 py-3">
                     Store
                   </th>
-                  <th scope="col" className="hidden px-4 py-3 lg:table-cell">
+                  <th scope="col" className="px-4 py-3">
                     Category
                   </th>
                   <th scope="col" className="px-4 py-3 text-right">
@@ -139,20 +150,46 @@ export default async function AdminProductsPage(props: PageProps<"/admin/product
                       )}
                     </td>
                     <td className="px-4 py-3 text-neutral-600">{row.store}</td>
-                    <td className="hidden px-4 py-3 text-neutral-600 lg:table-cell">{row.category}</td>
+                    <td className="px-4 py-3 text-neutral-600">{row.category}</td>
                     <td className="px-4 py-3 text-right text-neutral-900 tabular-nums">{row.price}</td>
                     <td className="px-4 py-3 text-right text-neutral-600 tabular-nums">{row.stock}</td>
                     <td className="px-4 py-3 whitespace-nowrap">
                       <ProductStatus isActive={row.isActive} byAdmin={row.byAdmin} />
                     </td>
                     <td className="px-4 py-3 text-right">
-                      <ProductActiveButton id={row.id} name={row.name} storeName={row.store} byAdmin={row.byAdmin} />
+                      <ProductActiveButton {...row.button} />
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+
+          <ul className="space-y-3 md:hidden" aria-label="Products">
+            {rows.map((row) => (
+              <li key={row.id} className="space-y-2 rounded-xl bg-white p-4 shadow-sm">
+                <p className="font-medium text-neutral-900">
+                  {row.storeHref ? (
+                    <Link href={row.storeHref} className="hover:underline">
+                      {row.name}
+                    </Link>
+                  ) : (
+                    row.name
+                  )}
+                </p>
+                <p className="text-sm text-neutral-600">
+                  {row.store} · {row.category}
+                </p>
+                <p className="text-sm text-neutral-600 tabular-nums">
+                  {row.price} · {row.stock} in stock
+                </p>
+                <div className="flex items-center justify-between gap-3 pt-1">
+                  <ProductStatus isActive={row.isActive} byAdmin={row.byAdmin} />
+                  <ProductActiveButton {...row.button} />
+                </div>
+              </li>
+            ))}
+          </ul>
           <Pagination page={resolved.page} pageCount={pageCount} hrefFor={(p) => href(q, p)} />
         </>
       )}

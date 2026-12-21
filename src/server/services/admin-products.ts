@@ -1,6 +1,7 @@
 import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db";
+import { escapeLike } from "@/server/domain/product-list";
 
 /** `/admin/products` shows 20 products per page (US-34). */
 export const ADMIN_PRODUCTS_PER_PAGE = 20;
@@ -13,7 +14,9 @@ export function productQuery(raw: string | string[] | undefined): string {
 }
 
 /** Products whose name contains the search, ignoring case (US-34, as in US-11). */
-const byName = (q: string): Prisma.ProductWhereInput => (q ? { name: { contains: q, mode: "insensitive" } } : {});
+const byName = (q: string): Prisma.ProductWhereInput =>
+  // % and _ are searched as text, not as wildcards (US-34 security review).
+  q ? { name: { contains: escapeLike(q), mode: "insensitive" } } : {};
 
 export function countAdminProducts(q: string) {
   return prisma.product.count({ where: byName(q) });
@@ -38,7 +41,7 @@ export function listAdminProducts(q: string, page: number) {
       stock: true,
       isActive: true,
       adminDeactivatedAt: true,
-      merchant: { select: { storeName: true } },
+      merchant: { select: { storeName: true, status: true } },
       category: { select: { name: true } },
     },
   });
@@ -47,17 +50,21 @@ export function listAdminProducts(q: string, page: number) {
 /**
  * An admin deactivates any product (a bad listing), active or already hidden by its merchant, so
  * the merchant cannot activate it again; or activates one an admin deactivated (US-34). Guarded on
- * the state the admin saw, so a stale page changes nothing. Returns whether it changed.
+ * the state the admin saw, so a stale page changes nothing. Deactivating saves the merchant's own
+ * `isActive`, and activating restores it, so a product its merchant had hidden stays hidden (US-34
+ * security review). In SQL, SET reads the row as it was, so one statement saves and hides it.
+ * Returns whether it changed.
  */
 export async function setProductActiveByAdmin(id: string, active: boolean, now = new Date()): Promise<boolean> {
-  const { count } = active
-    ? await prisma.product.updateMany({
-        where: { id, adminDeactivatedAt: { not: null } },
-        data: { isActive: true, adminDeactivatedAt: null },
-      })
-    : await prisma.product.updateMany({
-        where: { id, adminDeactivatedAt: null },
-        data: { isActive: false, adminDeactivatedAt: now },
-      });
+  const count = active
+    ? await prisma.$executeRaw`
+        UPDATE products
+        SET is_active = COALESCE(active_before_admin, true), active_before_admin = NULL,
+            admin_deactivated_at = NULL, updated_at = ${now}
+        WHERE id = ${id}::uuid AND admin_deactivated_at IS NOT NULL`
+    : await prisma.$executeRaw`
+        UPDATE products
+        SET active_before_admin = is_active, is_active = false, admin_deactivated_at = ${now}, updated_at = ${now}
+        WHERE id = ${id}::uuid AND admin_deactivated_at IS NULL`;
   return count === 1;
 }

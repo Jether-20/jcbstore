@@ -241,6 +241,9 @@ model Product {
   /// Set when an admin deactivates the product (US-34); only an admin can activate it again.
   /// Check constraint (null or not active) is added in the migration SQL.
   adminDeactivatedAt DateTime?       @map("admin_deactivated_at") @db.Timestamptz
+  /// The merchant's own isActive when an admin deactivated it, restored when an admin activates it
+  /// (US-34 security review): a product its merchant had hidden stays hidden.
+  activeBeforeAdmin  Boolean?        @map("active_before_admin")
   createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamptz
   updatedAt          DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
   cartItems          CartItem[]

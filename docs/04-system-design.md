@@ -182,21 +182,22 @@ erDiagram
 
 **Product**
 
-| Field                            | Type              | Notes                                 |
-| -------------------------------- | ----------------- | ------------------------------------- |
-| id                               | String            |                                       |
-| merchantId                       | → MerchantProfile |                                       |
-| categoryId                       | → Category        |                                       |
-| name, slug (unique), description | String            |                                       |
-| priceCentavos                    | Int               | > 0                                   |
-| stock                            | Int               | ≥ 0                                   |
-| imageUrls                        | String[]          |                                       |
-| commissionRateBps                | Int               | Within settings min/max               |
-| isActive                         | Boolean           | Merchant or admin can deactivate      |
-| adminDeactivatedAt               | DateTime?         | Set when an admin deactivates (US-34) |
+| Field                            | Type              | Notes                                               |
+| -------------------------------- | ----------------- | --------------------------------------------------- |
+| id                               | String            |                                                     |
+| merchantId                       | → MerchantProfile |                                                     |
+| categoryId                       | → Category        |                                                     |
+| name, slug (unique), description | String            |                                                     |
+| priceCentavos                    | Int               | > 0                                                 |
+| stock                            | Int               | ≥ 0                                                 |
+| imageUrls                        | String[]          |                                                     |
+| commissionRateBps                | Int               | Within settings min/max                             |
+| isActive                         | Boolean           | Merchant or admin can deactivate                    |
+| adminDeactivatedAt               | DateTime?         | Set when an admin deactivates (US-34)               |
+| activeBeforeAdmin                | Boolean?          | Merchant's own isActive, restored on admin activate |
 
 - Merchant products (US-08) at `/merchant/products` (list with All/Active/Inactive tabs), `/merchant/products/new` and `/merchant/products/[id]/edit`. Every page and action calls `requireMerchant()` (APPROVED only, read from the database). Products are changed only with `where: { id, merchantId }`; another merchant's product id is "not found", the same as a missing one.
-- Admin products (US-34, FR-ADM-04): `/admin/products` (sidebar Products) lists every store's products by name, 20 per page, with search by name (contains, ignoring case, at most 100 characters). An admin deactivates any product (active, or already hidden by its merchant) with a confirm: `isActive = false` and `adminDeactivatedAt` set, guarded on `adminDeactivatedAt` being null. Only an admin activates it again (clears both), and only while `adminDeactivatedAt` is set (Product Owner decision, Dec 22). The merchant's activate is guarded on `adminDeactivatedAt` being null, and the check `products_admin_deactivated_check` (`admin_deactivated_at IS NULL OR is_active = false`) makes sure nothing else can show it. The merchant's list shows "Deactivated by admin" with no Activate. Each change logs the admin id and product id (`setProductActiveByAdmin` in `server/services/admin-products.ts`).
+- Admin products (US-34, FR-ADM-04): `/admin/products` (sidebar Products) lists every store's products by name, 20 per page, with search by name (contains, ignoring case, `%` and `_` searched as text, at most 100 characters). An admin deactivates any product (active, or already hidden by its merchant) with a confirm: one `UPDATE` saves the merchant's own `isActive` in `activeBeforeAdmin`, sets `isActive = false` and `adminDeactivatedAt`, guarded on `adminDeactivatedAt` being null. Only an admin activates it again, and only while `adminDeactivatedAt` is set (Product Owner decision, Dec 22): `isActive` goes back to `activeBeforeAdmin`, so a product its merchant had hidden stays hidden (US-34 security review). The merchant's activate is guarded on `adminDeactivatedAt` being null, and the check `products_admin_deactivated_check` (`admin_deactivated_at IS NULL OR is_active = false`) makes sure nothing else can show it. The merchant's list shows "Deactivated by admin" with no Activate. Each change logs the admin id and product id (`setProductActiveByAdmin` in `server/services/admin-products.ts`).
 - Products are deactivated, never deleted (order items point at them). The store shows only `isActive` products of `APPROVED` merchants (`visibleProduct` in `src/lib/products.ts`): lists, product pages, cart and checkout.
 - `slug` is set once from the name (`-2`, `-3`… when taken) and never changes, so shared links keep working.
 - Smart search (US-11b, `src/lib/products.ts`, rules in `src/server/domain/search.ts`): the search is split into words (at most 8) and every word must match, in any order. A word matches when it is in the product name, category, store name or description as written (any case; `%` and `_` are text), or, for words of 4+ letters, when pg_trgm word similarity to the name, category or store name is at least 0.45 (small typos: "cerramic" finds "Ceramic Mug Set"). Only visible products. Relevance: per word, the best of name ×3, category ×2, store ×2 (strict word similarity) and description ×1 (as written), added up, plus 2 when the whole search is in the name and 1 more at its start. With a search the default sort is "Best match"; a chosen sort (newest, price) overrides it. Raw SQL through `$queryRaw` with parameters; the threshold is set per transaction (`set_config(..., true)`). No external service.
@@ -555,4 +556,4 @@ All names (without values) are listed in `.env.example`.
 | 1.33    | Dec 21, 2026 | Mark paid: read-only check before sending, profile lock, payee filter, unique uppercased reference; refund lock order                                                                                                                                                           | Security review of US-31                                                                          |
 | 1.34    | Dec 21, 2026 | Refunds: lock the order, then its earnings and commissions (not the payout rows); refund button, dialog and paid-out warning on the admin order page                                                                                                                            | US-32                                                                                             |
 | 1.35    | Dec 21, 2026 | Merchant dashboard: sales from `PAID` orders only, orders to ship, earnings by status, five oldest orders to ship                                                                                                                                                               | US-28                                                                                             |
-| 1.36    | Dec 22, 2026 | Admin products page; `Product.adminDeactivatedAt`: only an admin activates what an admin deactivated                                                                                                                                                                            | US-34; Product Owner decision                                                                     |
+| 1.36    | Dec 22, 2026 | Admin products page; `Product.adminDeactivatedAt`, `activeBeforeAdmin`: only an admin activates what an admin deactivated                                                                                                                                                       | US-34; Product Owner decision                                                                     |

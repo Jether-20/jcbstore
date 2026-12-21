@@ -2,6 +2,7 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import {
   createCategory,
   createProduct,
+  deactivateProduct,
   deactivateProducts,
   disconnect,
   setMerchantStatus,
@@ -15,6 +16,8 @@ const randomIp = () => `198.51.${Math.floor(Math.random() * 256)}.${Math.floor(M
 const PASSWORD = "secret123";
 const RUN = `zz${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
 const PRODUCT = { name: `Zz ${RUN} Fake Pearls`, slug: `${RUN}-fake-pearls`, priceCentavos: 49_900, stock: 7 };
+// A product its merchant already hid (security review M1).
+const HIDDEN = { name: `Zz ${RUN} Old Bangles`, slug: `${RUN}-old-bangles`, priceCentavos: 25_000, stock: 3 };
 
 let merchant: { page: Page; email: string };
 let admin: { page: Page; email: string };
@@ -39,6 +42,7 @@ test.beforeAll(async ({ browser }) => {
   await setMerchantStatus(merchant.email, "APPROVED");
   const categoryId = await createCategory(`Zz ${RUN} Jewelry`, `${RUN}-jewelry`);
   await createProduct(merchant.email, { ...PRODUCT, categoryId });
+  await deactivateProduct(await createProduct(merchant.email, { ...HIDDEN, categoryId }));
   admin = await register(browser, "adminproducts.admin");
   await setRole(admin.email, "ADMIN");
 });
@@ -50,12 +54,12 @@ test.afterAll(async () => {
   await disconnect();
 });
 
-/** Searches the admin list for this run's product; returns its row. */
-async function findRow(page: Page) {
+/** Searches the admin list by name, typed in capitals (search ignores case); returns the one row. */
+async function findRow(page: Page, name = PRODUCT.name) {
   await page.goto("/admin/products");
-  await page.getByRole("searchbox", { name: "Search products by name" }).fill(RUN.toUpperCase());
+  await page.getByRole("searchbox", { name: "Search products by name" }).fill(name.toUpperCase());
   await page.getByRole("button", { name: "Search" }).click();
-  await expect(page).toHaveURL(`/admin/products?q=${RUN.toUpperCase()}`);
+  await expect(page).toHaveURL(/\/admin\/products\?q=/);
   const rows = page.locator("tbody tr");
   await expect(rows).toHaveCount(1);
   return rows.first();
@@ -73,8 +77,8 @@ test("an admin deactivates a listing; the store hides it and the merchant cannot
   let row = await findRow(page);
   await expect(row).toContainText(PRODUCT.name);
   await expect(row).toContainText(`Zz ${RUN} Jewelry`);
-  await expect(row).toContainText("₱499.00");
-  await expect(row).toContainText("7");
+  await expect(row.getByRole("cell").nth(3)).toHaveText("₱499.00");
+  await expect(row.getByRole("cell").nth(4)).toHaveText("7");
   await expect(row).toContainText("Active");
 
   await row.getByRole("button", { name: `Deactivate ${PRODUCT.name}` }).click();
@@ -103,16 +107,35 @@ test("an admin deactivates a listing; the store hides it and the merchant cannot
   row = await findRow(page);
   await row.getByRole("button", { name: `Activate ${PRODUCT.name}` }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Activate" }).click();
-  await expect(page.getByText("Product activated. It shows in the store again.")).toBeVisible();
+  await expect(page.getByText("Product activated. It is back to how its merchant had it.")).toBeVisible();
   await expect(row).toContainText("Active");
   expect((await merchant.page.goto(`/products/${PRODUCT.slug}`))?.status()).toBe(200);
   await merchant.page.goto("/merchant/products");
   await expect(merchantRow(merchant.page)).not.toContainText("Deactivated by admin");
 });
 
+test("activating a product its merchant had hidden keeps it hidden", async () => {
+  const { page } = admin;
+  let row = await findRow(page, HIDDEN.name);
+  await expect(row).toContainText("Inactive");
+  await row.getByRole("button", { name: `Deactivate ${HIDDEN.name}` }).click();
+  await expect(page.getByRole("dialog")).toContainText("Its merchant already hid it.");
+  await page.getByRole("dialog").getByRole("button", { name: "Deactivate" }).click();
+  await expect(row).toContainText("Deactivated by admin");
+
+  row = await findRow(page, HIDDEN.name);
+  await row.getByRole("button", { name: `Activate ${HIDDEN.name}` }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Activate" }).click();
+  await expect(page.getByText("Product activated. It is back to how its merchant had it.")).toBeVisible();
+  await expect(row).toContainText("Inactive");
+  expect((await merchant.page.goto(`/products/${HIDDEN.slug}`))?.status()).toBe(404);
+});
+
 test("a search with no match says so", async () => {
   await admin.page.goto(`/admin/products?q=${RUN}-nothing-like-this`);
   await expect(admin.page.getByText(`No products match “${RUN}-nothing-like-this”.`)).toBeVisible();
+  await admin.page.getByRole("link", { name: "Clear search" }).click();
+  await expect(admin.page).toHaveURL("/admin/products");
 });
 
 test("a customer cannot open the admin products page", async ({ browser }) => {

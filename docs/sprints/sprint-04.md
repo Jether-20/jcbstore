@@ -106,6 +106,13 @@ If the sprint runs late, the Should stories (US-35, 36, 37, 38, 39) move to Spri
 - Done: US-28 merchant dashboard (PR #78, review fixes PR #79), production deployed. 10 of 13 stories done.
 - In progress: US-34 admin products on `feat/us-34-admin-products`: `/admin/products` (search by name, 20 per page), deactivate any product or activate it again, with a confirm (system design v1.36, migration `20261222090000_product_admin_deactivated`).
 - Product Owner decision (Dec 22): a product an admin deactivated can be activated only by an admin; the merchant sees "Deactivated by admin".
+
+**December 22: security and code review of US-34.** No Critical or High findings, nothing blocking. A merchant cannot show a product an admin deactivated (guarded update plus the check constraint); the store hides it everywhere.
+
+- Medium, fixed: activating put a product back on sale even when its merchant had hidden it first. The merchant's own state is saved in `activeBeforeAdmin` (migration `20261222100000_product_active_before_admin`) and restored.
+- Low, fixed: `%` and `_` in the admin search are searched as text.
+- Low, open: a `PENDING` order placed before a product was deactivated can still be paid, and the webhook then refuses it (money taken, order not paid). Already covered by the FAILED event; for US-41 (flag paid orders for refund).
+- Code review fixed: stacked cards on mobile, a loading skeleton, "Clear search" on no match, store link only for products the store shows, dialog text for a product its merchant already hid, the dialog stays open while saving, badge statuses, a stricter stock check in the e2e test.
 - Blocked: —
 
 **December 21: security review of US-32.** No Critical, High or Medium findings. Locking the items closes the gap of a payout request committing mid-refund; no path leaves an item `REVERSED` inside a `REQUESTED` payout, a reversed item is never paid, and a refunded order cannot be advanced or re-paid. Admin only, strict input, no amounts from the client.

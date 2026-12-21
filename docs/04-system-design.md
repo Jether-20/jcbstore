@@ -446,6 +446,8 @@ stateDiagram-v2
 Side exits: `CANCELLED` (payment failed), `REFUNDED` (admin refund).
 Status only moves forward; the merchant cannot skip or go back. `DELIVERED` needs `shippedAt` at least 24 hours earlier, so a merchant cannot start the return window the moment an order is paid (US-27 security review). Merchants update only their own merchant orders of a `PAID` order, with the status they saw as a guard (`advanceMerchantOrder`).
 
+Merchant dashboard (US-28, FR-MER-07) at `/merchant`: sales are the subtotals of the merchant's own merchant orders whose order is `PAID` (unpaid, cancelled and refunded orders left out), "To ship" counts `TO_SHIP` merchant orders, earnings are summed by status (pending, approved, paid, reversed), and the five oldest `TO_SHIP` orders (oldest payment first) link to their pages, with "See all" to `/merchant/orders`. `getMerchantStats` in `server/services/merchant-dashboard.ts`; every query filters on the merchant's id.
+
 ---
 
 ## 5. Security Design
@@ -550,3 +552,4 @@ All names (without values) are listed in `.env.example`.
 | 1.32    | Dec 21, 2026 | Admin payouts page at `/admin/payouts`: mark paid with the GCash reference in one locked, re-checked transaction                                                                                                                                                                | US-31                                                                                             |
 | 1.33    | Dec 21, 2026 | Mark paid: read-only check before sending, profile lock, payee filter, unique uppercased reference; refund lock order                                                                                                                                                           | Security review of US-31                                                                          |
 | 1.34    | Dec 21, 2026 | Refunds: lock the order, then its earnings and commissions (not the payout rows); refund button, dialog and paid-out warning on the admin order page                                                                                                                            | US-32                                                                                             |
+| 1.35    | Dec 21, 2026 | Merchant dashboard: sales from `PAID` orders only, orders to ship, earnings by status, five oldest orders to ship                                                                                                                                                               | US-28                                                                                             |

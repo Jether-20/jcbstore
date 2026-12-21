@@ -419,8 +419,10 @@ test("an admin marks a shipped merchant order delivered (US-39)", async ({ brows
       .click();
     await expect(admin.page.getByRole("heading", { name: `Order ${orderNumber}` })).toBeVisible();
     // The split locked at payment: ₱165.99, fee 5% → ₱8.29, no referral, merchant ₱157.70.
-    await expect(admin.page.getByText("₱8.29")).toBeVisible();
-    await expect(admin.page.getByText("₱157.70")).toBeVisible();
+    await expect(admin.page.getByRole("cell", { name: "₱8.29" })).toBeVisible();
+    await expect(admin.page.getByRole("cell", { name: "₱157.70" })).toBeVisible();
+    // The merchant earning line added by US-32 shows the same amount, still pending.
+    await expect(admin.page.getByText("Merchant earning ₱157.70")).toBeVisible();
 
     await admin.page.getByRole("button", { name: "Mark as delivered" }).click();
     await admin.page.getByRole("dialog").getByRole("button", { name: "Mark as delivered" }).click();

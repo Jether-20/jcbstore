@@ -120,7 +120,8 @@ test.describe("logged-in users", () => {
 
     await setMerchantStatus(email, "APPROVED");
     await page.goto("/merchant");
-    await expect(page.getByRole("heading", { name: "E2E Store" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Dashboard", level: 1 })).toBeVisible();
+    await expect(page.getByText("E2E Store").first()).toBeVisible();
 
     // Suspension applies on the next request.
     await setMerchantStatus(email, "SUSPENDED");

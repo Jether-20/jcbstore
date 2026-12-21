@@ -263,6 +263,26 @@ export async function deliverAndApproveInDb(orderNumber: string) {
   }
 }
 
+/**
+ * Refund an order directly (US-28 setup: the admin's refund is covered in refund.spec.ts): the
+ * order and its merchant orders `REFUNDED`, unpaid earnings and commissions `REVERSED`.
+ */
+export async function refundInDb(orderNumber: string) {
+  const { rows } = await db().query<{ id: string }>(
+    `UPDATE orders SET status = 'REFUNDED', refunded_at = now() WHERE order_number = $1 RETURNING id`,
+    [orderNumber],
+  );
+  const orderId = rows[0].id;
+  await db().query(`UPDATE merchant_orders SET status = 'REFUNDED' WHERE order_id = $1`, [orderId]);
+  for (const table of ["merchant_earnings", "commissions"]) {
+    await db().query(
+      `UPDATE ${table} SET status = 'REVERSED'
+       WHERE status <> 'PAID' AND merchant_order_id IN (SELECT id FROM merchant_orders WHERE order_id = $1)`,
+      [orderId],
+    );
+  }
+}
+
 /** Whether an order has its refund date (US-32). */
 export async function isRefundDated(orderNumber: string): Promise<boolean> {
   const { rows } = await db().query<{ dated: boolean }>(

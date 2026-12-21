@@ -506,8 +506,16 @@
 | US-40 | Affiliate filters stats by date range                                                  | FR-AFF-10                    | C   | 2   |
 | US-41 | Flag paid orders with no stock for refund                                              | FR-ORD-11                    | S   | 2   |
 | US-42 | Admin cancels a stuck payout request                                                   | FR-ADM-08                    | S   | 2   |
+| US-43 | Refund records the admin and the GCash refund reference                                | FR-ADM-06                    | S   | 2   |
 
 **US-42** (from the US-31 security review): a payout that cannot be paid (payee suspended, items changed) stays `REQUESTED`, which blocks a new request and, under the US-32 rule, refunds of its orders. The admin cancels it after a confirm: in one transaction lock the payout, release its `APPROVED` items (`payoutId = null`) and cancel the request, with an audit log line.
+
+**US-43** (from the US-32 security review): today who refunded an order is only in the Vercel log, which is kept for a short time, and the money returned to the buyer in GCash has no record. A refund then saves who did it and the GCash refund reference on the order:
+
+- The refund dialog asks for the GCash reference of the money returned to the buyer (same rules as the payout reference: spaces dropped, uppercased, 6–30 letters, digits or `-`)
+- `Order` gets `refundedById` (the admin) and `refundReference`, saved in the refund transaction; the reference is unique, so one transfer cannot settle two refunds
+- The admin order page shows who refunded the order, when, and the reference
+- Orders refunded before US-43 keep both fields empty
 
 ---
 
@@ -565,3 +573,4 @@ If a sprint runs late, drop its **Should** and **Could** stories first and move 
 | 1.17    | Dec 17, 2026 | US-11b: live search suggestions under the search box; 3 to 5 points                                                                                                                                      | Product Owner wants products to show while typing                                    |
 | 1.18    | Dec 18, 2026 | Sprint 4 starts Dec 19; added TS-16 (payout table); acceptance criteria for all Sprint 4 stories; refunds keep stock; store name fixed; manual approval; one open payout with all approved items         | Product Owner decisions during Sprint 4 planning                                     |
 | 1.19    | Dec 21, 2026 | Added US-42 admin cancels a stuck payout request (Should, 2 pts) to Sprint 5                                                                                                                             | US-31 security review                                                                |
+| 1.20    | Dec 21, 2026 | Added US-43 refund records the admin and the GCash refund reference (Should, 2 pts) to Sprint 5                                                                                                          | US-32 security review; Product Owner decision                                        |

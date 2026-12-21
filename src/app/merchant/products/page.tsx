@@ -31,15 +31,19 @@ function parseFilter(value: string | string[] | undefined): ProductFilter {
   return PRODUCT_FILTERS.includes(value as ProductFilter) ? (value as ProductFilter) : "all";
 }
 
-function ActiveBadge({ active }: { active: boolean }) {
+function ActiveBadge({ active, byAdmin }: { active: boolean; byAdmin: boolean }) {
   return (
     <span
       className={cn(
         "inline-flex rounded-full px-2 py-0.5 text-xs font-medium",
-        active ? "bg-success-50 text-success-800" : "bg-neutral-100 text-neutral-700",
+        byAdmin
+          ? "bg-danger-50 text-danger-800"
+          : active
+            ? "bg-success-50 text-success-800"
+            : "bg-neutral-100 text-neutral-700",
       )}
     >
-      {active ? "Active" : "Inactive"}
+      {byAdmin ? "Deactivated by admin" : active ? "Active" : "Inactive"}
     </span>
   );
 }
@@ -138,10 +142,15 @@ export default async function MerchantProductsPage(props: PageProps<"/merchant/p
                     <TableCell className="text-right tabular-nums">{p.stock.toLocaleString("en-PH")}</TableCell>
                     <TableCell className="text-right tabular-nums">{formatPercent(p.commissionRateBps)}</TableCell>
                     <TableCell>
-                      <ActiveBadge active={p.isActive} />
+                      <ActiveBadge active={p.isActive} byAdmin={p.adminDeactivatedAt !== null} />
                     </TableCell>
                     <TableCell className="px-4 text-right">
-                      <ProductRowMenu id={p.id} name={p.name} active={p.isActive} />
+                      <ProductRowMenu
+                        id={p.id}
+                        name={p.name}
+                        active={p.isActive}
+                        lockedByAdmin={p.adminDeactivatedAt !== null}
+                      />
                     </TableCell>
                   </TableRow>
                 ))}
@@ -162,9 +171,14 @@ export default async function MerchantProductsPage(props: PageProps<"/merchant/p
                     <p className="text-sm text-neutral-600 tabular-nums">
                       {formatPeso(p.priceCentavos)} · {p.stock.toLocaleString("en-PH")} in stock
                     </p>
-                    <ActiveBadge active={p.isActive} />
+                    <ActiveBadge active={p.isActive} byAdmin={p.adminDeactivatedAt !== null} />
                   </div>
-                  <ProductRowMenu id={p.id} name={p.name} active={p.isActive} />
+                  <ProductRowMenu
+                    id={p.id}
+                    name={p.name}
+                    active={p.isActive}
+                    lockedByAdmin={p.adminDeactivatedAt !== null}
+                  />
                 </li>
               ))}
             </ul>

@@ -28,6 +28,8 @@ import {
 const DANGER = "bg-danger-600 text-white hover:bg-danger-600/90";
 
 type Target = { id: string; name: string; active: boolean };
+/** An admin deactivated the product (US-34): the merchant cannot activate it, so no menu item. */
+type RowTarget = Target & { lockedByAdmin?: boolean };
 
 function ActiveForm({ target, onDone }: { target: Target; onDone: () => void }) {
   // Toasts fire as soon as the action returns: every action re-renders the page (the merchant check
@@ -63,7 +65,7 @@ function ActiveForm({ target, onDone }: { target: Target; onDone: () => void }) 
 }
 
 /** List row: a ghost "⋯" menu with Edit and Deactivate or Activate (docs/05 Tables). */
-export function ProductRowMenu(target: Target) {
+export function ProductRowMenu({ lockedByAdmin = false, ...target }: RowTarget) {
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
   return (
@@ -81,14 +83,18 @@ export function ProductRowMenu(target: Target) {
               Edit
             </Link>
           </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            onSelect={() => setOpen(true)}
-            className={cn(target.active && "text-danger-800 focus:text-danger-800")}
-          >
-            {target.active ? <EyeOff aria-hidden /> : <RotateCcw aria-hidden />}
-            {target.active ? "Deactivate" : "Activate"}
-          </DropdownMenuItem>
+          {!lockedByAdmin && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                onSelect={() => setOpen(true)}
+                className={cn(target.active && "text-danger-800 focus:text-danger-800")}
+              >
+                {target.active ? <EyeOff aria-hidden /> : <RotateCcw aria-hidden />}
+                {target.active ? "Deactivate" : "Activate"}
+              </DropdownMenuItem>
+            </>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
       <Dialog open={open} onOpenChange={setOpen}>

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Merchant product actions (US-08) with the merchant guard, Prisma, images and Next.js mocked.
 const mocks = vi.hoisted(() => ({
+  productCount: vi.fn(),
   requireMerchant: vi.fn(),
   getSettings: vi.fn(),
   categoryFindUnique: vi.fn(),
@@ -28,6 +29,7 @@ vi.mock("@/lib/db", () => ({
       findFirst: mocks.productFindFirst,
       create: mocks.productCreate,
       updateMany: mocks.productUpdateMany,
+      count: mocks.productCount,
     },
   },
 }));
@@ -197,7 +199,7 @@ describe("setProductActiveAction", () => {
   it("deactivates only this merchant's product", async () => {
     const result = await setProductActiveAction(undefined, form({ id: PRODUCT, active: "false" }));
     expect(mocks.productUpdateMany).toHaveBeenCalledWith({
-      where: { id: PRODUCT, merchantId: MERCHANT },
+      where: { id: PRODUCT, merchantId: MERCHANT, adminDeactivatedAt: null },
       data: { isActive: false },
     });
     expect(result).toEqual({ ok: true, message: "Product deactivated. It is hidden from the store." });
@@ -212,8 +214,20 @@ describe("setProductActiveAction", () => {
 
   it("says not found for another merchant's product", async () => {
     mocks.productUpdateMany.mockResolvedValue({ count: 0 });
+    mocks.productCount.mockResolvedValue(0);
     const result = await setProductActiveAction(undefined, form({ id: PRODUCT, active: "false" }));
     expect(result).toEqual({ error: "This product was not found." });
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("cannot activate a product an admin deactivated (US-34)", async () => {
+    mocks.productUpdateMany.mockResolvedValue({ count: 0 });
+    mocks.productCount.mockResolvedValue(1);
+    const result = await setProductActiveAction(undefined, form({ id: PRODUCT, active: "true" }));
+    expect(result).toEqual({ error: "An admin deactivated this product. Only an admin can change it." });
+    expect(mocks.productCount).toHaveBeenCalledWith({
+      where: { id: PRODUCT, merchantId: MERCHANT, adminDeactivatedAt: { not: null } },
+    });
     expect(mocks.revalidatePath).not.toHaveBeenCalled();
   });
 

@@ -99,6 +99,8 @@ If the sprint runs late, the Should stories (US-35, 36, 37, 38, 39) move to Spri
 
 - In progress (late evening): US-28 merchant dashboard on `feat/us-28-merchant-dashboard`: sales (paid orders only), orders to ship, earnings by status, the five oldest orders to ship (system design v1.35). The orders table is shared with `/merchant/orders`. Fixed a `payment.spec.ts` locator that US-32's earning line made ambiguous.
 
+**December 22: reviews of US-28.** Security: no Critical, High or Medium; the merchant id comes only from the session and every query filters on it. Fixed (Low): `listOldestToShip` caps how many rows it returns; the `refundInDb` test helper fails clearly on an unknown order. Code review fixed: a loading skeleton for the dashboard (in a `(dashboard)` route group so other merchant pages keep theirs); sales also require the merchant order to be shipped, to ship or delivered, in case partial refunds come later; one shared row type for the list queries. Left as is: "See all" shows only when something waits to ship; no `error.tsx` yet anywhere in the app (for Sprint 5 TS-12).
+
 **December 21: security review of US-32.** No Critical, High or Medium findings. Locking the items closes the gap of a payout request committing mid-refund; no path leaves an item `REVERSED` inside a `REQUESTED` payout, a reversed item is never paid, and a refunded order cannot be advanced or re-paid. Admin only, strict input, no amounts from the client.
 
 - Low, fixed: a rare deadlock with a payout request, "mark as paid" or an approval on an order with several merchants (they lock an affiliate's commissions in no fixed order). Postgres aborts one side and nothing is saved; the refund now retries once, and system design v1.34 no longer says "no deadlock".

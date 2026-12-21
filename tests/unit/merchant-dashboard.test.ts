@@ -40,7 +40,7 @@ describe("getMerchantStats (US-28)", () => {
     });
     // Unpaid, cancelled and refunded orders are left out of sales.
     expect(mocks.aggregate).toHaveBeenCalledWith({
-      where: { merchantId: M, order: { status: "PAID" } },
+      where: { merchantId: M, status: { in: ["TO_SHIP", "SHIPPED", "DELIVERED"] }, order: { status: "PAID" } },
       _sum: { subtotalCentavos: true },
     });
     expect(mocks.count).toHaveBeenCalledWith({ where: { merchantId: M, status: "TO_SHIP" } });

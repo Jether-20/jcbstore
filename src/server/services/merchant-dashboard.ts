@@ -2,6 +2,9 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { earningTotals } from "@/server/domain/affiliate";
 
+/** Merchant order statuses that count as a sale; a refunded or cancelled one never does. */
+const SOLD = ["TO_SHIP", "SHIPPED", "DELIVERED"] as const;
+
 /** The dashboard lists the five oldest orders to ship (US-28). */
 export const DASHBOARD_TO_SHIP = 5;
 
@@ -13,7 +16,7 @@ export const DASHBOARD_TO_SHIP = 5;
 export async function getMerchantStats(merchantId: string) {
   const [sales, toShip, grouped] = await Promise.all([
     prisma.merchantOrder.aggregate({
-      where: { merchantId, order: { status: "PAID" } },
+      where: { merchantId, status: { in: [...SOLD] }, order: { status: "PAID" } },
       _sum: { subtotalCentavos: true },
     }),
     prisma.merchantOrder.count({ where: { merchantId, status: "TO_SHIP" } }),

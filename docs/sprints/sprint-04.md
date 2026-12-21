@@ -97,6 +97,15 @@ If the sprint runs late, the Should stories (US-35, 36, 37, 38, 39) move to Spri
 - Stopped at: about 3:52 AM (past the 3 AM limit)
 - In progress (evening): US-32 on `feat/us-32-refund-order`: "Refund order" on the admin order page, one transaction that locks the order and then its earnings and commissions (not the payout rows, which left a gap for a request committing mid-refund; system design v1.34), unit tests and e2e (refund and ship at the same moment; refused while a payout request holds the money; paid money stays with a warning, approved is reversed).
 
+**December 21: security review of US-32.** No Critical, High or Medium findings. Locking the items closes the gap of a payout request committing mid-refund; no path leaves an item `REVERSED` inside a `REQUESTED` payout, a reversed item is never paid, and a refunded order cannot be advanced or re-paid. Admin only, strict input, no amounts from the client.
+
+- Low, fixed: a rare deadlock with a payout request, "mark as paid" or an approval on an order with several merchants (they lock an affiliate's commissions in no fixed order). Postgres aborts one side and nothing is saved; the refund now retries once, and system design v1.34 no longer says "no deadlock".
+- Low, fixed: the refund transaction waits up to 15 s for locks (was the 5 s default).
+- Low, open (Product Owner decision): who refunded an order is only in the Vercel log. Proposed for Sprint 5: save `refundedById` on the order, and maybe the GCash refund reference.
+- Note for US-36: count revenue from `PAID` orders only, and show money paid out on refunded orders as a platform loss.
+
+**December 21: code review of US-32.** No blocking issues. Fixed: the "Refund order" button uses the danger style (docs/05); `ORDER_NUMBER_PATTERN` moved to `server/domain/checkout.ts`; a refused refund refreshes the stale order page; Cancel is disabled while the refund runs. Left as is: a shared `danger` button variant (4 files copy the class; a later cleanup).
+
 **December 21: security review of US-31.** No Critical or High findings. A payout is paid only once (`FOR UPDATE` on the payout row), a `REVERSED` item never becomes `PAID`, and only an admin can do it.
 
 - Medium, fixed: the admin sent the money before the server checked anything, so a refusal could leave money sent but not recorded. The dialog now runs the same checks read-only when it opens and shows "Ready to pay" or the reason; a refusal after sending tells the admin to keep the receipt, and the log has the reference (Product Owner decision).

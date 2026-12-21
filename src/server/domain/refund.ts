@@ -6,9 +6,6 @@ export type PayoutItemStatus = "PENDING" | "APPROVED" | "REVERSED" | "PAID";
 /** One merchant earning or commission of an order, as far as a refund cares. */
 export type RefundItem = { status: PayoutItemStatus; payoutId: string | null; amountCentavos: number };
 
-/** Order numbers look like JCB-20261218-0001 (4 digits, 5 past 9999). */
-export const ORDER_NUMBER_PATTERN = /^JCB-\d{8}-\d{4,5}$/;
-
 /**
  * An item claimed by a payout that is not paid yet sits in a `REQUESTED` payout (marking paid sets
  * the payout and its items `PAID` together). A refund is refused while any such item exists, so the

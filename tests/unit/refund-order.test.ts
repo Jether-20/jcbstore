@@ -129,9 +129,25 @@ describe("refundOrder (US-32)", () => {
     expect(await refundOrder(NUMBER, NOW)).toEqual({ ok: false, reason: "NOT_FOUND" });
   });
 
-  it("lets a database error through so the transaction is undone", async () => {
-    mocks.commission.updateMany.mockRejectedValue(new Error("deadlock"));
-    await expect(refundOrder(NUMBER, NOW)).rejects.toThrow("deadlock");
+  it("lets a database error through so the transaction is undone, without retrying", async () => {
+    mocks.commission.updateMany.mockRejectedValue(new Error("connection lost"));
+    await expect(refundOrder(NUMBER, NOW)).rejects.toThrow("connection lost");
+    expect(mocks.order.update).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries once after a deadlock (security review L1)", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    mocks.commission.updateMany.mockRejectedValueOnce(Object.assign(new Error("tx failed"), { code: "P2034" }));
+    expect(await refundOrder(NUMBER, NOW)).toMatchObject({ ok: true, reversed: 3 });
+    expect(mocks.order.update).toHaveBeenCalledTimes(2);
+  });
+
+  it("gives up after a second deadlock", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const deadlock = Object.assign(new Error("raw query failed"), { meta: { code: "40P01" } });
+    mocks.commission.updateMany.mockRejectedValue(deadlock);
+    await expect(refundOrder(NUMBER, NOW)).rejects.toBe(deadlock);
+    expect(mocks.order.update).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -180,7 +196,8 @@ describe("refundOrderAction (US-32)", () => {
     expect(result?.error).toMatch(/payout request/);
     const log = JSON.parse((console.info as unknown as { mock: { calls: string[][] } }).mock.calls[0][0]);
     expect(log).toMatchObject({ event: "order.refund_refused", reason: "IN_PAYOUT_REQUEST" });
-    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+    // Only the stale order page is refreshed, so it shows the blocked state.
+    expect(mocks.revalidatePath.mock.calls).toEqual([[`/admin/orders/${NUMBER}`]]);
   });
 
   it("reports an unexpected failure without details", async () => {

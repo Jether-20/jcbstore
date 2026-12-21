@@ -5,7 +5,7 @@ import { z } from "zod";
 import { formFields } from "@/lib/validation/form-data";
 import { requireAdmin } from "@/server/auth/session";
 import { formatPeso } from "@/server/domain/money";
-import { ORDER_NUMBER_PATTERN } from "@/server/domain/refund";
+import { ORDER_NUMBER_PATTERN } from "@/server/domain/checkout";
 import { markDeliveredByAdmin, refundOrder, type RefundResult } from "@/server/services/admin-orders";
 
 export type DeliveredState = { ok?: true; message?: string; error?: string } | undefined;
@@ -70,7 +70,11 @@ export async function refundOrderAction(_prev: RefundState, formData: FormData):
         : { event: "order.refund_refused", adminId: admin.id, orderNumber, reason: result.reason },
     ),
   );
-  if (!result.ok) return { error: REFUND_ERRORS[result.reason] };
+  if (!result.ok) {
+    // The page the admin saw is stale: show the current status or the blocked state.
+    revalidatePath(`/admin/orders/${orderNumber}`);
+    return { error: REFUND_ERRORS[result.reason] };
+  }
 
   revalidatePath("/admin", "layout");
   revalidatePath("/merchant", "layout");

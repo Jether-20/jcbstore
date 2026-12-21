@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ORDER_NUMBER_PATTERN, isInOpenPayout, refundEffect, type RefundItem } from "@/server/domain/refund";
+import { ORDER_NUMBER_PATTERN } from "@/server/domain/checkout";
+import { isInOpenPayout, refundEffect, type RefundItem } from "@/server/domain/refund";
 
 // US-32: the pure refund rules shared by the refund transaction and the admin order page.
 const item = (status: RefundItem["status"], amountCentavos = 10_000, payoutId: string | null = null): RefundItem => ({

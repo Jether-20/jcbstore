@@ -41,7 +41,7 @@ export function RefundOrderButton({ orderNumber, total, paidOut, blocked }: Prop
 
   return (
     <>
-      <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
+      <Button size="sm" className={DANGER} onClick={() => setOpen(true)}>
         <Undo2 aria-hidden />
         Refund order
       </Button>
@@ -65,7 +65,7 @@ export function RefundOrderButton({ orderNumber, total, paidOut, blocked }: Prop
             <input type="hidden" name="orderNumber" value={orderNumber} />
             <DialogFooter>
               <DialogClose asChild>
-                <Button type="button" variant="outline">
+                <Button type="button" variant="outline" disabled={pending}>
                   {blocked ? "Close" : "Cancel"}
                 </Button>
               </DialogClose>

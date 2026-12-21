@@ -119,41 +119,71 @@ const toItem = (row: ItemRow): RefundItem => ({
  *    a merchant's ship or deliver running at the same moment cannot win.
  * 4. Set every item not yet `PAID` to `REVERSED` with one updateMany each (an `APPROVED` item too).
  *    `PAID` ones stay and are returned for the warning. Stock is not put back.
+ *
+ * The payout paths lock an affiliate's commissions in no fixed order, so on an order with several
+ * merchants a rare deadlock is possible (US-32 security review). Postgres aborts one side; the
+ * refund is then retried once from the start, which is safe because nothing was saved.
  */
 export async function refundOrder(orderNumber: string, now = new Date()): Promise<RefundResult> {
-  try {
-    return await prisma.$transaction(async (tx) => {
-      const [order] = await tx.$queryRaw<{ id: string; status: string }[]>`
-        SELECT id, status FROM orders WHERE order_number = ${orderNumber} FOR UPDATE`;
-      if (!order) throw new Refused("NOT_FOUND");
-      if (order.status !== "PAID") throw new Refused("NOT_PAID");
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await refundOnce(orderNumber, now);
+    } catch (err) {
+      if (attempt >= REFUND_ATTEMPTS || !isDeadlock(err)) throw err;
+      console.warn(JSON.stringify({ event: "order.refund_deadlock_retry", orderNumber, attempt }));
+    }
+  }
+}
 
-      // One after the other: an interactive transaction runs on one connection.
-      const earnings = await tx.$queryRaw<ItemRow[]>`
+const REFUND_ATTEMPTS = 2;
+
+/** Prisma reports a deadlock as P2034, or as the Postgres code 40P01 on a raw query. */
+function isDeadlock(err: unknown): boolean {
+  if (typeof err !== "object" || err === null) return false;
+  const e = err as { code?: unknown; meta?: { code?: unknown }; cause?: unknown; message?: unknown };
+  if (e.code === "P2034" || e.code === "40P01" || e.meta?.code === "40P01") return true;
+  if (typeof e.message === "string" && e.message.includes("deadlock detected")) return true;
+  return e.cause !== undefined && e.cause !== err && isDeadlock(e.cause);
+}
+
+async function refundOnce(orderNumber: string, now: Date): Promise<RefundResult> {
+  try {
+    return await prisma.$transaction(
+      async (tx) => {
+        const [order] = await tx.$queryRaw<{ id: string; status: string }[]>`
+        SELECT id, status FROM orders WHERE order_number = ${orderNumber} FOR UPDATE`;
+        if (!order) throw new Refused("NOT_FOUND");
+        if (order.status !== "PAID") throw new Refused("NOT_PAID");
+
+        // One after the other: an interactive transaction runs on one connection.
+        const earnings = await tx.$queryRaw<ItemRow[]>`
         SELECT e.status::text AS status, e.payout_id::text AS payout_id, e.amount_centavos
         FROM merchant_earnings e JOIN merchant_orders mo ON mo.id = e.merchant_order_id
         WHERE mo.order_id = ${order.id}::uuid ORDER BY e.id FOR UPDATE OF e`;
-      const commissions = await tx.$queryRaw<ItemRow[]>`
+        const commissions = await tx.$queryRaw<ItemRow[]>`
         SELECT c.status::text AS status, c.payout_id::text AS payout_id, c.amount_centavos
         FROM commissions c JOIN merchant_orders mo ON mo.id = c.merchant_order_id
         WHERE mo.order_id = ${order.id}::uuid ORDER BY c.id FOR UPDATE OF c`;
-      const effect = refundEffect([...earnings, ...commissions].map(toItem));
-      if (effect.blocked) throw new Refused("IN_PAYOUT_REQUEST");
+        const effect = refundEffect([...earnings, ...commissions].map(toItem));
+        if (effect.blocked) throw new Refused("IN_PAYOUT_REQUEST");
 
-      await tx.order.update({ where: { id: order.id }, data: { status: "REFUNDED", refundedAt: now } });
-      await tx.merchantOrder.updateMany({ where: { orderId: order.id }, data: { status: "REFUNDED" } });
-      const unpaid = { merchantOrder: { orderId: order.id }, status: { not: "PAID" as const } };
-      const reversedEarnings = await tx.merchantEarning.updateMany({ where: unpaid, data: { status: "REVERSED" } });
-      const reversedCommissions = await tx.commission.updateMany({ where: unpaid, data: { status: "REVERSED" } });
+        await tx.order.update({ where: { id: order.id }, data: { status: "REFUNDED", refundedAt: now } });
+        await tx.merchantOrder.updateMany({ where: { orderId: order.id }, data: { status: "REFUNDED" } });
+        const unpaid = { merchantOrder: { orderId: order.id }, status: { not: "PAID" as const } };
+        const reversedEarnings = await tx.merchantEarning.updateMany({ where: unpaid, data: { status: "REVERSED" } });
+        const reversedCommissions = await tx.commission.updateMany({ where: unpaid, data: { status: "REVERSED" } });
 
-      return {
-        ok: true as const,
-        orderId: order.id,
-        reversed: reversedEarnings.count + reversedCommissions.count,
-        paidItems: effect.paidItems,
-        paidCentavos: effect.paidCentavos,
-      };
-    });
+        return {
+          ok: true as const,
+          orderId: order.id,
+          reversed: reversedEarnings.count + reversedCommissions.count,
+          paidItems: effect.paidItems,
+          paidCentavos: effect.paidCentavos,
+        };
+      },
+      // Waiting on the locks of a payment or payout transaction can take longer than the 5 s default.
+      { timeout: 15_000 },
+    );
   } catch (err) {
     if (err instanceof Refused) return { ok: false, reason: err.reason };
     throw err;

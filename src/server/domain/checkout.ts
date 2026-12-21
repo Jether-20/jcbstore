@@ -10,6 +10,9 @@ export function orderDatePart(now: Date): string {
 /** `JCB-20261218-` : every order number of that day starts with this. */
 export const orderNumberPrefix = (datePart: string) => `JCB-${datePart}-`;
 
+/** A whole order number: JCB-20261218-0001 (4 counter digits, 5 past 9999). For validating input. */
+export const ORDER_NUMBER_PATTERN = /^JCB-\d{8}-\d{4,5}$/;
+
 /**
  * The next order number of the day after `last` (the highest one so far, or null for the first):
  * JCB-20261218-0001, -0002, … The counter has 4 digits; it keeps counting past 9999 (5 digits).

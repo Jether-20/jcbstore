@@ -247,6 +247,31 @@ export async function markDelivered(orderNumber: string, days: number, shippedHo
   );
 }
 
+/**
+ * Deliver an order 8 days ago and approve its earnings and commissions (US-32 setup: skips the
+ * approval clicks that payouts.spec.ts already covers).
+ */
+export async function deliverAndApproveInDb(orderNumber: string) {
+  await markDelivered(orderNumber, 8, 72);
+  for (const table of ["merchant_earnings", "commissions"]) {
+    await db().query(
+      `UPDATE ${table} SET status = 'APPROVED', approved_at = now()
+       WHERE merchant_order_id IN (SELECT mo.id FROM merchant_orders mo JOIN orders o ON o.id = mo.order_id
+                                   WHERE o.order_number = $1)`,
+      [orderNumber],
+    );
+  }
+}
+
+/** Whether an order has its refund date (US-32). */
+export async function isRefundDated(orderNumber: string): Promise<boolean> {
+  const { rows } = await db().query<{ dated: boolean }>(
+    `SELECT refunded_at IS NOT NULL AS dated FROM orders WHERE order_number = $1`,
+    [orderNumber],
+  );
+  return rows[0].dated;
+}
+
 /** Each of an order's earnings and commissions with the payout it went into, if any (US-30). */
 export async function payoutsOf(orderNumber: string) {
   const { rows } = await db().query<{

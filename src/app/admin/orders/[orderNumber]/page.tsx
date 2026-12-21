@@ -1,14 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, TriangleAlert } from "lucide-react";
 import { formatDateTime } from "@/lib/format";
 import { requireAdmin } from "@/server/auth/session";
 import { formatPeso } from "@/server/domain/money";
 import { formatPhMobile } from "@/server/domain/phone";
+import { refundEffect, type RefundItem } from "@/server/domain/refund";
 import { getAdminOrder } from "@/server/services/admin-orders";
 import { StatusBadge } from "@/components/StatusBadge";
 import { MarkDeliveredButton } from "./MarkDeliveredButton";
+import { RefundOrderButton } from "./RefundOrderButton";
 
 export async function generateMetadata(props: PageProps<"/admin/orders/[orderNumber]">): Promise<Metadata> {
   const { orderNumber } = await props.params;
@@ -17,7 +19,8 @@ export async function generateMetadata(props: PageProps<"/admin/orders/[orderNum
 
 /**
  * Any order for the admin (US-39, FR-ADM-06, 09): customer, referral, each merchant order with its
- * dates, items and money split. A shipped merchant order can be marked delivered here.
+ * dates, items and money split. A shipped merchant order can be marked delivered here, and a paid
+ * order refunded (US-32), with a warning for money already paid out.
  */
 export default async function AdminOrderPage(props: PageProps<"/admin/orders/[orderNumber]">) {
   await requireAdmin("/admin/orders");
@@ -31,6 +34,12 @@ export default async function AdminOrderPage(props: PageProps<"/admin/orders/[or
     order.cancelledAt && `Cancelled ${formatDateTime(order.cancelledAt)}`,
     order.refundedAt && `Refunded ${formatDateTime(order.refundedAt)}`,
   ].filter(Boolean) as string[];
+
+  const payoutItems = order.merchantOrders.flatMap((mo) =>
+    [mo.earning, mo.commission].filter((item): item is RefundItem => item !== null),
+  );
+  const refund = refundEffect(payoutItems);
+  const paidOut = refund.paidItems > 0 ? formatPeso(refund.paidCentavos) : null;
 
   return (
     <div className="space-y-6">
@@ -53,8 +62,26 @@ export default async function AdminOrderPage(props: PageProps<"/admin/orders/[or
             </p>
           ))}
         </div>
-        <StatusBadge status={order.status} />
+        <div className="flex items-center gap-3">
+          <StatusBadge status={order.status} />
+          {order.status === "PAID" && (
+            <RefundOrderButton
+              orderNumber={order.orderNumber}
+              total={formatPeso(order.totalCentavos)}
+              paidOut={paidOut}
+              blocked={refund.blocked}
+            />
+          )}
+        </div>
       </div>
+
+      {order.status === "REFUNDED" && paidOut && (
+        <p role="status" className="flex items-start gap-2 rounded-xl bg-warning-50 p-4 text-sm text-warning-800">
+          <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+          {paidOut} was already paid out to merchants or affiliates before the refund. It stayed paid and was not
+          reversed.
+        </p>
+      )}
 
       <div className="grid items-start gap-6 lg:grid-cols-[1fr_320px] lg:gap-8">
         <div className="space-y-4">
@@ -81,6 +108,22 @@ export default async function AdminOrderPage(props: PageProps<"/admin/orders/[or
                   {mo.shippedAt && mo.deliveredAt && " · "}
                   {mo.deliveredAt && `Delivered ${formatDateTime(mo.deliveredAt)}`}
                 </p>
+              )}
+              {(mo.earning || mo.commission) && (
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-neutral-600">
+                  {mo.earning && (
+                    <span className="inline-flex items-center gap-2">
+                      Merchant earning <span className="tabular-nums">{formatPeso(mo.earning.amountCentavos)}</span>
+                      <StatusBadge status={mo.earning.status} />
+                    </span>
+                  )}
+                  {mo.commission && (
+                    <span className="inline-flex items-center gap-2">
+                      Commission <span className="tabular-nums">{formatPeso(mo.commission.amountCentavos)}</span>
+                      <StatusBadge status={mo.commission.status} />
+                    </span>
+                  )}
+                </div>
               )}
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">

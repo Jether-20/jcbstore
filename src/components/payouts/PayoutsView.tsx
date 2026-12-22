@@ -31,6 +31,8 @@ export function PayoutsView({ overview, itemWord, action }: Props) {
     status: p.status,
     paid: p.paidAt ? formatDateTime(p.paidAt) : "—",
     reference: p.reference ?? "—",
+    // US-42: a cancelled request shows the admin's reason in place of the reference.
+    cancelReason: p.cancelReason,
   }));
 
   return (
@@ -133,7 +135,9 @@ export function PayoutsView({ overview, itemWord, action }: Props) {
                         <StatusBadge status={row.status} />
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-neutral-600">{row.paid}</td>
-                      <td className="px-4 py-3 text-neutral-600 tabular-nums">{row.reference}</td>
+                      <td className="px-4 py-3 break-words text-neutral-600 tabular-nums">
+                        {row.status === "CANCELLED" ? `Cancelled: ${row.cancelReason ?? "—"}` : row.reference}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -154,6 +158,9 @@ export function PayoutsView({ overview, itemWord, action }: Props) {
                     <p className="text-sm text-neutral-600">
                       Paid {row.paid} · Reference {row.reference}
                     </p>
+                  )}
+                  {row.status === "CANCELLED" && (
+                    <p className="text-sm break-words text-neutral-600">Cancelled: {row.cancelReason ?? "—"}</p>
                   )}
                 </li>
               ))}

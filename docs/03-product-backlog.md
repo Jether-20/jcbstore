@@ -517,7 +517,7 @@
 | US-43 | Refund records the admin and the GCash refund reference                                | FR-ADM-06                    | S   | 2   |
 | US-45 | Buyer confirms receipt to start the return window                                      | BR-11                        | C   | 3   |
 
-**US-42** (from the US-31 security review): a payout that cannot be paid (payee suspended, items changed) stays `REQUESTED`, which blocks a new request and, under the US-32 rule, refunds of its orders. The admin cancels it after a confirm: in one transaction lock the payout, release its `APPROVED` items (`payoutId = null`) and cancel the request, with an audit log line.
+**US-42** (from the US-31 security review): a payout that cannot be paid (payee suspended, items changed) stays `REQUESTED`, which blocks a new request and, under the US-32 rule, refunds of its orders. The admin cancels it after a confirm: in one transaction lock the payout, release its `APPROVED` items (`payoutId = null`) and cancel the request, with an audit log line. The admin gives a reason (5–200 characters), which the payee sees on their Payouts page; the payee can then ask again.
 
 **US-43** (from the US-32 security review): today who refunded an order is only in the Vercel log, which is kept for a short time, and the money returned to the buyer in GCash has no record. A refund then saves who did it and the GCash refund reference on the order:
 

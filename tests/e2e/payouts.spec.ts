@@ -14,7 +14,7 @@ import {
 } from "./helpers/db";
 
 // US-30 Merchants and affiliates request payouts; US-35 minimum payout (₱500 in the dev settings);
-// US-31 an admin marks them paid.
+// US-31 an admin marks them paid; US-42 an admin cancels a stuck request.
 // Each run makes its own merchant, affiliate and products, so their approved balances hold only this
 // run's items. Ordering, paying, shipping and
 // approving are covered in payment.spec.ts; here delivery is set in the database.
@@ -295,6 +295,49 @@ test("an admin checks, then marks payouts paid once; the payees see the referenc
   const affiliateRow = affiliate.page.locator("table tbody tr").filter({ hasText: "₱630.00" });
   await expect(affiliateRow).toContainText("Paid");
   await expect(affiliateRow).toContainText(affiliateRef.toUpperCase());
+});
+
+test("an admin cancels a stuck request; its items go back to the balance (US-42)", async ({ browser }) => {
+  const store = await storeName(merchant.email);
+  // A new ₱6,000 order: the merchant's ₱5,100 earning is approved, then requested.
+  const order = await referredPaidOrder(browser, BIG);
+  await deliverAndApprove(order);
+  await merchant.page.goto("/merchant/payouts");
+  await merchant.page.getByRole("button", { name: "Request payout" }).click();
+  await merchant.page.getByRole("dialog").getByRole("button", { name: "Request payout" }).click();
+  await expect(merchant.page.getByText("Payout of ₱5,100.00 requested. We will send it to your GCash.")).toBeVisible();
+
+  await admin.page.goto("/admin/payouts");
+  await admin.page.getByRole("button", { name: `Cancel payout request of ₱5,100.00 from ${store}` }).click();
+  const dialog = admin.page.getByRole("dialog");
+  await expect(dialog.getByRole("heading", { name: "Cancel the ₱5,100.00 payout request?" })).toBeVisible();
+  // The reason is required; a short one stays in the dialog with a field error.
+  await dialog.getByLabel("Reason").fill("no");
+  await dialog.getByRole("button", { name: "Cancel request" }).click();
+  await expect(dialog.getByText("Say why, in 5 to 200 characters, without < or >.")).toBeVisible();
+  const reason = `GCash number does not match the account holder (${RUN}).`;
+  await dialog.getByLabel("Reason").fill(reason);
+  await dialog.getByRole("button", { name: "Cancel request" }).click();
+  await expect(admin.page.getByText("Cancelled the ₱5,100.00 payout request.")).toBeVisible();
+  await expect(
+    admin.page.getByRole("button", { name: `Cancel payout request of ₱5,100.00 from ${store}` }),
+  ).toHaveCount(0);
+  const cancelled = admin.page.locator("section", { hasText: "Cancelled" }).locator("li").filter({ hasText: reason });
+  await expect(cancelled).toContainText("₱5,100.00");
+
+  // The earning is approved again with no payout; the merchant sees the reason and can ask again.
+  expect((await payoutsOf(order)).find((r) => r.kind === "EARNING")).toEqual({
+    kind: "EARNING",
+    status: "APPROVED",
+    payout_status: null,
+    payout_amount: null,
+  });
+  await merchant.page.goto("/merchant/payouts");
+  const row = merchant.page.locator("table tbody tr").filter({ hasText: reason });
+  await expect(row).toContainText("Cancelled");
+  await expect(row).toContainText("₱5,100.00");
+  await expect(stat(merchant.page, "Approved balance")).toContainText("₱5,100.00");
+  await expect(merchant.page.getByRole("button", { name: "Request payout" })).toBeEnabled();
 });
 
 test("a suspended merchant or affiliate cannot open the payouts pages", async ({ browser }) => {

@@ -4,10 +4,16 @@ import { CircleAlert, Wallet } from "lucide-react";
 import { formatDateTime } from "@/lib/format";
 import { requireAdmin } from "@/server/auth/session";
 import { formatPeso } from "@/server/domain/money";
-import { listPayoutsForAdmin, OPEN_PAYOUTS_LISTED, PAID_PAYOUTS_LISTED } from "@/server/services/admin-payouts";
+import {
+  CANCELLED_PAYOUTS_LISTED,
+  listPayoutsForAdmin,
+  OPEN_PAYOUTS_LISTED,
+  PAID_PAYOUTS_LISTED,
+} from "@/server/services/admin-payouts";
 import { EmptyState } from "@/components/EmptyState";
 import { StatusBadge } from "@/components/StatusBadge";
 import { MarkPaidButton } from "./MarkPaidButton";
+import { CancelPayoutButton } from "./CancelPayoutButton";
 
 export const metadata: Metadata = { title: "Payouts" };
 
@@ -21,6 +27,7 @@ const view = (p: Row) => ({
   amount: formatPeso(p.amountCentavos),
   requested: formatDateTime(p.requestedAt),
   paid: p.paidAt ? formatDateTime(p.paidAt) : "—",
+  cancelled: p.cancelledAt ? formatDateTime(p.cancelledAt) : "—",
 });
 
 /** US-38 security review L1: the payee changed the GCash number within 7 days of this request. */
@@ -47,9 +54,10 @@ function Th({ children, right }: { children: ReactNode; right?: boolean }) {
  */
 export default async function AdminPayoutsPage() {
   await requireAdmin("/admin/payouts");
-  const { open, paid } = await listPayoutsForAdmin();
+  const { open, paid, cancelled } = await listPayoutsForAdmin();
   const openRows = open.map(view);
   const paidRows = paid.map(view);
+  const cancelledRows = cancelled.map(view);
   const openTotal = open.reduce((sum, p) => sum + p.amountCentavos, 0);
 
   return (
@@ -58,8 +66,9 @@ export default async function AdminPayoutsPage() {
         <h1 className="text-2xl font-semibold">Payouts</h1>
         <p className="text-sm text-neutral-600">
           Send each request in GCash, then mark it as paid with the reference number. The merchant or affiliate sees it
-          on their Payouts page. &ldquo;GCash changed&rdquo; means the merchant changed the number within 7 days of
-          asking: check with them before paying.
+          on their Payouts page. Cancel a request that cannot be paid; its items go back to the payee&rsquo;s balance.
+          &ldquo;GCash changed&rdquo; means the merchant changed the number within 7 days of asking: check with them
+          before paying.
         </p>
       </div>
 
@@ -86,7 +95,7 @@ export default async function AdminPayoutsPage() {
                     <Th>GCash number</Th>
                     <Th right>Amount</Th>
                     <Th>
-                      <span className="sr-only">Mark as paid</span>
+                      <span className="sr-only">Actions</span>
                     </Th>
                   </tr>
                 </thead>
@@ -104,12 +113,15 @@ export default async function AdminPayoutsPage() {
                       </td>
                       <td className="px-4 py-3 text-right font-medium text-neutral-900 tabular-nums">{row.amount}</td>
                       <td className="px-4 py-3 text-right">
-                        <MarkPaidButton
-                          payoutId={row.id}
-                          payee={row.payee}
-                          amount={row.amount}
-                          gcashNumber={row.gcashNumber}
-                        />
+                        <div className="flex justify-end gap-2">
+                          <CancelPayoutButton payoutId={row.id} payee={row.payee} amount={row.amount} />
+                          <MarkPaidButton
+                            payoutId={row.id}
+                            payee={row.payee}
+                            amount={row.amount}
+                            gcashNumber={row.gcashNumber}
+                          />
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -130,12 +142,15 @@ export default async function AdminPayoutsPage() {
                     Requested {row.requested} · GCash {row.gcashNumber}
                   </p>
                   {row.gcashChangedAt && <GcashChangedFlag at={row.gcashChangedAt} />}
-                  <MarkPaidButton
-                    payoutId={row.id}
-                    payee={row.payee}
-                    amount={row.amount}
-                    gcashNumber={row.gcashNumber}
-                  />
+                  <div className="flex gap-2">
+                    <MarkPaidButton
+                      payoutId={row.id}
+                      payee={row.payee}
+                      amount={row.amount}
+                      gcashNumber={row.gcashNumber}
+                    />
+                    <CancelPayoutButton payoutId={row.id} payee={row.payee} amount={row.amount} />
+                  </div>
                 </li>
               ))}
             </ul>
@@ -206,6 +221,33 @@ export default async function AdminPayoutsPage() {
           </>
         )}
       </section>
+      {cancelledRows.length > 0 && (
+        <section aria-labelledby="cancelled-payouts" className="space-y-3">
+          <h2 id="cancelled-payouts" className="text-lg font-semibold">
+            Cancelled
+          </h2>
+          <ul className="space-y-3">
+            {cancelledRows.map((row) => (
+              <li key={row.id} className="space-y-1 rounded-xl bg-white p-4 shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <span className="font-medium text-neutral-900">{row.payee}</span>
+                  <div className="flex items-center gap-3">
+                    <span className="font-medium text-neutral-900 tabular-nums">{row.amount}</span>
+                    <StatusBadge status="CANCELLED" />
+                  </div>
+                </div>
+                <p className="text-sm text-neutral-600">
+                  {row.type} · Requested {row.requested} · Cancelled {row.cancelled}
+                </p>
+                <p className="text-sm break-words text-neutral-700">Reason: {row.cancelReason}</p>
+              </li>
+            ))}
+          </ul>
+          {cancelledRows.length === CANCELLED_PAYOUTS_LISTED && (
+            <p className="text-sm text-neutral-600">Showing the newest {CANCELLED_PAYOUTS_LISTED}.</p>
+          )}
+        </section>
+      )}
     </div>
   );
 }

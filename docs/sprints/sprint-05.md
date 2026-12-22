@@ -43,7 +43,12 @@ If the sprint runs late, the Could stories (US-40, US-45) move out first, then t
 ### Dec 22
 
 - Done: TS-07 (PR #86) on `test/ts-07-e2e-purchase`: `tests/e2e/purchase-journey.spec.ts`. A new customer registers, adds two products from two merchants, sees the cart grouped by store, pays with the simulated GCash, and the test checks the paid order, one `TO_SHIP` merchant order and one pending earning per store, the stock, the customer's order page, and that each merchant sees only their own part. The test makes its own two merchants and products. Before TS-07, `checkout.spec.ts` covered the two-store checkout but cancelled the payment.
-- In progress: TS-12a on `ci/ts-12a-prettier-e2e`: the CI `check` job also runs `format:check` (shadcn/ui files added to `.prettierignore`; `tsconfig.json` and one agent file formatted), and a new `e2e` job runs the whole Playwright suite against a Postgres 17 service after migrating and seeding (system design v1.41).
+- Done: TS-12a (PR #87): the CI `check` job also runs `format:check` (shadcn/ui files added to `.prettierignore`; `tsconfig.json` and one agent file formatted), and a new `e2e` job runs the whole Playwright suite against a Postgres 17 service after migrating and seeding (system design v1.41).
+- The first CI e2e run: 122 passed, 1 failed. `register.spec.ts` counted every form input on the page, and the header search form (US-11) added a fourth. Fixed on `fix/register-e2e-locator` (the test now counts only the register form's inputs).
+
+### Dec 23
+
+- In progress: US-42 on `feat/us-42-cancel-payout` (system design v1.42, migration `20261222160000_payout_cancel`): "Cancel" next to "Mark as paid" with a required reason the payee sees; one transaction locks the payout, releases its unpaid items and saves it `CANCELLED`; `/admin/payouts` lists the newest 20 cancelled requests. Security review before merge.
 
 ## Review
 

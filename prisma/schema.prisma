@@ -45,6 +45,7 @@ model User {
   affiliateProfile   AffiliateProfile?  @relation("AffiliateOwner")
   /// Affiliate applications this admin approved, rejected, suspended or reactivated (US-21).
   reviewedAffiliates AffiliateProfile[] @relation("AffiliateReviewer")
+  cancelledPayouts   Payout[]           @relation("PayoutCanceller")
 
   @@map("user")
 }
@@ -474,6 +475,8 @@ enum PayeeType {
 enum PayoutStatus {
   REQUESTED
   PAID
+  /// An admin cancelled a request that could not be paid (US-42); its items went back to the balance.
+  CANCELLED
 }
 
 /// A merchant's or affiliate's request to be paid their approved earnings or commissions (US-30),
@@ -497,6 +500,11 @@ model Payout {
   reference      String?           @unique
   requestedAt    DateTime          @default(now()) @map("requested_at") @db.Timestamptz
   paidAt         DateTime?         @map("paid_at") @db.Timestamptz
+  /// US-42: when, why and by which admin a request was cancelled. The reason is shown to the payee.
+  cancelledAt    DateTime?         @map("cancelled_at") @db.Timestamptz
+  cancelReason   String?           @map("cancel_reason")
+  cancelledById  String?           @map("cancelled_by_id") @db.Uuid
+  cancelledBy    User?             @relation("PayoutCanceller", fields: [cancelledById], references: [id], onDelete: SetNull)
   updatedAt      DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
   earnings       MerchantEarning[]
   commissions    Commission[]

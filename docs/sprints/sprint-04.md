@@ -120,7 +120,7 @@ If the sprint runs late, the Should stories (US-35, 36, 37, 38, 39) move to Spri
 - Done: US-36 admin dashboard totals (PR #82), production deployed. 13 of 15 items, 31 of 35 points.
 - Product Owner decision (Dec 22): the public store page does not show the merchant's contact number (nor the GCash number); buyers buy through the platform.
 - Done: US-37 public store page (PR #83), production deployed. 14 of 15 items, 33 of 35 points. A real 404 for a hidden store, so the page has no loading skeleton (a streamed page keeps status 200). Also fixed the seed e2e test, which still looked for "Sold by" from before US-12.
-- In progress: US-38 store profile on `feat/us-38-store-profile` (system design v1.40); security review before merge.
+- Done: US-38 store profile (PR #84) with the security-review fixes below, production deployed (migration `20261222140000_merchant_gcash_changed_at` applied). 15 of 15 items, 35 of 35 points: the sprint is done.
 
 **December 22: security review of US-38.** No Critical, High or Medium findings. The merchant comes from the session only, only an `APPROVED` row is updated, the strict schema refuses the store name, slug and status, the description cannot hold `<` or `>` and is rendered as escaped text, and payouts are never touched (an open request keeps the GCash number copied when it was sent; the admin pays that copy).
 
@@ -167,4 +167,50 @@ If the sprint runs late, the Should stories (US-35, 36, 37, 38, 39) move to Spri
 
 ## Review
 
+| Story                          | Result   | Notes                                                                                                         |
+| ------------------------------ | -------- | ------------------------------------------------------------------------------------------------------------- |
+| TS-16                          | Accepted | PR #67                                                                                                        |
+| US-27                          | Accepted | PR #68                                                                                                        |
+| US-39                          | Accepted | PR #69                                                                                                        |
+| US-29                          | Accepted | PR #70                                                                                                        |
+| US-33                          | Accepted | PR #71                                                                                                        |
+| US-30                          | Accepted | PR #72, finished in PR #73; first PR merged before its security-review fixes (see Retrospective)              |
+| US-35                          | Accepted | PR #74                                                                                                        |
+| US-31                          | Accepted | PR #75; security review: two Medium and three Low findings fixed before merge                                 |
+| US-32                          | Accepted | PR #76; security review: two Low findings fixed before merge; US-43 added to Sprint 5                         |
+| US-28                          | Accepted | PR #78, review fixes PR #79                                                                                   |
+| US-34                          | Accepted | PR #80; security and code review: one Medium and one Low finding fixed before merge                           |
+| US-44                          | Accepted | PR #81; added December 22 (Product Owner decision); two Medium findings accepted by the Product Owner (US-45) |
+| US-36                          | Accepted | PR #82                                                                                                        |
+| US-37                          | Accepted | PR #83                                                                                                        |
+| US-38                          | Accepted | PR #84; security review: two Low findings fixed before merge (GCash change flag, row lock)                    |
+| **Completed points:** 35 of 35 |
+
+**Sprint goal met:** yes, on December 22, three days early (planned end: December 25). Merchants fulfill orders, earnings and commissions are approved after the return window, payouts are requested and paid, and refunds work within the 24-hour window.
+
+**Open items carried into Sprint 5:**
+
+- Added during this sprint: US-42 (admin cancels a stuck payout request), US-43 (a refund saves the admin and the GCash refund reference), US-45 (the buyer confirms receipt to start the return window)
+- Still open from earlier sprints (TS-09, TS-12): signed referral cookie, flag second-account self-referrals, `frame-ancestors`, `landingPath` as plain text; unpaid `PENDING` orders never expire; payment webhook rate limit; CI runs neither Prettier nor e2e tests
+- Open Low findings: a `PENDING` order for a product deactivated meanwhile can still be paid (for US-41); no save limit on the store profile
+- The checkout step of `tests/e2e/merchant-dashboard.spec.ts` failed once and passed on a rerun (December 22); watch for flakiness
+
 ## Retrospective
+
+- **Went well:**
+  - All 15 items (35 points) merged in five days, three days before the planned end, including US-44, which was added mid-sprint
+  - Every money and user-data story after US-30 had its security review before merge; the reviews found real problems (an unpaid-but-sent payout, a reused GCash reference, refunds with no time limit) before they reached production
+  - Product Owner decisions were made quickly and written down the same day (24-hour return window, merchant carries a refund, contact number not public, GCash change flag)
+- **Did not go well:**
+  - US-30 was merged before its security-review fixes were pushed, so a follow-up PR (#73) was needed
+  - Work stopped at about 3:52 AM on December 21, past the 3 AM limit
+  - The seed e2e test had been failing since US-12 without anyone noticing, because CI does not run e2e tests
+- **Change next sprint:**
+  - Wait for "review done, fixes pushed" before merging a story that has a security review
+  - Run e2e tests in CI (TS-12), at least the seed and smoke tests, so a broken test is seen on the PR
+  - Keep the 3 AM stop
+- **What I learned:**
+  - Copy anything a payout depends on (amount, GCash number) into the payout when it is requested, so later profile changes cannot redirect money
+  - Lock rows in one fixed order (order first, then items by id) and retry once on a deadlock
+  - A time limit on refunds is a business rule, not only a technical one: without it the platform carries money it already paid out
+  - A `loading.tsx` streams the page, so `notFound()` then keeps status 200; leave it out where a real 404 matters

@@ -345,6 +345,21 @@ describe("cancelPayout (US-42)", () => {
     expect(mocks.commission.updateMany).not.toHaveBeenCalled();
   });
 
+  it("locks the items in id order before releasing them (security review L1)", async () => {
+    await cancelPayout(P1, "admin-1", "Payee suspended", NOW);
+    expect(sqlOf(mocks.queryRaw.mock.calls[1])).toContain(
+      "SELECT id FROM merchant_earnings WHERE payout_id = ?::uuid ORDER BY id FOR UPDATE",
+    );
+    expect(mocks.queryRaw.mock.invocationCallOrder[1]).toBeLessThan(
+      mocks.merchantEarning.updateMany.mock.invocationCallOrder[0],
+    );
+    payoutRows = [{ ...merchantPayout, payee_type: "AFFILIATE", merchant_id: null, affiliate_id: "a-1" }];
+    await cancelPayout(P1, "admin-1", "Payee suspended", NOW);
+    expect(sqlOf(mocks.queryRaw.mock.calls[3])).toContain(
+      "FROM commissions WHERE payout_id = ?::uuid ORDER BY id FOR UPDATE",
+    );
+  });
+
   it("releases an affiliate's commissions", async () => {
     payoutRows = [{ ...merchantPayout, payee_type: "AFFILIATE", merchant_id: null, affiliate_id: "a-1" }];
     expect(await cancelPayout(P1, "admin-1", "Payee suspended", NOW)).toMatchObject({ ok: true, released: 3 });
@@ -412,5 +427,18 @@ describe("cancelPayoutAction (US-42)", () => {
     const state = await cancelPayoutAction(undefined, form({ payoutId: P1, reason: "Payee suspended" }));
     expect(state?.error).toContain("no longer open");
     expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  });
+});
+
+describe("marking a cancelled request paid (US-42 security review M1)", () => {
+  it("says it was cancelled, not paid, and logs it as a payment after a cancel", async () => {
+    payoutRows = [{ ...merchantPayout, status: "CANCELLED" }];
+    expect(await markPayoutPaid(P1, "REF123", NOW)).toEqual({ ok: false, reason: "CANCELLED" });
+    expect(await checkPayout(P1)).toEqual({ ok: false, reason: "CANCELLED" });
+    const state = await markPaidAction(undefined, form({ payoutId: P1, reference: "REF123456" }));
+    expect(state?.error).toMatch(/^This request was cancelled by an admin\. Do not send money\./);
+    expect(state?.error).not.toContain("already marked as paid");
+    expect(console.info).toHaveBeenCalledWith(expect.stringContaining('"event":"payout.mark_paid_after_cancel"'));
+    expect(mocks.payout.update).not.toHaveBeenCalled();
   });
 });

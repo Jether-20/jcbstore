@@ -70,7 +70,7 @@ export async function listPayoutsForAdmin() {
   return { open: open.map(row), paid: paid.map(row), cancelled: cancelled.map(row) };
 }
 
-type Refusal = "NOT_FOUND" | "ALREADY_PAID" | "PAYEE_NOT_APPROVED" | "AMOUNT_CHANGED";
+type Refusal = "NOT_FOUND" | "ALREADY_PAID" | "CANCELLED" | "PAYEE_NOT_APPROVED" | "AMOUNT_CHANGED";
 
 export type CheckPayoutResult = { ok: true; amountCentavos: number } | { ok: false; reason: Refusal };
 
@@ -111,6 +111,9 @@ async function verifyPayable(db: Db, payoutId: string, lock: boolean) {
         SELECT status, payee_type, merchant_id, affiliate_id, amount_centavos
         FROM payouts WHERE id = ${payoutId}::uuid`;
   if (!payout) throw new Refused("NOT_FOUND");
+  // A cancelled request says so (US-42 security review M1): "already paid" could make an admin who
+  // already sent the money think a colleague recorded it, while the items went back to the balance.
+  if (payout.status === "CANCELLED") throw new Refused("CANCELLED");
   if (payout.status !== "REQUESTED") throw new Refused("ALREADY_PAID");
 
   const merchant = payout.payee_type === "MERCHANT";
@@ -197,7 +200,7 @@ export type CancelPayoutResult =
  *
  * 1. Lock the payout row `FOR UPDATE`, as markPayoutPaid does first, so a cancel and a payment of the
  *    same request wait for each other and only one wins. Only a `REQUESTED` payout is cancelled.
- * 2. Release its items: every earning or commission of this payout and payee that is not `PAID` gets
+ * 2. Lock its items in id order (as a refund does), then release them: every earning or commission of this payout and payee that is not `PAID` gets
  *    `payoutId = null`, so the approved ones are back in the balance (and a refund of their orders is
  *    no longer blocked by US-32's open-request rule).
  * 3. Mark the payout `CANCELLED` with the date, the reason (shown to the payee) and the admin. The
@@ -217,6 +220,13 @@ export async function cancelPayout(
     if (payout.status !== "REQUESTED") return { ok: false, reason: "NOT_OPEN" };
 
     const merchant = payout.payee_type === "MERCHANT";
+    // Lock the items in id order before releasing them, the order a refund uses, so a cancel and a
+    // refund of one of these orders never deadlock (US-42 security review L1).
+    if (merchant) {
+      await tx.$queryRaw`SELECT id FROM merchant_earnings WHERE payout_id = ${payoutId}::uuid ORDER BY id FOR UPDATE`;
+    } else {
+      await tx.$queryRaw`SELECT id FROM commissions WHERE payout_id = ${payoutId}::uuid ORDER BY id FOR UPDATE`;
+    }
     const where = merchant
       ? { payoutId, merchantId: payout.merchant_id ?? "", status: { not: "PAID" as const } }
       : { payoutId, affiliateId: payout.affiliate_id ?? "", status: { not: "PAID" as const } };

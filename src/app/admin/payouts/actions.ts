@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { formatPeso } from "@/server/domain/money";
 import { formFields } from "@/lib/validation/form-data";
+import { GCASH_REFERENCE_ERROR, gcashReferenceSchema } from "@/lib/validation/gcash-reference";
 import { requireAdmin } from "@/server/auth/session";
 import { cleanLine, UNSAFE_TEXT } from "@/lib/validation/merchant";
 import { CANCEL_REASON_MAX, CANCEL_REASON_MIN } from "@/server/domain/payout";
@@ -19,8 +20,8 @@ import {
 export type MarkPaidState =
   { ok?: true; message?: string; error?: string; referenceError?: string; reference?: string } | undefined;
 
-const REFERENCE_ERROR = "Enter the GCash reference number: 6 to 30 letters, digits or dashes.";
-const DUPLICATE_ERROR = "This reference is already saved on another payout. Check the GCash receipt.";
+const REFERENCE_ERROR = GCASH_REFERENCE_ERROR;
+const DUPLICATE_ERROR = "This reference is already saved on another payout or a refund. Check the GCash receipt.";
 
 /**
  * The GCash reference as typed; spaces are dropped (GCash shows it in groups, e.g. "1234 567 890123")
@@ -29,10 +30,7 @@ const DUPLICATE_ERROR = "This reference is already saved on another payout. Chec
 const schema = z
   .object({
     payoutId: z.uuid(),
-    reference: z
-      .string()
-      .transform((value) => value.replace(/\s+/g, "").toUpperCase())
-      .pipe(z.string().regex(/^[A-Za-z0-9-]{6,30}$/)),
+    reference: gcashReferenceSchema,
   })
   .strict();
 

@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/db";
-import { isReturnWindowClosed, refundEffect, type RefundItem } from "@/server/domain/refund";
+import { isReturnWindowClosed, refundEffect, returnWindowEnd, type RefundItem } from "@/server/domain/refund";
 
 /** Admin order lists show 10 orders per page (US-39, US-32). */
 export const ADMIN_ORDERS_PER_PAGE = 10;
@@ -38,6 +38,9 @@ export function getAdminOrder(orderNumber: string) {
       paidAt: true,
       cancelledAt: true,
       refundedAt: true,
+      // US-43: who refunded the order and the GCash reference (empty before US-43).
+      refundReference: true,
+      refundedBy: { select: { name: true, email: true } },
       shippingName: true,
       shippingAddress: true,
       shippingPhone: true,
@@ -87,11 +90,64 @@ export async function markDeliveredByAdmin(id: string, now = new Date()): Promis
   return count === 1;
 }
 
-type RefundRefusal = "NOT_FOUND" | "NOT_PAID" | "RETURN_WINDOW_CLOSED" | "IN_PAYOUT_REQUEST";
+type RefundRefusal = "NOT_FOUND" | "NOT_PAID" | "RETURN_WINDOW_CLOSED" | "IN_PAYOUT_REQUEST" | "DUPLICATE_REFERENCE";
 
 export type RefundResult =
   | { ok: true; orderId: string; reversed: number; paidItems: number; paidCentavos: number }
   | { ok: false; reason: RefundRefusal };
+
+/**
+ * A unique violation on the refund reference only (US-43 security review L1), not any unique column.
+ * With the pg adapter, Prisma 7 names the index in `meta.driverAdapterError.cause.constraint` and in
+ * the message ("orders_refund_reference_key").
+ */
+function isRefundReferenceTaken(err: unknown): boolean {
+  if (typeof err !== "object" || err === null) return false;
+  const e = err as { code?: unknown; meta?: unknown; message?: unknown };
+  if (e.code !== "P2002") return false;
+  return /refund_?reference/i.test(`${JSON.stringify(e.meta ?? null)} ${String(e.message ?? "")}`);
+}
+
+export type CheckRefundResult =
+  { ok: true; windowEndsAt: Date | null } | { ok: false; reason: Exclude<RefundRefusal, "DUPLICATE_REFERENCE"> };
+
+/**
+ * Read-only check the refund dialog runs when it opens, before the admin sends money (US-43 security
+ * review M1, like checkPayout): the same rules as refundOrder (still `PAID`, return window open, no
+ * item approved, paid or in a payout request), without locking or changing anything. refundOrder
+ * checks everything again.
+ */
+export async function checkRefund(orderNumber: string, now = new Date()): Promise<CheckRefundResult> {
+  const order = await prisma.order.findUnique({
+    where: { orderNumber },
+    select: {
+      status: true,
+      merchantOrders: {
+        select: {
+          deliveredAt: true,
+          earning: { select: { status: true, payoutId: true, amountCentavos: true } },
+          commission: { select: { status: true, payoutId: true, amountCentavos: true } },
+        },
+      },
+    },
+  });
+  if (!order) return { ok: false, reason: "NOT_FOUND" };
+  if (order.status !== "PAID") return { ok: false, reason: "NOT_PAID" };
+  const items = order.merchantOrders.flatMap((mo) =>
+    [mo.earning, mo.commission].filter((item): item is RefundItem => item !== null),
+  );
+  const effect = refundEffect(items);
+  const { returnWindowDays } = await prisma.setting.findUniqueOrThrow({
+    where: { id: 1 },
+    select: { returnWindowDays: true },
+  });
+  const deliveredAts = order.merchantOrders.map((mo) => mo.deliveredAt);
+  if (effect.released || isReturnWindowClosed(deliveredAts, returnWindowDays, now)) {
+    return { ok: false, reason: "RETURN_WINDOW_CLOSED" };
+  }
+  if (effect.blocked) return { ok: false, reason: "IN_PAYOUT_REQUEST" };
+  return { ok: true, windowEndsAt: returnWindowEnd(deliveredAts, returnWindowDays) };
+}
 
 class Refused extends Error {
   constructor(readonly reason: RefundRefusal) {
@@ -120,7 +176,8 @@ const toItem = (row: ItemRow): RefundItem => ({
  *    the window open. Refuse too if any item is in a `REQUESTED` payout. With the items locked, a payout request or "mark as paid"
  *    running at the same moment either finished first (seen here) or waits and then finds the items
  *    `REVERSED`, so it cannot slip past the check.
- * 3. Set the order (with the date) and every merchant order `REFUNDED`, with no status condition, so
+ * 3. Set the order `REFUNDED` with the date, the admin and the GCash refund reference (US-43; a
+ *    reference already used on another refund is refused by the unique index), and every merchant order `REFUNDED`, with no status condition, so
  *    a merchant's ship or deliver running at the same moment cannot win.
  * 4. Set every item not yet `PAID` to `REVERSED` with one updateMany each (an `APPROVED` item too).
  *    `PAID` ones stay and are returned for the warning. Stock is not put back.
@@ -129,11 +186,15 @@ const toItem = (row: ItemRow): RefundItem => ({
  * merchants a rare deadlock is possible (US-32 security review). Postgres aborts one side; the
  * refund is then retried once from the start, which is safe because nothing was saved.
  */
-export async function refundOrder(orderNumber: string, now?: Date): Promise<RefundResult> {
+export async function refundOrder(
+  orderNumber: string,
+  refund: { adminId: string; reference: string },
+  now?: Date,
+): Promise<RefundResult> {
   for (let attempt = 1; ; attempt++) {
     try {
       // Without a fixed time (tests), each attempt reads the clock after taking its locks.
-      return await refundOnce(orderNumber, now);
+      return await refundOnce(orderNumber, refund, now);
     } catch (err) {
       if (attempt >= REFUND_ATTEMPTS || !isDeadlock(err)) throw err;
       console.warn(JSON.stringify({ event: "order.refund_deadlock_retry", orderNumber, attempt }));
@@ -152,7 +213,11 @@ function isDeadlock(err: unknown): boolean {
   return e.cause !== undefined && e.cause !== err && isDeadlock(e.cause);
 }
 
-async function refundOnce(orderNumber: string, fixedNow: Date | undefined): Promise<RefundResult> {
+async function refundOnce(
+  orderNumber: string,
+  refund: { adminId: string; reference: string },
+  fixedNow: Date | undefined,
+): Promise<RefundResult> {
   try {
     return await prisma.$transaction(
       async (tx) => {
@@ -187,7 +252,22 @@ async function refundOnce(orderNumber: string, fixedNow: Date | undefined): Prom
         }
         if (effect.blocked) throw new Refused("IN_PAYOUT_REQUEST");
 
-        await tx.order.update({ where: { id: order.id }, data: { status: "REFUNDED", refundedAt: now } });
+        // One GCash transfer is one payout or one refund, never both (US-43 security review L2).
+        const usedByPayout = await tx.payout.findFirst({
+          where: { reference: refund.reference },
+          select: { id: true },
+        });
+        if (usedByPayout) throw new Refused("DUPLICATE_REFERENCE");
+        // US-43: who refunded it and the GCash reference of the money returned (unique).
+        await tx.order.update({
+          where: { id: order.id },
+          data: {
+            status: "REFUNDED",
+            refundedAt: now,
+            refundedById: refund.adminId,
+            refundReference: refund.reference,
+          },
+        });
         await tx.merchantOrder.updateMany({ where: { orderId: order.id }, data: { status: "REFUNDED" } });
         const unpaid = { merchantOrder: { orderId: order.id }, status: { not: "PAID" as const } };
         const reversedEarnings = await tx.merchantEarning.updateMany({ where: unpaid, data: { status: "REVERSED" } });
@@ -206,6 +286,8 @@ async function refundOnce(orderNumber: string, fixedNow: Date | undefined): Prom
     );
   } catch (err) {
     if (err instanceof Refused) return { ok: false, reason: err.reason };
+    // The reference is already saved on another refund: one transfer settles one refund (US-43).
+    if (isRefundReferenceTaken(err)) return { ok: false, reason: "DUPLICATE_REFERENCE" };
     throw err;
   }
 }

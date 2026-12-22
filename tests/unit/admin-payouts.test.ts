@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   merchantEarning: { aggregate: vi.fn(), updateMany: vi.fn() },
   commission: { aggregate: vi.fn(), updateMany: vi.fn() },
   payout: { update: vi.fn(), findMany: vi.fn() },
+  order: { findFirst: vi.fn() },
   requireAdmin: vi.fn(),
   revalidatePath: vi.fn(),
 }));
@@ -21,6 +22,7 @@ vi.mock("@/lib/db", () => {
     merchantEarning: mocks.merchantEarning,
     commission: mocks.commission,
     payout: mocks.payout,
+    order: mocks.order,
   };
   return { prisma: { ...client, $transaction: (fn: (tx: typeof client) => unknown) => fn(client) } };
 });
@@ -58,6 +60,7 @@ beforeEach(() => {
   vi.spyOn(console, "info").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
   payoutRows = [merchantPayout];
+  mocks.order.findFirst.mockResolvedValue(null);
   profileRows = [{ status: "APPROVED" }];
   mocks.queryRaw.mockImplementation(async (strings: TemplateStringsArray) =>
     strings.join("?").includes("FROM payouts") ? payoutRows : profileRows,
@@ -149,6 +152,13 @@ describe("markPayoutPaid (US-31)", () => {
     mocks.merchantEarning.aggregate.mockResolvedValue(totals(null, 0));
     payoutRows = [{ ...merchantPayout, amount_centavos: 0 }];
     expect(await markPayoutPaid(P1, "REF123", NOW)).toEqual({ ok: false, reason: "AMOUNT_CHANGED" });
+  });
+
+  it("refuses a reference already saved on a refund, before saving (US-43 security review L2)", async () => {
+    mocks.order.findFirst.mockResolvedValue({ id: "o-1" });
+    expect(await markPayoutPaid(P1, "REF123", NOW)).toEqual({ ok: false, reason: "DUPLICATE_REFERENCE" });
+    expect(mocks.order.findFirst).toHaveBeenCalledWith({ where: { refundReference: "REF123" }, select: { id: true } });
+    expect(mocks.payout.update).not.toHaveBeenCalled();
   });
 
   it("refuses a reference already saved on another payout (unique index)", async () => {
@@ -262,7 +272,7 @@ describe("markPaidAction (US-31)", () => {
     mocks.payout.update.mockRejectedValue(Object.assign(new Error("unique"), { code: "P2002" }));
     const state = await markPaidAction(undefined, form({ payoutId: P1, reference: "REF123" }));
     expect(state).toEqual({
-      referenceError: "This reference is already saved on another payout. Check the GCash receipt.",
+      referenceError: "This reference is already saved on another payout or a refund. Check the GCash receipt.",
       reference: "REF123",
     });
   });

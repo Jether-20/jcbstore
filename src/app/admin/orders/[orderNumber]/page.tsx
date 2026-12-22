@@ -34,7 +34,15 @@ export default async function AdminOrderPage(props: PageProps<"/admin/orders/[or
     `Placed ${formatDateTime(order.createdAt)}`,
     order.paidAt && `Paid ${formatDateTime(order.paidAt)}`,
     order.cancelledAt && `Cancelled ${formatDateTime(order.cancelledAt)}`,
-    order.refundedAt && `Refunded ${formatDateTime(order.refundedAt)}`,
+    order.refundedAt &&
+      [
+        `Refunded ${formatDateTime(order.refundedAt)}`,
+        // US-43: orders refunded before it have neither.
+        order.refundedBy && `by ${order.refundedBy.name || order.refundedBy.email}`,
+        order.refundReference && `· GCash reference ${order.refundReference}`,
+      ]
+        .filter(Boolean)
+        .join(" "),
   ].filter(Boolean) as string[];
 
   const payoutItems = order.merchantOrders.flatMap((mo) =>
@@ -80,8 +88,6 @@ export default async function AdminOrderPage(props: PageProps<"/admin/orders/[or
               orderNumber={order.orderNumber}
               total={formatPeso(order.totalCentavos)}
               paidOut={paidOut}
-              blocked={refund.blocked}
-              windowEnds={windowEnd && formatDateTime(windowEnd)}
             />
           )}
         </div>

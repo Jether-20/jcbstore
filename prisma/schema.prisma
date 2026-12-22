@@ -46,6 +46,7 @@ model User {
   /// Affiliate applications this admin approved, rejected, suspended or reactivated (US-21).
   reviewedAffiliates AffiliateProfile[] @relation("AffiliateReviewer")
   cancelledPayouts   Payout[]           @relation("PayoutCanceller")
+  refundedOrders     Order[]            @relation("OrderRefunder")
 
   @@map("user")
 }
@@ -344,6 +345,11 @@ model Order {
   paidAt             DateTime?         @map("paid_at") @db.Timestamptz
   cancelledAt        DateTime?         @map("cancelled_at") @db.Timestamptz
   refundedAt         DateTime?         @map("refunded_at") @db.Timestamptz
+  /// US-43: the admin who refunded the order and the GCash reference of the money returned to the
+  /// buyer. Unique, so one transfer cannot settle two refunds. Empty on orders refunded before US-43.
+  refundedById       String?           @map("refunded_by_id") @db.Uuid
+  refundedBy         User?             @relation("OrderRefunder", fields: [refundedById], references: [id], onDelete: SetNull)
+  refundReference    String?           @unique @map("refund_reference")
   createdAt          DateTime          @default(now()) @map("created_at") @db.Timestamptz
   updatedAt          DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
   merchantOrders     MerchantOrder[]

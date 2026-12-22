@@ -116,7 +116,8 @@ If the sprint runs late, the Should stories (US-35, 36, 37, 38, 39) move to Spri
 - Code review fixed: stacked cards on mobile, a loading skeleton, "Clear search" on no match, store link only for products the store shows, dialog text for a product its merchant already hid, the dialog stays open while saving, badge statuses, a stricter stock check in the e2e test.
 - Done: US-34 admin products (PR #80), production deployed (both migrations applied). 11 of 14 items done (TS-16 and 10 of 13 stories), 27 of 33 points; every Must story is done.
 - Product Owner decision (Dec 22): the return window is 24 hours after delivery, and no refund after it, with no exception. The merchant carries a refund (the earning is reversed), never the platform. Added US-44 (Must, 2 pts), built before US-36 because it removes the "paid out on refunded orders" case from the US-36 totals. Now 11 of 15 items, 27 of 35 points.
-- In progress: US-44 on `feat/us-44-return-window`
+- Done: US-44 24-hour return window (PR #81), production deployed (migration applied). 12 of 15 items, 29 of 35 points.
+- In progress: US-36 admin dashboard totals on `feat/us-36-admin-dashboard` (system design v1.38): sales, fees and paid orders from `PAID` orders only, approved members, owed, open payout requests; no platform-loss figure after US-44.
 
 **December 22: security review of US-44.** No Critical or High findings. Only an admin can refund, the input is strict, the time and the setting come from the server, and the window is checked again inside the refund transaction. Reading `deliveredAt` without a lock is safe: it only goes from empty to now, so a delivery saved meanwhile can only keep the window open.
 

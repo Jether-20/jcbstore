@@ -324,3 +324,33 @@ export async function disconnect() {
   pool = undefined;
   await current?.end();
 }
+
+/**
+ * The admin dashboard totals computed in SQL (US-36), to check the page against: sales, fees and
+ * paid orders from `PAID` orders only, approved members, approved unpaid money, open payouts.
+ */
+export async function adminTotals() {
+  const { rows } = await db().query<Record<string, string>>(
+    `SELECT
+       (SELECT COALESCE(SUM(total_centavos), 0) FROM orders WHERE status = 'PAID') AS sales,
+       (SELECT COUNT(*) FROM orders WHERE status = 'PAID') AS paid_orders,
+       (SELECT COALESCE(SUM(i.platform_fee_centavos), 0) FROM order_items i
+          JOIN merchant_orders mo ON mo.id = i.merchant_order_id
+          JOIN orders o ON o.id = mo.order_id WHERE o.status = 'PAID') AS fees,
+       (SELECT COUNT(*) FROM merchant_profiles WHERE status = 'APPROVED') AS merchants,
+       (SELECT COUNT(*) FROM affiliate_profiles WHERE status = 'APPROVED') AS affiliates,
+       (SELECT COALESCE(SUM(amount_centavos), 0) FROM merchant_earnings WHERE status = 'APPROVED')
+         + (SELECT COALESCE(SUM(amount_centavos), 0) FROM commissions WHERE status = 'APPROVED') AS owed,
+       (SELECT COUNT(*) FROM payouts WHERE status = 'REQUESTED') AS open_payouts`,
+  );
+  const r = rows[0];
+  return {
+    sales: Number(r.sales),
+    paidOrders: Number(r.paid_orders),
+    fees: Number(r.fees),
+    merchants: Number(r.merchants),
+    affiliates: Number(r.affiliates),
+    owed: Number(r.owed),
+    openPayouts: Number(r.open_payouts),
+  };
+}

@@ -101,7 +101,7 @@ test.describe("logged-in users", () => {
     try {
       await setRole(email, "ADMIN");
       await page.goto("/admin");
-      await expect(page.getByRole("heading", { name: "Admin", level: 1 })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Dashboard", level: 1 })).toBeVisible();
     } finally {
       // Never leave a test account (known password) as ADMIN, even when the test fails.
       await setRole(email, "CUSTOMER");

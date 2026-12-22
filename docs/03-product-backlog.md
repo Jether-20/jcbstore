@@ -515,6 +515,7 @@
 | US-41 | Flag paid orders with no stock for refund                                              | FR-ORD-11                    | S   | 2   |
 | US-42 | Admin cancels a stuck payout request                                                   | FR-ADM-08                    | S   | 2   |
 | US-43 | Refund records the admin and the GCash refund reference                                | FR-ADM-06                    | S   | 2   |
+| US-45 | Buyer confirms receipt to start the return window                                      | BR-11                        | C   | 3   |
 
 **US-42** (from the US-31 security review): a payout that cannot be paid (payee suspended, items changed) stays `REQUESTED`, which blocks a new request and, under the US-32 rule, refunds of its orders. The admin cancels it after a confirm: in one transaction lock the payout, release its `APPROVED` items (`payoutId = null`) and cancel the request, with an audit log line.
 

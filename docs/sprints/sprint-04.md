@@ -122,9 +122,9 @@ If the sprint runs late, the Should stories (US-35, 36, 37, 38, 39) move to Spri
 
 - Low, fixed: the refund timed the window when the admin clicked, before waiting on locks, so an approval with a later clock could slip in first (the approved item was then reversed, so no money was lost). The window is now timed after the item locks, fresh on a retry, and a refund also refuses any order with an `APPROVED` or `PAID` item, which holds through the row locks.
 - Low, fixed: comments that said "a refundable order never has an approved item" without that guard.
-- Medium, open for the Product Owner: a merchant who marks an order delivered without sending it (allowed 24 hours after "shipped") closes the window too, and the buyer then has no refund in the app, although nothing was approved yet. The approval list flags it as a fast delivery, so the admin can hold back approval.
-- Medium, open for the Product Owner: on an order with several merchants the first delivery closes the window for the whole order, so the buyer cannot be refunded if another merchant never ships (there is no partial refund).
-- Low, deploy note: on merge every paid order delivered more than 24 hours ago stops being refundable, and pending items delivered 1–7 days ago become approvable at once. Previews migrate their own Neon branch, not production. A revert of the code must also put the setting back to 7.
+- Medium, accepted by the Product Owner: a merchant who marks an order delivered without sending it (allowed 24 hours after "shipped") closes the window too, and the buyer then has no refund in the app, although nothing was approved yet. The approval list flags it as a fast delivery, so the admin can hold back approval. Later: US-45 (Sprint 5), the buyer confirms receipt.
+- Medium, accepted by the Product Owner: on an order with several merchants the first delivery closes the window for the whole order, so the buyer cannot be refunded if another merchant never ships (there is no partial refund).
+- Low, deploy note: on merge every paid order delivered more than 24 hours ago stops being refundable, and pending items delivered 1–7 days ago become approvable at once. Previews migrate their own Neon branch, not production. A revert of the code must also put the setting back to 7. The Product Owner confirmed no refund is waiting on production.
 - Next: US-36 admin dashboard totals, then US-37 and US-38 (security review before merge)
 - Blocked: —
 - Stopped at: about 2:15 AM

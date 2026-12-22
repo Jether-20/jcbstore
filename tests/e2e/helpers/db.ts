@@ -309,6 +309,15 @@ export async function storeName(email: string): Promise<string> {
   return rows[0].store_name;
 }
 
+/** The store slug of a merchant (US-37). */
+export async function storeSlug(email: string): Promise<string> {
+  const { rows } = await db().query<{ slug: string }>(
+    `SELECT m.slug FROM merchant_profiles m JOIN "user" u ON u.id = m.user_id WHERE u.email = $1`,
+    [email],
+  );
+  return rows[0].slug;
+}
+
 /** Stored payment events for a checkout (US-16). */
 export async function webhookEvents(checkoutId: string) {
   const { rows } = await db().query<{ id: string; type: string; status: string }>(

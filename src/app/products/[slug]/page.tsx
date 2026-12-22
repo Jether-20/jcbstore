@@ -5,7 +5,7 @@ import { ChevronRight } from "lucide-react";
 import { getProductBySlug } from "@/lib/products";
 import { formatPeso } from "@/server/domain/money";
 import { maxQuantity } from "@/server/domain/cart-quantity";
-import { productsHref } from "@/server/domain/product-list";
+import { productsHref, storeHref } from "@/server/domain/product-list";
 import { StatusBadge } from "@/components/StatusBadge";
 import { ProductGallery } from "./ProductGallery";
 import { AddToCartForm } from "./AddToCartForm";
@@ -52,8 +52,12 @@ export default async function ProductPage(props: PageProps<"/products/[slug]">) 
         <div className="space-y-6">
           <div className="space-y-2">
             <h1 className="text-4xl font-semibold break-words text-neutral-900">{product.name}</h1>
-            {/* The store page comes with US-37. */}
-            <p className="text-neutral-600">by {product.merchant.storeName}</p>
+            <p className="text-neutral-600">
+              by{" "}
+              <Link href={storeHref(product.merchant.slug)} className="font-medium text-primary-700 hover:underline">
+                {product.merchant.storeName}
+              </Link>
+            </p>
           </div>
 
           <div className="space-y-2">

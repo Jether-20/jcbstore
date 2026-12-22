@@ -38,7 +38,10 @@ test("the store shows the seeded products with images, peso prices and stores", 
   await page.goto("/products/woven-abaca-bag");
   await expect(page.getByRole("heading", { name: "Woven Abaca Bag" })).toBeVisible();
   await expect(page.getByText("₱1,250.00")).toBeVisible();
-  await expect(page.getByText("Sold by Lakad Lifestyle")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Lakad Lifestyle", exact: true })).toHaveAttribute(
+    "href",
+    "/store/lakad-lifestyle",
+  );
 });
 
 const APPROVED = [

@@ -87,6 +87,37 @@ export function listProductPage(
   });
 }
 
+// ---------------------------------------------------------------- store page (US-37)
+
+/** A public store: only what `/store/[slug]` shows. Never the contact or GCash number. */
+export type PublicStore = { id: string; storeName: string; slug: string; description: string };
+
+/** An APPROVED store by slug, or undefined: pending, rejected, suspended and unknown stores are "not found". */
+export async function getStoreBySlug(slug: string): Promise<PublicStore | undefined> {
+  return (
+    (await prisma.merchantProfile.findFirst({
+      where: { slug, status: "APPROVED" },
+      select: { id: true, storeName: true, slug: true, description: true },
+    })) ?? undefined
+  );
+}
+
+/** How many visible products this store has. */
+export function countStoreProducts(merchantId: string): Promise<number> {
+  return prisma.product.count({ where: { ...visibleProduct, merchantId } });
+}
+
+/** One page of this store's visible products, newest first. */
+export function listStoreProductPage(merchantId: string, page: number, perPage: number): Promise<Product[]> {
+  return prisma.product.findMany({
+    where: { ...visibleProduct, merchantId },
+    include: withRelations,
+    orderBy: [...ORDER_BY.newest],
+    skip: (page - 1) * perPage,
+    take: perPage,
+  });
+}
+
 // ---------------------------------------------------------------- smart search (US-11b)
 
 /**

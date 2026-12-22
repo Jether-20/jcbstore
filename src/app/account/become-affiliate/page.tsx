@@ -6,6 +6,7 @@ import { requireUser } from "@/server/auth/session";
 import { getSettings } from "@/lib/settings";
 import { listProducts } from "@/lib/products";
 import { formatDate, formatPercent } from "@/lib/format";
+import { formatReturnWindow } from "@/server/domain/earnings";
 import { formatPeso } from "@/server/domain/money";
 import { formatPhMobile } from "@/server/domain/phone";
 import { affiliateApplyState, commissionRanges, type AffiliateApplyState } from "@/server/domain/affiliate";
@@ -186,8 +187,8 @@ export default async function BecomeAffiliatePage() {
               <li>A percentage of each product sold through your link.</li>
               <li>Attribution lasts {settings.attributionDays} days after a click; the last link clicked wins.</li>
               <li>
-                Commissions are approved when the order is delivered and its {settings.returnWindowDays}-day return
-                window ends, then paid out (minimum {formatPeso(settings.minPayoutCentavos)}).
+                Commissions are approved {formatReturnWindow(settings.returnWindowDays)} after the order is delivered,
+                when its return window ends, then paid out (minimum {formatPeso(settings.minPayoutCentavos)}).
               </li>
               <li>Shoppers pay the same price whether or not they use a link.</li>
             </ul>

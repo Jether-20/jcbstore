@@ -1,7 +1,7 @@
 // Earning and commission approval (US-29, docs/04 4.4). Pure rules: no database.
 
 const HOUR_MS = 60 * 60 * 1000;
-const DAY_MS = 24 * HOUR_MS;
+export const DAY_MS = 24 * HOUR_MS;
 
 /**
  * Only merchant orders delivered at or before this moment have left the return window: an item is
@@ -9,6 +9,11 @@ const DAY_MS = 24 * HOUR_MS;
  */
 export function returnWindowCutoff(returnWindowDays: number, now = new Date()): Date {
   return new Date(now.getTime() - returnWindowDays * DAY_MS);
+}
+
+/** The return window as people read it (US-44): "24 hours" for one day, else "N days". */
+export function formatReturnWindow(returnWindowDays: number): string {
+  return returnWindowDays === 1 ? "24 hours" : `${returnWindowDays} days`;
 }
 
 /**

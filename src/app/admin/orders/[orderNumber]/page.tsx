@@ -6,7 +6,8 @@ import { formatDateTime } from "@/lib/format";
 import { requireAdmin } from "@/server/auth/session";
 import { formatPeso } from "@/server/domain/money";
 import { formatPhMobile } from "@/server/domain/phone";
-import { refundEffect, type RefundItem } from "@/server/domain/refund";
+import { getSettings } from "@/lib/settings";
+import { isReturnWindowClosed, refundEffect, returnWindowEnd, type RefundItem } from "@/server/domain/refund";
 import { getAdminOrder } from "@/server/services/admin-orders";
 import { StatusBadge } from "@/components/StatusBadge";
 import { MarkDeliveredButton } from "./MarkDeliveredButton";
@@ -20,12 +21,13 @@ export async function generateMetadata(props: PageProps<"/admin/orders/[orderNum
 /**
  * Any order for the admin (US-39, FR-ADM-06, 09): customer, referral, each merchant order with its
  * dates, items and money split. A shipped merchant order can be marked delivered here, and a paid
- * order refunded (US-32), with a warning for money already paid out.
+ * order refunded (US-32), with a warning for money already paid out, until its return window
+ * ends (US-44).
  */
 export default async function AdminOrderPage(props: PageProps<"/admin/orders/[orderNumber]">) {
   await requireAdmin("/admin/orders");
   const { orderNumber } = await props.params;
-  const order = await getAdminOrder(orderNumber);
+  const [order, { returnWindowDays }] = await Promise.all([getAdminOrder(orderNumber), getSettings()]);
   if (!order) notFound();
 
   const dates = [
@@ -40,6 +42,10 @@ export default async function AdminOrderPage(props: PageProps<"/admin/orders/[or
   );
   const refund = refundEffect(payoutItems);
   const paidOut = refund.paidItems > 0 ? formatPeso(refund.paidCentavos) : null;
+  // US-44: no refund once the return window has passed; the server checks the same rule again.
+  const deliveredAts = order.merchantOrders.map((mo) => mo.deliveredAt);
+  const windowEnd = returnWindowEnd(deliveredAts, returnWindowDays);
+  const windowClosed = refund.released || isReturnWindowClosed(deliveredAts, returnWindowDays, new Date());
 
   return (
     <div className="space-y-6">
@@ -64,12 +70,18 @@ export default async function AdminOrderPage(props: PageProps<"/admin/orders/[or
         </div>
         <div className="flex items-center gap-3">
           <StatusBadge status={order.status} />
-          {order.status === "PAID" && (
+          {order.status === "PAID" && windowClosed && (
+            <p className="text-sm text-neutral-600">
+              {windowEnd ? `Return window ended ${formatDateTime(windowEnd)}.` : "Return window ended."} No refund.
+            </p>
+          )}
+          {order.status === "PAID" && !windowClosed && (
             <RefundOrderButton
               orderNumber={order.orderNumber}
               total={formatPeso(order.totalCentavos)}
               paidOut={paidOut}
               blocked={refund.blocked}
+              windowEnds={windowEnd && formatDateTime(windowEnd)}
             />
           )}
         </div>

@@ -3,7 +3,7 @@
 |             |                                                              |
 | ----------- | ------------------------------------------------------------ |
 | **Project** | jcbstore — Multi-Merchant Marketplace with Affiliate Program |
-| **Version** | 1.4                                                          |
+| **Version** | 1.5                                                          |
 | **Date**    | December 8, 2026                                             |
 | **Author**  | Jether Bagor                                                 |
 | **Related** | `01-project-charter.md` (v1.1)                               |
@@ -34,7 +34,7 @@ jcbstore is a general online marketplace where approved merchants sell products,
 | Referral code / link | A unique affiliate code (e.g. `MARIA01`) / a store URL with `?ref=CODE`                             |
 | Attribution          | Linking an order to the affiliate who referred it                                                   |
 | Attribution window   | How long a referral stays valid after a click (30 days)                                             |
-| Return window        | Days after delivery before earnings can be approved (7 days)                                        |
+| Return window        | Time after delivery to refund an order; then earnings can be approved (24 hours)                    |
 | Webhook              | A signed server-to-server message from the payment provider confirming a payment (simulated GCash)  |
 | Centavos             | Money stored as whole numbers (₱1.00 = 100)                                                         |
 
@@ -189,7 +189,7 @@ A user account has a base role (`CUSTOMER` or `ADMIN`). Merchant and Affiliate a
 | FR-ADM-03 | Admin can create, edit, and list categories.                                                       | M        |
 | FR-ADM-04 | Admin can view all products and deactivate any product.                                            | M        |
 | FR-ADM-05 | Admin can set the platform fee rate, default commission rate, and min/max commission rates.        | M        |
-| FR-ADM-06 | Admin can view all orders and refund a paid order (full order only).                               | M        |
+| FR-ADM-06 | Admin can view all orders and refund a paid order (full order only) within the return window.      | M        |
 | FR-ADM-07 | Admin can approve earnings and commissions past the return window.                                 | M        |
 | FR-ADM-08 | Admin can view merchant and affiliate payout requests and mark them as paid.                       | M        |
 | FR-ADM-09 | Admin can mark a merchant order as delivered if the merchant does not.                             | S        |
@@ -199,20 +199,20 @@ A user account has a base role (`CUSTOMER` or `ADMIN`). Merchant and Affiliate a
 
 ## 4. Business Rules
 
-| ID    | Rule                                                                                                                                                                                                   |
-| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| BR-01 | **Single-tier affiliates only.** Commissions come only from sales made through an affiliate's own link. No downlines, levels, sign-up fees, or recruitment rewards.                                    |
-| BR-02 | **No self-referral.** No commission if the buyer is the referring affiliate.                                                                                                                           |
-| BR-03 | **No self-purchase.** A merchant cannot buy their own products.                                                                                                                                        |
-| BR-04 | **Last click wins.** The most recent valid referral within 30 days gets the credit.                                                                                                                    |
-| BR-05 | **Merchant pays the commission.** The affiliate commission and platform fee are deducted from the merchant's item total.                                                                               |
-| BR-06 | **Payment confirmed by webhook only.** An order is never marked paid from the browser. The webhook signature must be verified.                                                                         |
-| BR-07 | **Server-side money.** All prices, totals, fees, earnings, and commissions are calculated on the server.                                                                                               |
-| BR-08 | **Integer money.** All amounts are stored in centavos. Fees and commissions are rounded down to the nearest centavo; any remainder goes to the merchant.                                               |
-| BR-09 | **Locked values.** Item prices, platform fee rate, and commission rate are saved at time of payment and do not change later.                                                                           |
-| BR-10 | **Only approved profiles act.** Referral codes of non-approved affiliates are ignored. Products of non-approved merchants are hidden.                                                                  |
-| BR-11 | **Full refunds only** in v1.0. Already `PAID` earnings or commissions are not reversed automatically.                                                                                                  |
-| BR-12 | **Default values.** Platform fee 5%; default commission 10%; commission range 5–30%; attribution window 30 days; return window 7 days after delivery; minimum payout ₱500. Admin can change the rates. |
+| ID    | Rule                                                                                                                                                                                                                                                      |
+| ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| BR-01 | **Single-tier affiliates only.** Commissions come only from sales made through an affiliate's own link. No downlines, levels, sign-up fees, or recruitment rewards.                                                                                       |
+| BR-02 | **No self-referral.** No commission if the buyer is the referring affiliate.                                                                                                                                                                              |
+| BR-03 | **No self-purchase.** A merchant cannot buy their own products.                                                                                                                                                                                           |
+| BR-04 | **Last click wins.** The most recent valid referral within 30 days gets the credit.                                                                                                                                                                       |
+| BR-05 | **Merchant pays the commission.** The affiliate commission and platform fee are deducted from the merchant's item total.                                                                                                                                  |
+| BR-06 | **Payment confirmed by webhook only.** An order is never marked paid from the browser. The webhook signature must be verified.                                                                                                                            |
+| BR-07 | **Server-side money.** All prices, totals, fees, earnings, and commissions are calculated on the server.                                                                                                                                                  |
+| BR-08 | **Integer money.** All amounts are stored in centavos. Fees and commissions are rounded down to the nearest centavo; any remainder goes to the merchant.                                                                                                  |
+| BR-09 | **Locked values.** Item prices, platform fee rate, and commission rate are saved at time of payment and do not change later.                                                                                                                              |
+| BR-10 | **Only approved profiles act.** Referral codes of non-approved affiliates are ignored. Products of non-approved merchants are hidden.                                                                                                                     |
+| BR-11 | **Full refunds only** in v1.0, and only until the return window ends (24 hours after delivery); no exception after that. The merchant carries a refund: their earning is reversed. Already `PAID` earnings or commissions are not reversed automatically. |
+| BR-12 | **Default values.** Platform fee 5%; default commission 10%; commission range 5–30%; attribution window 30 days; return window 24 hours after delivery; minimum payout ₱500. Admin can change the rates.                                                  |
 
 ---
 
@@ -308,3 +308,4 @@ Each user story in `03-product-backlog.md` must reference at least one FR or NFR
 | 1.2     | Dec 11, 2026 | Added NFR-SEC-09 login lock                                                                                                                                                        | Product Owner decision during US-02                                                               |
 | 1.3     | Dec 12, 2026 | Added FR-AUTH-08 personal information and FR-AUTH-09 profile picture; NFR-SEC-08 covers personal information                                                                       | Product Owner decision after US-03                                                                |
 | 1.4     | Dec 16, 2026 | FR-ORD-04/05, NFR-SEC-04/06 and external interfaces: simulated GCash instead of PayMongo test mode                                                                                 | Product Owner decision before US-15: an unactivated PayMongo account is deactivated after 30 days |
+| 1.5     | Dec 22, 2026 | Return window 24 hours instead of 7 days (BR-12, glossary); refunds only within it (BR-11, FR-ADM-06)                                                                              | Product Owner decision: the merchant, not the platform, carries a refund                          |

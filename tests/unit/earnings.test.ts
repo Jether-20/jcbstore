@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isFastDelivery, returnWindowCutoff } from "@/server/domain/earnings";
+import { formatReturnWindow, isFastDelivery, returnWindowCutoff } from "@/server/domain/earnings";
 
 // US-29: return window and fast-delivery rules.
 const at = (iso: string) => new Date(iso);
@@ -8,6 +8,13 @@ describe("returnWindowCutoff (US-29)", () => {
   it("is exactly returnWindowDays before now", () => {
     expect(returnWindowCutoff(7, at("2026-12-19T03:00:00Z"))).toEqual(at("2026-12-12T03:00:00Z"));
     expect(returnWindowCutoff(0, at("2026-12-19T03:00:00Z"))).toEqual(at("2026-12-19T03:00:00Z"));
+  });
+});
+
+describe("formatReturnWindow (US-44)", () => {
+  it("reads one day as 24 hours, and more as days", () => {
+    expect(formatReturnWindow(1)).toBe("24 hours");
+    expect(formatReturnWindow(7)).toBe("7 days");
   });
 });
 

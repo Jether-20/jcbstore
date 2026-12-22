@@ -7,23 +7,24 @@
 
 Stories in build order:
 
-| Story                                        | Title                                                 | Pts | Depends on   | Security review before merge |
-| -------------------------------------------- | ----------------------------------------------------- | --- | ------------ | ---------------------------- |
-| TS-16                                        | Payout table and links from earnings and commissions  | 2   | —            | —                            |
-| US-27                                        | Merchant views and updates own merchant orders        | 3   | —            | Yes (ownership)              |
-| US-39                                        | Admin marks a merchant order delivered (Should)       | 2   | US-27        | —                            |
-| US-29                                        | Earnings and commissions approved after return window | 3   | US-27        | Yes (money)                  |
-| US-33                                        | Admin settings: platform fee and commission rates     | 2   | —            | Yes (money)                  |
-| US-30                                        | Merchant and affiliate request payouts                | 3   | TS-16, US-29 | Yes (money)                  |
-| US-35                                        | Minimum payout ₱500 (Should)                          | 1   | US-30        | —                            |
-| US-31                                        | Admin marks payouts as paid                           | 3   | US-30        | Yes (money)                  |
-| US-32                                        | Admin refunds a full order                            | 3   | US-29        | Yes (money)                  |
-| US-28                                        | Merchant dashboard with sales and earnings            | 3   | US-27, US-29 | —                            |
-| US-34                                        | Admin views and deactivates any product               | 2   | —            | —                            |
-| US-36                                        | Admin dashboard totals (Should)                       | 3   | US-31, US-32 | —                            |
-| US-37                                        | Public merchant store page (Should)                   | 2   | —            | —                            |
-| US-38                                        | Merchant edits store profile (Should)                 | 1   | —            | Yes (user data)              |
-| **Committed points:** 33 (24 Must, 9 Should) |
+| Story                                                            | Title                                                    | Pts | Depends on   | Security review before merge |
+| ---------------------------------------------------------------- | -------------------------------------------------------- | --- | ------------ | ---------------------------- |
+| TS-16                                                            | Payout table and links from earnings and commissions     | 2   | —            | —                            |
+| US-27                                                            | Merchant views and updates own merchant orders           | 3   | —            | Yes (ownership)              |
+| US-39                                                            | Admin marks a merchant order delivered (Should)          | 2   | US-27        | —                            |
+| US-44                                                            | 24-hour return window; no refund after it (added Dec 22) | 2   | US-32        | Yes (money)                  |
+| US-29                                                            | Earnings and commissions approved after return window    | 3   | US-27        | Yes (money)                  |
+| US-33                                                            | Admin settings: platform fee and commission rates        | 2   | —            | Yes (money)                  |
+| US-30                                                            | Merchant and affiliate request payouts                   | 3   | TS-16, US-29 | Yes (money)                  |
+| US-35                                                            | Minimum payout ₱500 (Should)                             | 1   | US-30        | —                            |
+| US-31                                                            | Admin marks payouts as paid                              | 3   | US-30        | Yes (money)                  |
+| US-32                                                            | Admin refunds a full order                               | 3   | US-29        | Yes (money)                  |
+| US-28                                                            | Merchant dashboard with sales and earnings               | 3   | US-27, US-29 | —                            |
+| US-34                                                            | Admin views and deactivates any product                  | 2   | —            | —                            |
+| US-36                                                            | Admin dashboard totals (Should)                          | 3   | US-31, US-32 | —                            |
+| US-37                                                            | Public merchant store page (Should)                      | 2   | —            | —                            |
+| US-38                                                            | Merchant edits store profile (Should)                    | 1   | —            | Yes (user data)              |
+| **Committed points:** 35 (26 Must, 9 Should); US-44 added Dec 22 |
 
 If the sprint runs late, the Should stories (US-35, 36, 37, 38, 39) move to Sprint 5 first.
 
@@ -113,7 +114,20 @@ If the sprint runs late, the Should stories (US-35, 36, 37, 38, 39) move to Spri
 - Low, fixed: `%` and `_` in the admin search are searched as text.
 - Low, open: a `PENDING` order placed before a product was deactivated can still be paid, and the webhook then refuses it (money taken, order not paid). Already covered by the FAILED event; for US-41 (flag paid orders for refund).
 - Code review fixed: stacked cards on mobile, a loading skeleton, "Clear search" on no match, store link only for products the store shows, dialog text for a product its merchant already hid, the dialog stays open while saving, badge statuses, a stricter stock check in the e2e test.
+- Done: US-34 admin products (PR #80), production deployed (both migrations applied). 11 of 14 items done (TS-16 and 10 of 13 stories), 27 of 33 points; every Must story is done.
+- Product Owner decision (Dec 22): the return window is 24 hours after delivery, and no refund after it, with no exception. The merchant carries a refund (the earning is reversed), never the platform. Added US-44 (Must, 2 pts), built before US-36 because it removes the "paid out on refunded orders" case from the US-36 totals. Now 11 of 15 items, 27 of 35 points.
+- In progress: US-44 on `feat/us-44-return-window`
+
+**December 22: security review of US-44.** No Critical or High findings. Only an admin can refund, the input is strict, the time and the setting come from the server, and the window is checked again inside the refund transaction. Reading `deliveredAt` without a lock is safe: it only goes from empty to now, so a delivery saved meanwhile can only keep the window open.
+
+- Low, fixed: the refund timed the window when the admin clicked, before waiting on locks, so an approval with a later clock could slip in first (the approved item was then reversed, so no money was lost). The window is now timed after the item locks, fresh on a retry, and a refund also refuses any order with an `APPROVED` or `PAID` item, which holds through the row locks.
+- Low, fixed: comments that said "a refundable order never has an approved item" without that guard.
+- Medium, accepted by the Product Owner: a merchant who marks an order delivered without sending it (allowed 24 hours after "shipped") closes the window too, and the buyer then has no refund in the app, although nothing was approved yet. The approval list flags it as a fast delivery, so the admin can hold back approval. Later: US-45 (Sprint 5), the buyer confirms receipt.
+- Medium, accepted by the Product Owner: on an order with several merchants the first delivery closes the window for the whole order, so the buyer cannot be refunded if another merchant never ships (there is no partial refund).
+- Low, deploy note: on merge every paid order delivered more than 24 hours ago stops being refundable, and pending items delivered 1–7 days ago become approvable at once. Previews migrate their own Neon branch, not production. A revert of the code must also put the setting back to 7. The Product Owner confirmed no refund is waiting on production.
+- Next: US-36 admin dashboard totals, then US-37 and US-38 (security review before merge)
 - Blocked: —
+- Stopped at: about 2:15 AM
 
 **December 21: security review of US-32.** No Critical, High or Medium findings. Locking the items closes the gap of a payout request committing mid-refund; no path leaves an item `REVERSED` inside a `REQUESTED` payout, a reversed item is never paid, and a refunded order cannot be advanced or re-paid. Admin only, strict input, no amounts from the client.
 

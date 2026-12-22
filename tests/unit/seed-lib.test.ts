@@ -71,7 +71,7 @@ describe("seedSettings", () => {
         minCommissionBps: 500,
         maxCommissionBps: 3000,
         attributionDays: 30,
-        returnWindowDays: 7,
+        returnWindowDays: 1,
         minPayoutCentavos: 50000,
       },
     });

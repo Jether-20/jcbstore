@@ -5,7 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   queryRaw: vi.fn(),
   order: { update: vi.fn() },
-  merchantOrder: { updateMany: vi.fn() },
+  merchantOrder: { updateMany: vi.fn(), findMany: vi.fn() },
+  setting: { findUniqueOrThrow: vi.fn() },
   merchantEarning: { updateMany: vi.fn() },
   commission: { updateMany: vi.fn() },
   requireAdmin: vi.fn(),
@@ -17,6 +18,7 @@ vi.mock("@/lib/db", () => {
     $queryRaw: mocks.queryRaw,
     order: mocks.order,
     merchantOrder: mocks.merchantOrder,
+    setting: mocks.setting,
     merchantEarning: mocks.merchantEarning,
     commission: mocks.commission,
   };
@@ -51,7 +53,7 @@ beforeEach(() => {
   vi.spyOn(console, "info").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
   orderRows = [{ id: ORDER_ID, status: "PAID" }];
-  earningRows = [row("APPROVED", 80_000), row("PENDING", 20_000)];
+  earningRows = [row("PENDING", 80_000), row("PENDING", 20_000)];
   commissionRows = [row("PENDING", 5_000)];
   mocks.queryRaw.mockImplementation(async (strings: TemplateStringsArray) => {
     const sql = strings.join("?");
@@ -60,6 +62,12 @@ beforeEach(() => {
   });
   mocks.order.update.mockResolvedValue({});
   mocks.merchantOrder.updateMany.mockResolvedValue({ count: 2 });
+  // A 24-hour return window (US-44); one merchant order not delivered yet, one delivered an hour ago.
+  mocks.setting.findUniqueOrThrow.mockResolvedValue({ returnWindowDays: 1 });
+  mocks.merchantOrder.findMany.mockResolvedValue([
+    { deliveredAt: null },
+    { deliveredAt: new Date(NOW.getTime() - 60 * 60 * 1000) },
+  ]);
   mocks.merchantEarning.updateMany.mockResolvedValue({ count: 2 });
   mocks.commission.updateMany.mockResolvedValue({ count: 1 });
   mocks.requireAdmin.mockResolvedValue({ id: "admin-1" });
@@ -93,21 +101,25 @@ describe("refundOrder (US-32)", () => {
     });
   });
 
-  it("reverses every item that is not PAID, an APPROVED one too, with one updateMany each", async () => {
+  it("reverses every item that is not PAID with one updateMany each", async () => {
     await refundOrder(NUMBER, NOW);
     const where = { merchantOrder: { orderId: ORDER_ID }, status: { not: "PAID" } };
     expect(mocks.merchantEarning.updateMany).toHaveBeenCalledWith({ where, data: { status: "REVERSED" } });
     expect(mocks.commission.updateMany).toHaveBeenCalledWith({ where, data: { status: "REVERSED" } });
   });
 
-  it("keeps PAID items and returns them for the warning", async () => {
-    earningRows = [row("PAID", 80_000, "p-1"), row("PENDING", 20_000)];
-    commissionRows = [row("PAID", 5_000, "p-2")];
-    expect(await refundOrder(NUMBER, NOW)).toMatchObject({ ok: true, paidItems: 2, paidCentavos: 85_000 });
+  it("refuses an order with an APPROVED or PAID item, whatever the clock says (US-44 review L1)", async () => {
+    for (const items of [[row("APPROVED", 80_000)], [row("PAID", 80_000, "p-1")], [row("APPROVED", 5_000, "p-3")]]) {
+      earningRows = items;
+      expect(await refundOrder(NUMBER, NOW)).toEqual({ ok: false, reason: "RETURN_WINDOW_CLOSED" });
+    }
+    expect(mocks.order.update).not.toHaveBeenCalled();
+    expect(mocks.merchantEarning.updateMany).not.toHaveBeenCalled();
   });
 
   it("refuses while an item is in a REQUESTED payout and changes nothing", async () => {
-    commissionRows = [row("APPROVED", 5_000, "p-3")];
+    // Not reachable through the app since US-44 (a claimed item is APPROVED); kept as a second guard.
+    commissionRows = [row("PENDING", 5_000, "p-3")];
     expect(await refundOrder(NUMBER, NOW)).toEqual({ ok: false, reason: "IN_PAYOUT_REQUEST" });
     expect(mocks.order.update).not.toHaveBeenCalled();
     expect(mocks.merchantOrder.updateMany).not.toHaveBeenCalled();
@@ -122,6 +134,35 @@ describe("refundOrder (US-32)", () => {
       expect(mocks.queryRaw).toHaveBeenCalledTimes(1);
     }
     expect(mocks.order.update).not.toHaveBeenCalled();
+  });
+
+  it("refuses once a merchant order was delivered 24 hours ago or more, checked after the item locks (US-44)", async () => {
+    for (const hoursAgo of [24, 100]) {
+      mocks.queryRaw.mockClear();
+      mocks.merchantOrder.findMany.mockResolvedValue([
+        { deliveredAt: new Date(NOW.getTime() - 60 * 60 * 1000) },
+        { deliveredAt: new Date(NOW.getTime() - hoursAgo * 60 * 60 * 1000) },
+      ]);
+      expect(await refundOrder(NUMBER, NOW)).toEqual({ ok: false, reason: "RETURN_WINDOW_CLOSED" });
+      expect(mocks.queryRaw).toHaveBeenCalledTimes(3);
+    }
+    expect(mocks.merchantOrder.findMany).toHaveBeenCalledWith({
+      where: { orderId: ORDER_ID },
+      select: { deliveredAt: true },
+    });
+    expect(mocks.order.update).not.toHaveBeenCalled();
+    expect(mocks.merchantEarning.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("reads the return window setting inside the transaction (US-44)", async () => {
+    mocks.setting.findUniqueOrThrow.mockResolvedValue({ returnWindowDays: 7 });
+    mocks.merchantOrder.findMany.mockResolvedValue([{ deliveredAt: new Date(NOW.getTime() - 100 * 60 * 60 * 1000) }]);
+    expect(await refundOrder(NUMBER, NOW)).toMatchObject({ ok: true });
+  });
+
+  it("refunds an order with nothing delivered yet (US-44)", async () => {
+    mocks.merchantOrder.findMany.mockResolvedValue([{ deliveredAt: null }]);
+    expect(await refundOrder(NUMBER, NOW)).toMatchObject({ ok: true });
   });
 
   it("refuses an unknown order", async () => {
@@ -152,6 +193,11 @@ describe("refundOrder (US-32)", () => {
 });
 
 describe("refundOrderAction (US-32)", () => {
+  // The action refunds at the real time, so the delivery is an hour before now.
+  beforeEach(() => {
+    mocks.merchantOrder.findMany.mockResolvedValue([{ deliveredAt: new Date(Date.now() - 60 * 60 * 1000) }]);
+  });
+
   it("refunds the order, logs it and refreshes every affected page", async () => {
     expect(await refundOrderAction(undefined, form({ orderNumber: NUMBER }))).toEqual({
       ok: true,
@@ -162,13 +208,6 @@ describe("refundOrderAction (US-32)", () => {
     for (const path of ["/admin", "/merchant", "/affiliate", "/account/orders"]) {
       expect(mocks.revalidatePath).toHaveBeenCalledWith(path, "layout");
     }
-  });
-
-  it("warns about money already paid out", async () => {
-    earningRows = [row("PAID", 80_000, "p-1")];
-    commissionRows = [];
-    const result = await refundOrderAction(undefined, form({ orderNumber: NUMBER }));
-    expect(result?.warning).toBe("₱800.00 was already paid out to merchants or affiliates and was not reversed.");
   });
 
   it("checks the admin before anything else", async () => {
@@ -191,13 +230,21 @@ describe("refundOrderAction (US-32)", () => {
   });
 
   it("explains a refusal and logs it", async () => {
-    commissionRows = [row("APPROVED", 5_000, "p-3")];
+    commissionRows = [row("PENDING", 5_000, "p-3")];
     const result = await refundOrderAction(undefined, form({ orderNumber: NUMBER }));
     expect(result?.error).toMatch(/payout request/);
     const log = JSON.parse((console.info as unknown as { mock: { calls: string[][] } }).mock.calls[0][0]);
     expect(log).toMatchObject({ event: "order.refund_refused", reason: "IN_PAYOUT_REQUEST" });
     // Only the stale order page is refreshed, so it shows the blocked state.
     expect(mocks.revalidatePath.mock.calls).toEqual([[`/admin/orders/${NUMBER}`]]);
+  });
+
+  it("explains a closed return window (US-44)", async () => {
+    mocks.merchantOrder.findMany.mockResolvedValue([{ deliveredAt: new Date("2026-12-01T00:00:00Z") }]);
+    const result = await refundOrderAction(undefined, form({ orderNumber: NUMBER }));
+    expect(result).toEqual({ error: "The return window of this order has ended. It can no longer be refunded." });
+    const log = JSON.parse((console.info as unknown as { mock: { calls: string[][] } }).mock.calls[0][0]);
+    expect(log).toMatchObject({ event: "order.refund_refused", reason: "RETURN_WINDOW_CLOSED" });
   });
 
   it("reports an unexpected failure without details", async () => {

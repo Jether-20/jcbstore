@@ -42,7 +42,8 @@ If the sprint runs late, the Could stories (US-40, US-45) move out first, then t
 
 ### Dec 22
 
-- In progress: TS-07 on `test/ts-07-e2e-purchase`: `tests/e2e/purchase-journey.spec.ts`. A new customer registers, adds two products from two merchants, sees the cart grouped by store, pays with the simulated GCash, and the test checks the paid order, one `TO_SHIP` merchant order and one pending earning per store, the stock, the customer's order page, and that each merchant sees only their own part. The test makes its own two merchants and products. Before TS-07, `checkout.spec.ts` covered the two-store checkout but cancelled the payment.
+- Done: TS-07 (PR #86) on `test/ts-07-e2e-purchase`: `tests/e2e/purchase-journey.spec.ts`. A new customer registers, adds two products from two merchants, sees the cart grouped by store, pays with the simulated GCash, and the test checks the paid order, one `TO_SHIP` merchant order and one pending earning per store, the stock, the customer's order page, and that each merchant sees only their own part. The test makes its own two merchants and products. Before TS-07, `checkout.spec.ts` covered the two-store checkout but cancelled the payment.
+- In progress: TS-12a on `ci/ts-12a-prettier-e2e`: the CI `check` job also runs `format:check` (shadcn/ui files added to `.prettierignore`; `tsconfig.json` and one agent file formatted), and a new `e2e` job runs the whole Playwright suite against a Postgres 17 service after migrating and seeding (system design v1.41).
 
 ## Review
 

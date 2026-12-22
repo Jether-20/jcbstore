@@ -48,7 +48,15 @@ If the sprint runs late, the Could stories (US-40, US-45) move out first, then t
 
 ### Dec 23
 
-- In progress: US-42 on `feat/us-42-cancel-payout` (system design v1.42, migration `20261222160000_payout_cancel`): "Cancel" next to "Mark as paid" with a required reason the payee sees; one transaction locks the payout, releases its unpaid items and saves it `CANCELLED`; `/admin/payouts` lists the newest 20 cancelled requests. Security review before merge.
+- Done: US-42 (PR #88), production deployed (migration applied) (system design v1.42, migration `20261222160000_payout_cancel`): "Cancel" next to "Mark as paid" with a required reason the payee sees; one transaction locks the payout, releases its unpaid items and saves it `CANCELLED`; `/admin/payouts` lists the newest 20 cancelled requests. The register e2e fix merged too (PR #89); CI on `master` is green (check and e2e).
+- US-42 was merged before its security review (the Sprint 4 retro rule); the review ran right after.
+
+**December 23: security review of US-42 (after merge).** No Critical or High findings. Admin only, strict input, the amount and payee come from the locked row, an item can never be in two payouts, a `PAID` item is never released, and the migration is safe on existing rows.
+
+- Medium, fixed: "Mark as paid" on a request cancelled meanwhile said "already marked as paid", which could make an admin who already sent the money think a colleague recorded it while the items went back to the balance (a second payment later). It now says the request was cancelled, not to send money, and what to do if it was sent; the attempt is logged as `payout.mark_paid_after_cancel`. The cancel dialog asks the admin to make sure no one sent the amount.
+- Low, fixed: a cancel and a refund of one of its orders could deadlock (no data harm). The cancel now locks the items in id order first, like a refund.
+- Low, fixed: the reason is logged, so the dialog asks not to include phone or GCash numbers.
+- Low, accepted: `cancelledById` becomes null if that admin account is deleted (same as the merchant and affiliate reviewers); the log line keeps it.
 
 ## Review
 

@@ -55,7 +55,8 @@ function CancelForm({ payoutId, onDone }: { payoutId: string; onDone: () => void
           </p>
         ) : (
           <p id="cancel-reason-help" className="text-sm text-muted-foreground">
-            {CANCEL_REASON_MIN} to {CANCEL_REASON_MAX} characters. The payee sees it on their Payouts page.
+            {CANCEL_REASON_MIN} to {CANCEL_REASON_MAX} characters. The payee sees it on their Payouts page. Do not
+            include phone or GCash numbers.
           </p>
         )}
       </div>
@@ -93,8 +94,9 @@ export function CancelPayoutButton({ payoutId, payee, amount }: Props) {
           <DialogHeader>
             <DialogTitle>Cancel the {amount} payout request?</DialogTitle>
             <DialogDescription>
-              From <span className="font-medium text-foreground">{payee}</span>. Do not send any money. Its approved
-              items go back to their balance, and they can ask again. This cannot be undone.
+              From <span className="font-medium text-foreground">{payee}</span>. First make sure no admin has already
+              sent this amount in GCash. Its approved items go back to their balance, and they can ask again. This
+              cannot be undone.
             </DialogDescription>
           </DialogHeader>
           {/* Mounted only while open, so the form starts fresh each time. */}

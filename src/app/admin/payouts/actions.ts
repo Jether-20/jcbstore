@@ -39,6 +39,8 @@ const schema = z
 const ERRORS: Record<Extract<CheckPayoutResult, { ok: false }>["reason"], string> = {
   NOT_FOUND: "This payout request no longer exists. Refresh to see the current list.",
   ALREADY_PAID: "This payout was already marked as paid. Refresh to see the current list.",
+  CANCELLED:
+    "This request was cancelled by an admin. Do not send money. If you already sent it, keep the GCash receipt and contact the payee: its items are back in their balance.",
   PAYEE_NOT_APPROVED: "This merchant or affiliate is no longer approved. Check their account before paying.",
   AMOUNT_CHANGED: "The items in this payout changed (an order may have been refunded). Do not send this amount.",
 };
@@ -101,13 +103,21 @@ export async function markPaidAction(_prev: MarkPaidState, formData: FormData): 
             items: result.items,
             reference,
           }
-        : { event: "payout.mark_paid_refused", adminId: admin.id, payoutId, reason: result.reason, reference },
+        : {
+            // A payment attempt on a cancelled request is easy to find (US-42 security review M1).
+            event: result.reason === "CANCELLED" ? "payout.mark_paid_after_cancel" : "payout.mark_paid_refused",
+            adminId: admin.id,
+            payoutId,
+            reason: result.reason,
+            reference,
+          },
     ),
   );
   if (!result.ok) {
     // A reused reference is a typing problem: it stays in the dialog to be fixed.
     if (result.reason === "DUPLICATE_REFERENCE") return { referenceError: DUPLICATE_ERROR, reference: typed };
-    return { error: ERRORS[result.reason] + SENT_NOTE };
+    // The cancelled message already says what to do if the money was sent.
+    return { error: result.reason === "CANCELLED" ? ERRORS.CANCELLED : ERRORS[result.reason] + SENT_NOTE };
   }
 
   revalidatePath("/admin/payouts");

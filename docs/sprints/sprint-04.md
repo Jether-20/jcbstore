@@ -113,7 +113,10 @@ If the sprint runs late, the Should stories (US-35, 36, 37, 38, 39) move to Spri
 - Low, fixed: `%` and `_` in the admin search are searched as text.
 - Low, open: a `PENDING` order placed before a product was deactivated can still be paid, and the webhook then refuses it (money taken, order not paid). Already covered by the FAILED event; for US-41 (flag paid orders for refund).
 - Code review fixed: stacked cards on mobile, a loading skeleton, "Clear search" on no match, store link only for products the store shows, dialog text for a product its merchant already hid, the dialog stays open while saving, badge statuses, a stricter stock check in the e2e test.
+- Done: US-34 admin products (PR #80), production deployed (both migrations applied). 11 of 14 items done (TS-16 and 10 of 13 stories), 27 of 33 points; every Must story is done.
+- Next: US-36 admin dashboard totals, then US-37 and US-38 (security review before merge)
 - Blocked: —
+- Stopped at: about 2:15 AM
 
 **December 21: security review of US-32.** No Critical, High or Medium findings. Locking the items closes the gap of a payout request committing mid-refund; no path leaves an item `REVERSED` inside a `REQUESTED` payout, a reversed item is never paid, and a refunded order cannot be advanced or re-paid. Admin only, strict input, no amounts from the client.
 

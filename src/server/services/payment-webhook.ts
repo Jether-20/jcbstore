@@ -1,4 +1,5 @@
 import "server-only";
+import { formatPeso } from "@/server/domain/money";
 import { prisma } from "@/lib/db";
 import type { Prisma } from "@/generated/prisma/client";
 import { splitOrder, validReferral } from "@/server/domain/split";
@@ -48,6 +49,8 @@ export function webhookSecret(): string {
  *    one PENDING merchant earning per merchant order and, with a referral that is still valid, one
  *    PENDING commission (US-24); the bought products leave the customer's cart. All or nothing.
  *    Failed or expired: order and merchant orders → CANCELLED. Only a PENDING order changes.
+ * 4. A paid event that cannot be applied flags the order for an admin refund (US-41); a flagged order
+ *    is never cancelled by a later event, and a retry that applies clears the flag.
  */
 export async function handlePaymentWebhook(
   body: string,
@@ -87,6 +90,12 @@ export async function handlePaymentWebhook(
     await storeFailed(event, message).catch((e) =>
       console.error("payment webhook: could not store the failed event", e),
     );
+    // US-41: money arrived for an order that cannot be completed: flag it for an admin refund.
+    if (err instanceof CannotApplyPayment && event.type === "payment.paid") {
+      await flagForRefund(event, message, now).catch((e) =>
+        console.error(`payment webhook: could not flag the order of event ${event.id} for refund`, e),
+      );
+    }
     // A payment that cannot be applied will not work by retrying at once; anything else may.
     return { status: err instanceof CannotApplyPayment ? 200 : 500, result: "failed" };
   }
@@ -132,14 +141,15 @@ async function confirmPaid(tx: Tx, event: PaymentEvent, now: Date): Promise<Outc
   });
   if (!order) return "IGNORED";
   // Only a PENDING order is paid. The update locks the order row, so two events cannot both pay it.
+  // A retried event that now applies clears an earlier refund flag (US-41): the order is paid after all.
   const claimed = await tx.order.updateMany({
     where: { id: order.id, status: "PENDING" },
-    data: { status: "PAID", paidAt: now },
+    data: { status: "PAID", paidAt: now, refundNeededAt: null, refundNeededReason: null, refundDueCentavos: null },
   });
   if (claimed.count === 0) return "IGNORED";
   if (event.data.amountCentavos !== order.totalCentavos) {
     throw new CannotApplyPayment(
-      `Amount paid ${event.data.amountCentavos} is not the order total ${order.totalCentavos}`,
+      `Amount paid ${formatPeso(event.data.amountCentavos)} is not the order total ${formatPeso(order.totalCentavos)}`,
     );
   }
 
@@ -218,13 +228,29 @@ async function cancel(tx: Tx, event: PaymentEvent, now: Date): Promise<Outcome> 
     select: { id: true },
   });
   if (!order) return "IGNORED";
+  // A flagged order holds money to return (US-41): a later failed or expired event does not hide it.
   const cancelled = await tx.order.updateMany({
-    where: { id: order.id, status: "PENDING" },
+    where: { id: order.id, status: "PENDING", refundNeededAt: null },
     data: { status: "CANCELLED", cancelledAt: now },
   });
   if (cancelled.count === 0) return "IGNORED";
   await tx.merchantOrder.updateMany({ where: { orderId: order.id }, data: { status: "CANCELLED" } });
   return "PROCESSED";
+}
+
+/**
+ * US-41 (FR-ORD-11): a payment that could not be applied leaves the order `PENDING` with the money
+ * received. Flag it, still `PENDING` and not flagged yet, with the reason and the amount received, so
+ * an admin returns the money and records it. The first flag wins; nothing else changes.
+ */
+async function flagForRefund(event: PaymentEvent, reason: string, now: Date) {
+  const { count } = await prisma.order.updateMany({
+    where: { paymongoCheckoutId: event.data.checkoutId, status: "PENDING", refundNeededAt: null },
+    data: { refundNeededAt: now, refundNeededReason: reason, refundDueCentavos: event.data.amountCentavos },
+  });
+  if (count === 1) {
+    console.warn(JSON.stringify({ event: "order.refund_needed", paymentEventId: event.id, reason }));
+  }
 }
 
 /**

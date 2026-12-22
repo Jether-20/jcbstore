@@ -11,6 +11,7 @@ import { isReturnWindowClosed, refundEffect, returnWindowEnd, type RefundItem } 
 import { getAdminOrder } from "@/server/services/admin-orders";
 import { StatusBadge } from "@/components/StatusBadge";
 import { MarkDeliveredButton } from "./MarkDeliveredButton";
+import { RecordRefundButton } from "./RecordRefundButton";
 import { RefundOrderButton } from "./RefundOrderButton";
 
 export async function generateMetadata(props: PageProps<"/admin/orders/[orderNumber]">): Promise<Metadata> {
@@ -45,6 +46,9 @@ export default async function AdminOrderPage(props: PageProps<"/admin/orders/[or
         .join(" "),
   ].filter(Boolean) as string[];
 
+  // US-41: the payment arrived but could not be applied; the money waits to be returned.
+  const needsRefund = order.status === "PENDING" && order.refundNeededAt !== null;
+
   const payoutItems = order.merchantOrders.flatMap((mo) =>
     [mo.earning, mo.commission].filter((item): item is RefundItem => item !== null),
   );
@@ -77,7 +81,10 @@ export default async function AdminOrderPage(props: PageProps<"/admin/orders/[or
           ))}
         </div>
         <div className="flex items-center gap-3">
-          <StatusBadge status={order.status} />
+          <StatusBadge status={needsRefund ? "NEEDS_REFUND" : order.status} />
+          {needsRefund && order.refundDueCentavos !== null && (
+            <RecordRefundButton orderNumber={order.orderNumber} amount={formatPeso(order.refundDueCentavos)} />
+          )}
           {order.status === "PAID" && windowClosed && (
             <p className="text-sm text-neutral-600">
               {windowEnd ? `Return window ended ${formatDateTime(windowEnd)}.` : "Return window ended."} No refund.
@@ -92,6 +99,15 @@ export default async function AdminOrderPage(props: PageProps<"/admin/orders/[or
           )}
         </div>
       </div>
+
+      {needsRefund && (
+        <p role="status" className="flex items-start gap-2 rounded-xl bg-danger-50 p-4 text-sm text-danger-800">
+          <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+          <span>
+            {`Payment of ${formatPeso(order.refundDueCentavos ?? 0)} received ${order.refundNeededAt ? formatDateTime(order.refundNeededAt) : ""} but the order could not be completed: ${order.refundNeededReason}. Nothing was sold and no stock was taken. Return the money to the customer in GCash, then record the refund.`}
+          </span>
+        </p>
+      )}
 
       {order.status === "REFUNDED" && paidOut && (
         <p role="status" className="flex items-start gap-2 rounded-xl bg-warning-50 p-4 text-sm text-warning-800">

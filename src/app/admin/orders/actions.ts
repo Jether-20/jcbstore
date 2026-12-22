@@ -8,7 +8,15 @@ import { requireAdmin } from "@/server/auth/session";
 import { formatDateTime } from "@/lib/format";
 import { formatPeso } from "@/server/domain/money";
 import { ORDER_NUMBER_PATTERN } from "@/server/domain/checkout";
-import { checkRefund, markDeliveredByAdmin, refundOrder, type RefundResult } from "@/server/services/admin-orders";
+import {
+  checkFlaggedRefund,
+  checkRefund,
+  markDeliveredByAdmin,
+  recordFlaggedRefund,
+  refundOrder,
+  type FlaggedRefundResult,
+  type RefundResult,
+} from "@/server/services/admin-orders";
 
 export type DeliveredState = { ok?: true; message?: string; error?: string } | undefined;
 
@@ -143,4 +151,84 @@ export async function refundOrderAction(_prev: RefundState, formData: FormData):
       warning: `${formatPeso(result.paidCentavos)} was already paid out to merchants or affiliates and was not reversed.`,
     }),
   };
+}
+
+// US-41 (FR-ORD-11): a payment that could not be applied flags the order; the admin returns the
+// money in GCash and records it here with the reference.
+
+const FLAGGED_ERRORS = {
+  NOT_FOUND: "This order no longer exists. Refresh the page.",
+  NOT_FLAGGED: "This order no longer waits for a refund (it was refunded by another admin or paid). Do not send money.",
+} as const;
+
+export type CheckFlaggedState = { ready: true; amount: string } | { ready: false; error: string };
+
+/** Read-only check the "Record refund" dialog runs when it opens, before the admin sends money. */
+export async function checkFlaggedRefundAction(orderNumber: string): Promise<CheckFlaggedState> {
+  await requireAdmin("/admin/orders");
+  if (!ORDER_NUMBER_PATTERN.test(orderNumber)) return { ready: false, error: FLAGGED_ERRORS.NOT_FOUND };
+  try {
+    const result = await checkFlaggedRefund(orderNumber);
+    return result.ok
+      ? { ready: true, amount: formatPeso(result.refundDueCentavos) }
+      : { ready: false, error: FLAGGED_ERRORS[result.reason] };
+  } catch (err) {
+    console.error(JSON.stringify({ event: "order.flagged_refund_check_failed", orderNumber }), err);
+    return { ready: false, error: "Could not check this order. Please try again." };
+  }
+}
+
+/** Records the refund of a flagged order (US-41). Admins only; everything is checked again. */
+export async function recordFlaggedRefundAction(_prev: RefundState, formData: FormData): Promise<RefundState> {
+  const admin = await requireAdmin("/admin/orders");
+  const fields = formFields(formData);
+  const typed = fields.reference ?? "";
+  const parsed = refundSchema.safeParse(fields);
+  if (!parsed.success) {
+    const badOrder = parsed.error.issues.some((issue) => issue.path[0] !== "reference");
+    return badOrder ? { error: FLAGGED_ERRORS.NOT_FOUND } : { referenceError: GCASH_REFERENCE_ERROR, reference: typed };
+  }
+  const { orderNumber, reference } = parsed.data;
+
+  let result: FlaggedRefundResult;
+  try {
+    result = await recordFlaggedRefund(orderNumber, { adminId: admin.id, reference });
+  } catch (err) {
+    console.error(
+      JSON.stringify({ event: "order.flagged_refund_failed", adminId: admin.id, orderNumber, reference }),
+      err,
+    );
+    return {
+      error:
+        "Could not record the refund. Please try again. If you already sent the money, keep the GCash receipt: this attempt is logged with your reference.",
+      reference: typed,
+    };
+  }
+  console.info(
+    JSON.stringify(
+      result.ok
+        ? {
+            event: "order.flagged_refund_recorded",
+            adminId: admin.id,
+            orderId: result.orderId,
+            orderNumber,
+            refundDueCentavos: result.refundDueCentavos,
+            reference,
+          }
+        : { event: "order.flagged_refund_refused", adminId: admin.id, orderNumber, reason: result.reason, reference },
+    ),
+  );
+  if (!result.ok) {
+    if (result.reason === "DUPLICATE_REFERENCE") return { referenceError: DUPLICATE_REFERENCE, reference: typed };
+    revalidatePath(`/admin/orders/${orderNumber}`);
+    return {
+      error:
+        FLAGGED_ERRORS[result.reason] +
+        " If you already sent the money, keep the GCash receipt and tell the other admins: this attempt is logged with your reference.",
+    };
+  }
+  revalidatePath("/admin", "layout");
+  revalidatePath("/account/orders", "layout");
+  revalidatePath("/checkout/result");
+  return { ok: true, message: `Refund of order ${orderNumber} recorded with GCash reference ${reference}.` };
 }

@@ -350,6 +350,12 @@ model Order {
   refundedById       String?           @map("refunded_by_id") @db.Uuid
   refundedBy         User?             @relation("OrderRefunder", fields: [refundedById], references: [id], onDelete: SetNull)
   refundReference    String?           @unique @map("refund_reference")
+  /// US-41 (FR-ORD-11): a payment arrived that could not be applied (stock ran out, product no longer
+  /// on sale, wrong amount). The order stays PENDING and is flagged for the admin to return the money:
+  /// when, why, and the amount received. Recording the refund sets the order REFUNDED.
+  refundNeededAt     DateTime?         @map("refund_needed_at") @db.Timestamptz
+  refundNeededReason String?           @map("refund_needed_reason")
+  refundDueCentavos  Int?              @map("refund_due_centavos")
   createdAt          DateTime          @default(now()) @map("created_at") @db.Timestamptz
   updatedAt          DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
   merchantOrders     MerchantOrder[]

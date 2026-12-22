@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, TriangleAlert } from "lucide-react";
 import { formatDateTime } from "@/lib/format";
 import { requireUser } from "@/server/auth/session";
 import { formatPeso } from "@/server/domain/money";
@@ -25,11 +25,14 @@ export default async function OrderDetailPage(props: PageProps<"/account/orders/
   const order = await getCustomerOrder(user.id, orderNumber);
   if (!order) notFound();
 
-  const when = order.paidAt
-    ? `Paid ${formatDateTime(order.paidAt)}`
-    : order.cancelledAt
-      ? `Cancelled ${formatDateTime(order.cancelledAt)}`
-      : `Placed ${formatDateTime(order.createdAt)}`;
+  const needsRefund = order.status === "PENDING" && order.refundDueCentavos !== null;
+  const when = order.refundedAt
+    ? `Refunded ${formatDateTime(order.refundedAt)}`
+    : order.paidAt
+      ? `Paid ${formatDateTime(order.paidAt)}`
+      : order.cancelledAt
+        ? `Cancelled ${formatDateTime(order.cancelledAt)}`
+        : `Placed ${formatDateTime(order.createdAt)}`;
 
   return (
     <div className="space-y-6">
@@ -48,8 +51,15 @@ export default async function OrderDetailPage(props: PageProps<"/account/orders/
           </h1>
           <p className="text-sm text-neutral-600">{when}</p>
         </div>
-        <StatusBadge status={order.status} />
+        <StatusBadge status={order.status} label={needsRefund ? "Refund in progress" : undefined} />
       </div>
+
+      {needsRefund && (
+        <p role="status" className="flex items-start gap-2 rounded-xl bg-warning-50 p-4 text-sm text-warning-800">
+          <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+          {`We received your payment of ${formatPeso(order.refundDueCentavos ?? 0)} but could not complete this order: an item ran out of stock or is no longer available. Nothing was sold. An admin will return ${formatPeso(order.refundDueCentavos ?? 0)} to your GCash; you do not need to do anything.`}
+        </p>
+      )}
 
       <div className="grid items-start gap-6 lg:grid-cols-[1fr_320px] lg:gap-8">
         <div className="space-y-4">

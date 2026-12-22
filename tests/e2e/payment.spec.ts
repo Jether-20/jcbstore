@@ -258,6 +258,49 @@ test("a product taken off sale before payment is not sold", async ({ browser, re
   expect(await postPaid(request, checkoutId, HIDDEN_LATER.priceCentavos)).toEqual({ status: 200, result: "failed" });
   expect((await paymentState(orderNumber))[0].status).toBe("PENDING");
   expect(await productStock(hiddenLaterId)).toBe(HIDDEN_LATER.stock);
+
+  // US-41 (FR-ORD-11): the money arrived, so the order is flagged for a refund. The buyer is told.
+  await page.goto(`/checkout/result?order=${orderNumber}`);
+  await expect(page.getByRole("heading", { name: "Order could not be completed" })).toBeVisible();
+  await expect(page.getByText(/An admin will return ₱50\.00 to your GCash/)).toBeVisible();
+  await page.goto(`/account/orders/${orderNumber}`);
+  await expect(page.getByText("Refund in progress")).toBeVisible();
+
+  const admin = await register(browser, "admin.flagged");
+  await setRole(admin.email, "ADMIN");
+  try {
+    await admin.page.goto("/admin");
+    await expect(
+      admin.page.getByText(/a refund: the payment arrived but the order could not be completed/),
+    ).toBeVisible();
+    await admin.page.goto("/admin/orders");
+    const flagged = admin.page.locator("#needs-refund");
+    await flagged.getByRole("link", { name: orderNumber }).click();
+    await expect(admin.page.getByRole("heading", { name: `Order ${orderNumber}` })).toBeVisible();
+    await expect(admin.page.getByText("Needs refund", { exact: true })).toBeVisible();
+    await expect(admin.page.getByText(`"${HIDDEN_LATER.name}" is no longer available`, { exact: false })).toBeVisible();
+
+    // The dialog checks first, then the admin enters the GCash reference of the money returned.
+    await admin.page.getByRole("button", { name: "Record refund" }).click();
+    const dialog = admin.page.getByRole("dialog");
+    await expect(dialog.getByText("Ready to refund: send ₱50.00 to the customer in GCash.")).toBeVisible();
+    const reference = `RN-${RUN}`.toUpperCase();
+    await dialog.getByLabel("GCash reference number").fill(reference);
+    await dialog.getByRole("button", { name: "Record refund" }).click();
+    await expect(
+      admin.page.getByText(`Refund of order ${orderNumber} recorded with GCash reference ${reference}.`),
+    ).toBeVisible();
+    await admin.page.reload();
+    await expect(admin.page.getByText(new RegExp(`^Refunded .+ by .+ · GCash reference ${reference}$`))).toBeVisible();
+    await expect(admin.page.getByRole("button", { name: "Record refund" })).toHaveCount(0);
+    expect((await paymentState(orderNumber))[0].status).toBe("REFUNDED");
+  } finally {
+    await setRole(admin.email, "CUSTOMER");
+    await admin.page.context().close();
+  }
+
+  await page.goto(`/checkout/result?order=${orderNumber}`);
+  await expect(page.getByRole("heading", { name: "Payment refunded" })).toBeVisible();
 });
 
 test("the webhook refuses a body that is too big", async ({ request }) => {

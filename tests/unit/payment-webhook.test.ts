@@ -2,12 +2,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { signPayload } from "@/server/payments/signature";
 
 // handlePaymentWebhook (US-16): the checks before the database. The database part runs in the e2e test.
-const mocks = vi.hoisted(() => ({ transaction: vi.fn(), create: vi.fn(), updateMany: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  transaction: vi.fn(),
+  create: vi.fn(),
+  updateMany: vi.fn(),
+  orderUpdateMany: vi.fn(),
+}));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({
   prisma: {
     $transaction: mocks.transaction,
     webhookEvent: { create: mocks.create, updateMany: mocks.updateMany },
+    order: { updateMany: mocks.orderUpdateMany },
   },
 }));
 const { handlePaymentWebhook } = await import("@/server/services/payment-webhook");
@@ -30,6 +36,7 @@ beforeEach(() => {
   mocks.transaction.mockResolvedValue("processed");
   mocks.create.mockResolvedValue({});
   mocks.updateMany.mockResolvedValue({ count: 1 });
+  mocks.orderUpdateMany.mockResolvedValue({ count: 1 });
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -134,5 +141,73 @@ describe("handlePaymentWebhook", () => {
       result: "duplicate",
     });
     expect(tx.order.updateMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("refund flag (US-41, FR-ORD-11)", () => {
+  /** A transaction that reaches confirmPaid for a PENDING order whose amount is wrong. */
+  const wrongAmountTx = () => {
+    const tx = {
+      webhookEvent: { findUnique: vi.fn().mockResolvedValue(null), create: vi.fn().mockResolvedValue({}) },
+      order: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: "o-1",
+          customerId: "u-1",
+          totalCentavos: 50_000,
+          affiliate: null,
+          merchantOrders: [],
+        }),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+    };
+    mocks.transaction.mockImplementation((fn: (t: typeof tx) => unknown) => fn(tx));
+    return tx;
+  };
+
+  it("flags the still PENDING order with the reason and the amount received when a payment cannot apply", async () => {
+    const tx = wrongAmountTx();
+    expect(await handlePaymentWebhook(body, signPayload(body, SECRET, NOW), NOW)).toEqual({
+      status: 200,
+      result: "failed",
+    });
+    // The claim clears any earlier flag, in the transaction that is then undone.
+    expect(tx.order.updateMany.mock.calls[0][0].data).toMatchObject({ status: "PAID", refundNeededAt: null });
+    expect(mocks.orderUpdateMany).toHaveBeenCalledWith({
+      where: { paymongoCheckoutId: "sim_x", status: "PENDING", refundNeededAt: null },
+      data: {
+        refundNeededAt: NOW,
+        refundNeededReason: "Amount paid ₱330.00 is not the order total ₱500.00",
+        refundDueCentavos: 33_000,
+      },
+    });
+  });
+
+  it("does not flag on an unexpected error (it is retried) or on a failed payment event", async () => {
+    mocks.transaction.mockRejectedValue(new Error("db down"));
+    await handlePaymentWebhook(body, signPayload(body, SECRET, NOW), NOW);
+    expect(mocks.orderUpdateMany).not.toHaveBeenCalled();
+  });
+
+  it("a failed or expired event never cancels a flagged order", async () => {
+    const failed = JSON.stringify({ ...event, id: "evt_019b1d2e-3f41", type: "payment.failed" });
+    const tx = {
+      webhookEvent: {
+        findUnique: vi.fn().mockResolvedValue(null),
+        create: vi.fn().mockResolvedValue({}),
+        update: vi.fn(),
+      },
+      order: {
+        findUnique: vi.fn().mockResolvedValue({ id: "o-1" }),
+        updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+      },
+      merchantOrder: { updateMany: vi.fn() },
+    };
+    mocks.transaction.mockImplementation((fn: (t: typeof tx) => unknown) => fn(tx));
+    await handlePaymentWebhook(failed, signPayload(failed, SECRET, NOW), NOW);
+    expect(tx.order.updateMany).toHaveBeenCalledWith({
+      where: { id: "o-1", status: "PENDING", refundNeededAt: null },
+      data: { status: "CANCELLED", cancelledAt: NOW },
+    });
+    expect(tx.merchantOrder.updateMany).not.toHaveBeenCalled();
   });
 });

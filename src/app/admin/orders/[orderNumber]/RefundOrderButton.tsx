@@ -27,10 +27,23 @@ type Props = {
   paidOut: string | null;
 };
 
-/** The reference form, shown once the check says the order can be refunded. */
-function RefundForm({ orderNumber, onDone }: { orderNumber: string; onDone: () => void }) {
+/**
+ * The reference form, shown once the check says the order can be refunded. Also used to record the
+ * refund of a flagged order (US-41) with its own action and button label.
+ */
+export function RefundForm({
+  orderNumber,
+  onDone,
+  action = refundOrderAction,
+  submitLabel = "Refund order",
+}: {
+  orderNumber: string;
+  onDone: () => void;
+  action?: (prev: RefundState, formData: FormData) => Promise<RefundState>;
+  submitLabel?: string;
+}) {
   const [state, formAction, pending] = useActionState<RefundState, FormData>(async (prev, formData) => {
-    const result = await refundOrderAction(prev, formData);
+    const result = await action(prev, formData);
     if (result?.message) toast.success(result.message);
     if (result?.warning) toast.warning(result.warning);
     if (result?.error) toast.error(result.error);
@@ -71,7 +84,7 @@ function RefundForm({ orderNumber, onDone }: { orderNumber: string; onDone: () =
         </DialogClose>
         <Button className={DANGER} disabled={pending}>
           {pending && <LoaderCircle className="animate-spin" aria-hidden />}
-          Refund order
+          {submitLabel}
         </Button>
       </DialogFooter>
     </form>

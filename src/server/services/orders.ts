@@ -73,7 +73,7 @@ export function listCustomerOrders(customerId: string, page: number) {
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     skip: (page - 1) * ORDERS_PER_PAGE,
     take: ORDERS_PER_PAGE,
-    select: { orderNumber: true, createdAt: true, totalCentavos: true, status: true },
+    select: { orderNumber: true, createdAt: true, totalCentavos: true, status: true, refundDueCentavos: true },
   });
 }
 
@@ -91,6 +91,9 @@ export function getCustomerOrder(customerId: string, orderNumber: string) {
       createdAt: true,
       paidAt: true,
       cancelledAt: true,
+      refundedAt: true,
+      // US-41: a payment received that could not be applied; the amount to be returned.
+      refundDueCentavos: true,
       shippingName: true,
       shippingAddress: true,
       shippingPhone: true,

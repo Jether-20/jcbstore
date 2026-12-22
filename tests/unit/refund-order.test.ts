@@ -28,8 +28,10 @@ vi.mock("@/lib/db", () => {
 });
 vi.mock("@/server/auth/session", () => ({ requireAdmin: mocks.requireAdmin }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
-const { checkRefund, refundOrder } = await import("@/server/services/admin-orders");
-const { checkRefundAction, refundOrderAction } = await import("@/app/admin/orders/actions");
+const { checkFlaggedRefund, checkRefund, recordFlaggedRefund, refundOrder } =
+  await import("@/server/services/admin-orders");
+const { checkFlaggedRefundAction, checkRefundAction, recordFlaggedRefundAction, refundOrderAction } =
+  await import("@/app/admin/orders/actions");
 /** US-43: the admin and the GCash reference saved with the refund. */
 const BY = { adminId: "admin-1", reference: "REF1234567" };
 
@@ -363,5 +365,122 @@ describe("checkRefund and checkRefundAction (US-43 security review M1)", () => {
       error: "This order no longer exists. Refresh the page.",
     });
     expect(mocks.order.findUnique).not.toHaveBeenCalled();
+  });
+});
+
+describe("flagged order refund (US-41, FR-ORD-11)", () => {
+  const flagged = (status = "PENDING", due: number | null = 33_000) => {
+    orderRows = [{ id: ORDER_ID, status, refund_due_centavos: due }];
+  };
+
+  it("locks the order, then saves REFUNDED with the admin and reference and refunds its merchant orders", async () => {
+    flagged();
+    expect(await recordFlaggedRefund(NUMBER, BY, NOW)).toEqual({
+      ok: true,
+      orderId: ORDER_ID,
+      refundDueCentavos: 33_000,
+    });
+    expect(sqlOf(mocks.queryRaw.mock.calls[0])).toMatch(/FROM orders WHERE order_number = \? FOR UPDATE/);
+    expect(mocks.order.update).toHaveBeenCalledWith({
+      where: { id: ORDER_ID },
+      data: { status: "REFUNDED", refundedAt: NOW, refundedById: "admin-1", refundReference: "REF1234567" },
+    });
+    expect(mocks.merchantOrder.updateMany).toHaveBeenCalledWith({
+      where: { orderId: ORDER_ID },
+      data: { status: "REFUNDED" },
+    });
+    // Never paid in the shop: nothing to reverse.
+    expect(mocks.merchantEarning.updateMany).not.toHaveBeenCalled();
+    expect(mocks.commission.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("refuses an order that is not flagged or no longer PENDING, and a missing one", async () => {
+    for (const [status, due] of [
+      ["PENDING", null],
+      ["REFUNDED", 33_000],
+      ["PAID", 33_000],
+    ] as const) {
+      flagged(status, due);
+      expect(await recordFlaggedRefund(NUMBER, BY, NOW)).toEqual({ ok: false, reason: "NOT_FLAGGED" });
+    }
+    orderRows = [];
+    expect(await recordFlaggedRefund(NUMBER, BY, NOW)).toEqual({ ok: false, reason: "NOT_FOUND" });
+    expect(mocks.order.update).not.toHaveBeenCalled();
+  });
+
+  it("refuses a reference saved on a payout or on another refund", async () => {
+    flagged();
+    mocks.payout.findFirst.mockResolvedValue({ id: "p-1" });
+    expect(await recordFlaggedRefund(NUMBER, BY, NOW)).toEqual({ ok: false, reason: "DUPLICATE_REFERENCE" });
+    mocks.payout.findFirst.mockResolvedValue(null);
+    mocks.order.update.mockRejectedValue(
+      Object.assign(new Error("unique"), {
+        code: "P2002",
+        meta: { driverAdapterError: { cause: { constraint: { index: "orders_refund_reference_key" } } } },
+      }),
+    );
+    expect(await recordFlaggedRefund(NUMBER, BY, NOW)).toEqual({ ok: false, reason: "DUPLICATE_REFERENCE" });
+  });
+
+  it("checks read-only whether the order still waits for a refund", async () => {
+    mocks.order.findUnique.mockResolvedValue({ status: "PENDING", refundDueCentavos: 33_000 });
+    expect(await checkFlaggedRefund(NUMBER)).toEqual({ ok: true, refundDueCentavos: 33_000 });
+    mocks.order.findUnique.mockResolvedValue({ status: "REFUNDED", refundDueCentavos: 33_000 });
+    expect(await checkFlaggedRefund(NUMBER)).toEqual({ ok: false, reason: "NOT_FLAGGED" });
+    mocks.order.findUnique.mockResolvedValue(null);
+    expect(await checkFlaggedRefund(NUMBER)).toEqual({ ok: false, reason: "NOT_FOUND" });
+    expect(mocks.queryRaw).not.toHaveBeenCalled();
+  });
+
+  it("the check action is for admins and gives the amount to send", async () => {
+    mocks.order.findUnique.mockResolvedValue({ status: "PENDING", refundDueCentavos: 33_000 });
+    expect(await checkFlaggedRefundAction(NUMBER)).toEqual({ ready: true, amount: "₱330.00" });
+    expect(await checkFlaggedRefundAction("x' OR 1=1")).toMatchObject({ ready: false });
+    mocks.requireAdmin.mockRejectedValue(new Error("REDIRECT"));
+    await expect(checkFlaggedRefundAction(NUMBER)).rejects.toThrow("REDIRECT");
+  });
+
+  it("the record action logs, refreshes and confirms", async () => {
+    flagged();
+    expect(await recordFlaggedRefundAction(undefined, form({ orderNumber: NUMBER, reference: "abc 123 456" }))).toEqual(
+      {
+        ok: true,
+        message: `Refund of order ${NUMBER} recorded with GCash reference ABC123456.`,
+      },
+    );
+    const log = JSON.parse((console.info as unknown as { mock: { calls: string[][] } }).mock.calls[0][0]);
+    expect(log).toMatchObject({
+      event: "order.flagged_refund_recorded",
+      adminId: "admin-1",
+      orderNumber: NUMBER,
+      reference: "ABC123456",
+    });
+    expect(mocks.revalidatePath).toHaveBeenCalledWith("/admin", "layout");
+    expect(mocks.revalidatePath).toHaveBeenCalledWith("/account/orders", "layout");
+  });
+
+  it("the record action keeps a bad reference in the dialog and explains a refusal", async () => {
+    expect(await recordFlaggedRefundAction(undefined, form({ orderNumber: NUMBER, reference: "12" }))).toEqual({
+      referenceError: "Enter the GCash reference number: 6 to 30 letters, digits or dashes.",
+      reference: "12",
+    });
+    flagged("REFUNDED");
+    const result = await recordFlaggedRefundAction(undefined, form({ orderNumber: NUMBER, reference: "REF1234567" }));
+    expect(result?.error).toMatch(/no longer waits for a refund.*keep the GCash receipt/);
+    expect(mocks.revalidatePath.mock.calls).toEqual([[`/admin/orders/${NUMBER}`]]);
+  });
+
+  it("the record action refuses extra fields and checks the admin first", async () => {
+    expect(
+      await recordFlaggedRefundAction(
+        undefined,
+        form({ orderNumber: NUMBER, reference: "REF1234567", status: "PAID" }),
+      ),
+    ).toEqual({ error: "This order no longer exists. Refresh the page." });
+    mocks.requireAdmin.mockRejectedValue(new Error("REDIRECT"));
+    await expect(
+      recordFlaggedRefundAction(undefined, form({ orderNumber: NUMBER, reference: "REF1234567" })),
+    ).rejects.toThrow("REDIRECT");
+    expect(mocks.queryRaw).not.toHaveBeenCalled();
   });
 });

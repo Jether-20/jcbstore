@@ -29,7 +29,7 @@
 | Default commission | 10%      |
 | Commission range   | 5% – 30% |
 | Attribution window | 30 days  |
-| Return window      | 7 days   |
+| Return window      | 24 hours |
 | Minimum payout     | ₱500     |
 
 ---
@@ -166,6 +166,6 @@ Created **through the real services** (checkout, payment confirmation, fulfillme
 
 - ~15 paid orders from the demo customer across several merchants, spread over the past 30 days
 - ~6 of them referred by `MARIA01`
-- Mixed merchant order statuses: to ship, shipped, delivered (some past the 7-day window)
+- Mixed merchant order statuses: to ship, shipped, delivered (some past the 24-hour window)
 - Some earnings and commissions approved; one paid payout per role
 - ~120 referral clicks for `MARIA01`

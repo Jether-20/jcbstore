@@ -391,6 +391,7 @@
 | US-37 | Public merchant store page                            | FR-MER-09                   | S   | 2   |
 | US-38 | Merchant edits store profile                          | FR-MER-10                   | S   | 1   |
 | US-39 | Admin marks a merchant order delivered                | FR-ADM-06, FR-ADM-09        | S   | 2   |
+| US-44 | 24-hour return window; no refund after it             | FR-ADM-06, BR-11, BR-12     | M   | 2   |
 
 **TS-16** — _As a developer, I want the payout table in place, so that the payout stories build on the right tables._
 
@@ -403,7 +404,7 @@
 - `/merchant/orders`: my merchant orders, newest first, 10 per page, with tabs by status (To ship first); unpaid and cancelled orders are not listed
 - `/merchant/orders/[id]`: customer shipping details (name, address, phone) and items; only my own merchant orders (another store's is "not found")
 - Status moves only forward: `TO_SHIP` → `SHIPPED` → `DELIVERED`, one step per click, with a confirm for Delivered
-- The shipped and delivered dates are saved (delivered starts the 7-day return window)
+- The shipped and delivered dates are saved (delivered starts the return window, 24 hours since US-44)
 - Delivered can be set only 24 hours or more after shipped (the button shows when it opens)
 - A refunded order hides the customer's address and phone
 - Two tabs changing the same order at once: only the first change counts
@@ -417,7 +418,7 @@
 
 **US-29** — _As an admin, I want earnings approved after the return window, so that refunds are handled before money is paid out._
 
-- `/admin/earnings` lists pending earnings and commissions of merchant orders delivered `returnWindowDays` (7) or more days ago, oldest first
+- `/admin/earnings` lists pending earnings and commissions of merchant orders delivered `returnWindowDays` (7, 1 since US-44) or more days ago, oldest first
 - Admin approves one, or all listed, at once; each becomes `APPROVED` with the approval date
 - Items still in the window, of refunded orders, or no longer `PENDING` cannot be approved (checked again on the server)
 - Each row shows the shipped and delivered dates; a merchant order delivered within 48 hours of being shipped is flagged for a closer look
@@ -487,6 +488,13 @@
 - On that page the admin marks a `SHIPPED` merchant order of a `PAID` order `DELIVERED` with a confirm; the delivered date is saved
 - The merchant's 24-hour wait after shipping does not apply to the admin
 - The admin sidebar gets Orders
+
+**US-44** (Product Owner decision, Dec 22) — _As the platform, I want refunds only within a 24-hour return window, so that the merchant, not the platform, carries a refund._
+
+- The return window is 24 hours after delivery (`returnWindowDays` = 1, production too); earnings and commissions are approvable after it
+- A refund is refused once any merchant order of the order was delivered 24 hours ago or more, with no exception; the admin order page shows when the window ended instead of the refund button
+- Before delivery, or within 24 hours of it, the refund works as in US-32; the refund dialog says when the window ends
+- Texts that said "7-day" now say "24 hours"
 
 ---
 
@@ -574,3 +582,4 @@ If a sprint runs late, drop its **Should** and **Could** stories first and move 
 | 1.18    | Dec 18, 2026 | Sprint 4 starts Dec 19; added TS-16 (payout table); acceptance criteria for all Sprint 4 stories; refunds keep stock; store name fixed; manual approval; one open payout with all approved items         | Product Owner decisions during Sprint 4 planning                                     |
 | 1.19    | Dec 21, 2026 | Added US-42 admin cancels a stuck payout request (Should, 2 pts) to Sprint 5                                                                                                                             | US-31 security review                                                                |
 | 1.20    | Dec 21, 2026 | Added US-43 refund records the admin and the GCash refund reference (Should, 2 pts) to Sprint 5                                                                                                          | US-32 security review; Product Owner decision                                        |
+| 1.21    | Dec 22, 2026 | Added US-44 24-hour return window, no refund after it (Must, 2 pts) to Sprint 4                                                                                                                          | Product Owner decision: the merchant carries a refund                                |

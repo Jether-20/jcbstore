@@ -152,6 +152,9 @@ model MerchantProfile {
   contactNumber   String            @map("contact_number")
   /// Payout number: visible to the owner and admins only (NFR-SEC-08).
   gcashNumber     String            @map("gcash_number")
+  /// When the merchant last changed the GCash number at /merchant/store (US-38 security review L1).
+  /// The admin payouts page flags a request made within 7 days of a change.
+  gcashChangedAt  DateTime?         @map("gcash_changed_at") @db.Timestamptz
   status          ProfileStatus     @default(PENDING)
   /// Status reason (US-07): why the application was rejected or the store suspended. Cleared on
   /// approve, reactivate and reapply. The column keeps its original name.

@@ -206,6 +206,36 @@ describe("listPayoutsForAdmin (US-31)", () => {
   });
 });
 
+describe("listPayoutsForAdmin GCash change flag (US-38 security review L1)", () => {
+  it("flags an open request made within 7 days of a GCash change, never a paid one", async () => {
+    const recent = new Date(NOW.getTime() - 2 * 24 * 60 * 60 * 1000);
+    const old = new Date(NOW.getTime() - 8 * 24 * 60 * 60 * 1000);
+    const row = (id: string, status: string, gcashChangedAt: Date | null) => ({
+      id,
+      status,
+      payeeType: "MERCHANT",
+      amountCentavos: 50_000,
+      gcashNumber: "09170000000",
+      requestedAt: NOW,
+      merchant: { storeName: "Sweet Crumbs", gcashChangedAt },
+      affiliate: null,
+    });
+    mocks.payout.findMany
+      .mockResolvedValueOnce([
+        row("p-1", "REQUESTED", recent),
+        row("p-2", "REQUESTED", old),
+        row("p-3", "REQUESTED", null),
+      ])
+      .mockResolvedValueOnce([{ ...row("p-4", "PAID", recent), reference: "R1", paidAt: NOW }]);
+    const { open, paid } = await listPayoutsForAdmin();
+    expect(open.map((p) => p.gcashChangedAt)).toEqual([recent, null, null]);
+    expect(paid[0].gcashChangedAt).toBeNull();
+    expect(mocks.payout.findMany.mock.calls[0][0].select.merchant).toEqual({
+      select: { storeName: true, gcashChangedAt: true },
+    });
+  });
+});
+
 describe("markPaidAction (US-31)", () => {
   it("marks the payout paid for an admin, logs it and refreshes the pages", async () => {
     const state = await markPaidAction(undefined, form({ payoutId: P1, reference: " 1234 567 890123 " }));

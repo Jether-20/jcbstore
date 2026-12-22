@@ -119,7 +119,14 @@ If the sprint runs late, the Should stories (US-35, 36, 37, 38, 39) move to Spri
 - Done: US-44 24-hour return window (PR #81), production deployed (migration applied). 12 of 15 items, 29 of 35 points.
 - Done: US-36 admin dashboard totals (PR #82), production deployed. 13 of 15 items, 31 of 35 points.
 - Product Owner decision (Dec 22): the public store page does not show the merchant's contact number (nor the GCash number); buyers buy through the platform.
-- In progress: US-37 public store page on `feat/us-37-store-page` (system design v1.39). A real 404 for a hidden store, so the page has no loading skeleton (a streamed page keeps status 200). Also fixed the seed e2e test, which still looked for "Sold by" from before US-12.
+- Done: US-37 public store page (PR #83), production deployed. 14 of 15 items, 33 of 35 points. A real 404 for a hidden store, so the page has no loading skeleton (a streamed page keeps status 200). Also fixed the seed e2e test, which still looked for "Sold by" from before US-12.
+- In progress: US-38 store profile on `feat/us-38-store-profile` (system design v1.40); security review before merge.
+
+**December 22: security review of US-38.** No Critical, High or Medium findings. The merchant comes from the session only, only an `APPROVED` row is updated, the strict schema refuses the store name, slug and status, the description cannot hold `<` or `>` and is rendered as escaped text, and payouts are never touched (an open request keeps the GCash number copied when it was sent; the admin pays that copy).
+
+- Low, fixed (Product Owner chose option c): a stolen session could change the GCash number and then ask for a payout, with no re-login and no alert. The GCash change time is saved (`gcashChangedAt`, migration `20261222140000_merchant_gcash_changed_at`), and `/admin/payouts` flags an open merchant request made within 7 days of a change, so the admin checks with the merchant before paying.
+- Low, fixed: the old GCash number used for the change log was read without a lock; the row is now locked first.
+- Low, open: no limit on how often the profile is saved (only log noise).
 
 **December 22: security review of US-44.** No Critical or High findings. Only an admin can refund, the input is strict, the time and the setting come from the server, and the window is checked again inside the refund transaction. Reading `deliveredAt` without a lock is safe: it only goes from empty to now, so a delivery saved meanwhile can only keep the window open.
 

@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/db";
+import { isGcashReferenceUsed } from "@/server/services/gcash-references";
 import { isReturnWindowClosed, refundEffect, returnWindowEnd, type RefundItem } from "@/server/domain/refund";
 
 /** Admin order lists show 10 orders per page (US-39, US-32). */
@@ -16,13 +17,12 @@ export function listAllOrders(page: number) {
     skip: (page - 1) * ADMIN_ORDERS_PER_PAGE,
     take: ADMIN_ORDERS_PER_PAGE,
     select: {
-      refundNeededAt: true,
       orderNumber: true,
       createdAt: true,
       status: true,
       totalCentavos: true,
       shippingName: true,
-      _count: { select: { merchantOrders: true } },
+      _count: { select: { merchantOrders: true, unappliedPayments: { where: { refundedAt: null } } } },
     },
   });
 }
@@ -42,10 +42,21 @@ export function getAdminOrder(orderNumber: string) {
       // US-43: who refunded the order and the GCash reference (empty before US-43).
       refundReference: true,
       refundedBy: { select: { name: true, email: true } },
-      // US-41: a payment that could not be applied, waiting for the admin to return it.
-      refundNeededAt: true,
-      refundNeededReason: true,
-      refundDueCentavos: true,
+      // US-41: payments received for this order that could not be applied.
+      unappliedPayments: {
+        orderBy: { receivedAt: "asc" },
+        select: {
+          id: true,
+          eventId: true,
+          amountCentavos: true,
+          reason: true,
+          detail: true,
+          receivedAt: true,
+          refundedAt: true,
+          refundReference: true,
+          refundedBy: { select: { name: true, email: true } },
+        },
+      },
       shippingName: true,
       shippingAddress: true,
       shippingPhone: true,
@@ -106,7 +117,7 @@ export type RefundResult =
  * With the pg adapter, Prisma 7 names the index in `meta.driverAdapterError.cause.constraint` and in
  * the message ("orders_refund_reference_key").
  */
-function isRefundReferenceTaken(err: unknown): boolean {
+export function isRefundReferenceTaken(err: unknown): boolean {
   if (typeof err !== "object" || err === null) return false;
   const e = err as { code?: unknown; meta?: unknown; message?: unknown };
   if (e.code !== "P2002") return false;
@@ -257,12 +268,8 @@ async function refundOnce(
         }
         if (effect.blocked) throw new Refused("IN_PAYOUT_REQUEST");
 
-        // One GCash transfer is one payout or one refund, never both (US-43 security review L2).
-        const usedByPayout = await tx.payout.findFirst({
-          where: { reference: refund.reference },
-          select: { id: true },
-        });
-        if (usedByPayout) throw new Refused("DUPLICATE_REFERENCE");
+        // One GCash transfer settles one thing only (US-43 security review L2, US-41).
+        if (await isGcashReferenceUsed(tx, refund.reference)) throw new Refused("DUPLICATE_REFERENCE");
         // US-43: who refunded it and the GCash reference of the money returned (unique).
         await tx.order.update({
           where: { id: order.id },
@@ -294,80 +301,5 @@ async function refundOnce(
     // The reference is already saved on another refund: one transfer settles one refund (US-43).
     if (isRefundReferenceTaken(err)) return { ok: false, reason: "DUPLICATE_REFERENCE" };
     throw err;
-  }
-}
-
-/** Orders flagged for a refund (US-41), oldest first, for the admin orders page and dashboard. */
-export function listOrdersNeedingRefund() {
-  return prisma.order.findMany({
-    where: { status: "PENDING", refundNeededAt: { not: null } },
-    orderBy: [{ refundNeededAt: "asc" }, { id: "asc" }],
-    take: 50,
-    select: { orderNumber: true, refundNeededAt: true, refundDueCentavos: true, customer: { select: { email: true } } },
-  });
-}
-
-export function countOrdersNeedingRefund() {
-  return prisma.order.count({ where: { status: "PENDING", refundNeededAt: { not: null } } });
-}
-
-export type FlaggedRefundResult =
-  | { ok: true; orderId: string; refundDueCentavos: number }
-  | { ok: false; reason: "NOT_FOUND" | "NOT_FLAGGED" | "DUPLICATE_REFERENCE" };
-
-/** Read-only: the order is still flagged and waiting (US-41), checked when the dialog opens. */
-export async function checkFlaggedRefund(
-  orderNumber: string,
-): Promise<{ ok: true; refundDueCentavos: number } | { ok: false; reason: "NOT_FOUND" | "NOT_FLAGGED" }> {
-  const order = await prisma.order.findUnique({
-    where: { orderNumber },
-    select: { status: true, refundDueCentavos: true },
-  });
-  if (!order) return { ok: false, reason: "NOT_FOUND" };
-  if (order.status !== "PENDING" || order.refundDueCentavos === null) return { ok: false, reason: "NOT_FLAGGED" };
-  return { ok: true, refundDueCentavos: order.refundDueCentavos };
-}
-
-/**
- * The admin records the refund of a flagged order (US-41, FR-ORD-11) after returning the money in
- * GCash, in one transaction: lock the order and refuse unless it is still `PENDING` and flagged (two
- * admins wait for each other; the second is refused), refuse a reference already saved on a payout,
- * then set the order `REFUNDED` with the date, the admin and the reference (unique, as in US-43) and
- * its merchant orders `REFUNDED`. The order was never paid in the shop: there is no stock, earning or
- * commission to undo.
- */
-export async function recordFlaggedRefund(
-  orderNumber: string,
-  refund: { adminId: string; reference: string },
-  now = new Date(),
-): Promise<FlaggedRefundResult> {
-  try {
-    return await prisma.$transaction(async (tx) => {
-      const [order] = await tx.$queryRaw<{ id: string; status: string; refund_due_centavos: number | null }[]>`
-        SELECT id, status, refund_due_centavos FROM orders WHERE order_number = ${orderNumber} FOR UPDATE`;
-      if (!order) throw new Refused("NOT_FOUND");
-      if (order.status !== "PENDING" || order.refund_due_centavos === null) throw new FlaggedRefused("NOT_FLAGGED");
-      const usedByPayout = await tx.payout.findFirst({ where: { reference: refund.reference }, select: { id: true } });
-      if (usedByPayout) throw new Refused("DUPLICATE_REFERENCE");
-      await tx.order.update({
-        where: { id: order.id },
-        data: { status: "REFUNDED", refundedAt: now, refundedById: refund.adminId, refundReference: refund.reference },
-      });
-      await tx.merchantOrder.updateMany({ where: { orderId: order.id }, data: { status: "REFUNDED" } });
-      return { ok: true as const, orderId: order.id, refundDueCentavos: order.refund_due_centavos };
-    });
-  } catch (err) {
-    if (err instanceof FlaggedRefused) return { ok: false, reason: err.reason };
-    if (err instanceof Refused && (err.reason === "NOT_FOUND" || err.reason === "DUPLICATE_REFERENCE")) {
-      return { ok: false, reason: err.reason };
-    }
-    if (isRefundReferenceTaken(err)) return { ok: false, reason: "DUPLICATE_REFERENCE" };
-    throw err;
-  }
-}
-
-class FlaggedRefused extends Error {
-  constructor(readonly reason: "NOT_FLAGGED") {
-    super(reason);
   }
 }

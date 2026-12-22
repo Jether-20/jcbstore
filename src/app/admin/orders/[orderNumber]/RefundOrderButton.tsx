@@ -33,11 +33,14 @@ type Props = {
  */
 export function RefundForm({
   orderNumber,
+  hidden,
   onDone,
   action = refundOrderAction,
   submitLabel = "Refund order",
 }: {
-  orderNumber: string;
+  orderNumber?: string;
+  /** Hidden fields sent with the reference; defaults to the order number. */
+  hidden?: Record<string, string>;
   onDone: () => void;
   action?: (prev: RefundState, formData: FormData) => Promise<RefundState>;
   submitLabel?: string;
@@ -54,7 +57,9 @@ export function RefundForm({
 
   return (
     <form action={formAction} noValidate key={state?.reference ?? ""} className="space-y-4">
-      <input type="hidden" name="orderNumber" value={orderNumber} />
+      {Object.entries(hidden ?? { orderNumber: orderNumber ?? "" }).map(([name, value]) => (
+        <input key={name} type="hidden" name={name} value={value} />
+      ))}
       <div className="space-y-2">
         <Label htmlFor="refund-reference">GCash reference number</Label>
         <Input

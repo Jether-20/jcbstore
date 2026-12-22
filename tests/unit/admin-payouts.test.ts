@@ -8,8 +8,9 @@ const mocks = vi.hoisted(() => ({
   affiliateProfile: { findUnique: vi.fn() },
   merchantEarning: { aggregate: vi.fn(), updateMany: vi.fn() },
   commission: { aggregate: vi.fn(), updateMany: vi.fn() },
-  payout: { update: vi.fn(), findMany: vi.fn() },
+  payout: { update: vi.fn(), findMany: vi.fn(), findFirst: vi.fn() },
   order: { findFirst: vi.fn() },
+  unappliedPayment: { findFirst: vi.fn() },
   requireAdmin: vi.fn(),
   revalidatePath: vi.fn(),
 }));
@@ -23,6 +24,7 @@ vi.mock("@/lib/db", () => {
     commission: mocks.commission,
     payout: mocks.payout,
     order: mocks.order,
+    unappliedPayment: mocks.unappliedPayment,
   };
   return { prisma: { ...client, $transaction: (fn: (tx: typeof client) => unknown) => fn(client) } };
 });
@@ -61,6 +63,8 @@ beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   payoutRows = [merchantPayout];
   mocks.order.findFirst.mockResolvedValue(null);
+  mocks.payout.findFirst.mockResolvedValue(null);
+  mocks.unappliedPayment.findFirst.mockResolvedValue(null);
   profileRows = [{ status: "APPROVED" }];
   mocks.queryRaw.mockImplementation(async (strings: TemplateStringsArray) =>
     strings.join("?").includes("FROM payouts") ? payoutRows : profileRows,
@@ -152,6 +156,16 @@ describe("markPayoutPaid (US-31)", () => {
     mocks.merchantEarning.aggregate.mockResolvedValue(totals(null, 0));
     payoutRows = [{ ...merchantPayout, amount_centavos: 0 }];
     expect(await markPayoutPaid(P1, "REF123", NOW)).toEqual({ ok: false, reason: "AMOUNT_CHANGED" });
+  });
+
+  it("refuses a reference already saved on a returned payment, before saving (US-41)", async () => {
+    mocks.unappliedPayment.findFirst.mockResolvedValue({ id: "u-1" });
+    expect(await markPayoutPaid(P1, "REF123", NOW)).toEqual({ ok: false, reason: "DUPLICATE_REFERENCE" });
+    expect(mocks.unappliedPayment.findFirst).toHaveBeenCalledWith({
+      where: { refundReference: "REF123" },
+      select: { id: true },
+    });
+    expect(mocks.payout.update).not.toHaveBeenCalled();
   });
 
   it("refuses a reference already saved on a refund, before saving (US-43 security review L2)", async () => {

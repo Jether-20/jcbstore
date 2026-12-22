@@ -15,9 +15,17 @@ type Tx = Prisma.TransactionClient;
 /**
  * A payment that cannot be applied, and will not succeed by retrying at once: stock ran out (FR-ORD-11),
  * a product or its store is no longer available, or the amount paid is not the order total. Nothing
- * changes; the event is stored FAILED with this message.
+ * changes; the event is stored FAILED with this message, and the money is recorded to be returned
+ * (US-41).
  */
-class CannotApplyPayment extends Error {}
+class CannotApplyPayment extends Error {
+  constructor(
+    readonly reason: "STOCK_OUT" | "NOT_ON_SALE" | "WRONG_AMOUNT",
+    message: string,
+  ) {
+    super(message);
+  }
+}
 
 const isUniqueViolation = (err: unknown) =>
   typeof err === "object" && err !== null && "code" in err && (err as { code: unknown }).code === "P2002";
@@ -49,8 +57,8 @@ export function webhookSecret(): string {
  *    one PENDING merchant earning per merchant order and, with a referral that is still valid, one
  *    PENDING commission (US-24); the bought products leave the customer's cart. All or nothing.
  *    Failed or expired: order and merchant orders → CANCELLED. Only a PENDING order changes.
- * 4. A paid event that cannot be applied flags the order for an admin refund (US-41); a flagged order
- *    is never cancelled by a later event, and a retry that applies clears the flag.
+ * 4. A paid event that cannot be applied, or arrives for an order no longer waiting for payment, is
+ *    saved as an unapplied payment to be returned by an admin, and a waiting order is cancelled (US-41).
  */
 export async function handlePaymentWebhook(
   body: string,
@@ -90,11 +98,18 @@ export async function handlePaymentWebhook(
     await storeFailed(event, message).catch((e) =>
       console.error("payment webhook: could not store the failed event", e),
     );
-    // US-41: money arrived for an order that cannot be completed: flag it for an admin refund.
+    // US-41: money arrived for an order that cannot be completed: record it to be returned and
+    // cancel the order, so it can never be paid again. If that fails, answer 500 so the provider
+    // sends the event again (security review M2).
     if (err instanceof CannotApplyPayment && event.type === "payment.paid") {
-      await flagForRefund(event, message, now).catch((e) =>
-        console.error(`payment webhook: could not flag the order of event ${event.id} for refund`, e),
-      );
+      try {
+        await prisma.$transaction((tx) => recordUnapplied(tx, event, err.reason, err.message, now), {
+          timeout: 15_000,
+        });
+      } catch (e) {
+        console.error(`payment webhook: could not record the unapplied payment of event ${event.id}`, e);
+        return { status: 500, result: "failed" };
+      }
     }
     // A payment that cannot be applied will not work by retrying at once; anything else may.
     return { status: err instanceof CannotApplyPayment ? 200 : 500, result: "failed" };
@@ -141,14 +156,19 @@ async function confirmPaid(tx: Tx, event: PaymentEvent, now: Date): Promise<Outc
   });
   if (!order) return "IGNORED";
   // Only a PENDING order is paid. The update locks the order row, so two events cannot both pay it.
-  // A retried event that now applies clears an earlier refund flag (US-41): the order is paid after all.
   const claimed = await tx.order.updateMany({
     where: { id: order.id, status: "PENDING" },
-    data: { status: "PAID", paidAt: now, refundNeededAt: null, refundNeededReason: null, refundDueCentavos: null },
+    data: { status: "PAID", paidAt: now },
   });
-  if (claimed.count === 0) return "IGNORED";
+  if (claimed.count === 0) {
+    // US-41 (security review M1): the order no longer waits for payment (cancelled, paid by another
+    // event, refunded) but this money arrived: record it to be returned. Once per event.
+    await recordUnapplied(tx, event, "ORDER_CLOSED", "The order was no longer waiting for payment", now);
+    return "IGNORED";
+  }
   if (event.data.amountCentavos !== order.totalCentavos) {
     throw new CannotApplyPayment(
+      "WRONG_AMOUNT",
       `Amount paid ${formatPeso(event.data.amountCentavos)} is not the order total ${formatPeso(order.totalCentavos)}`,
     );
   }
@@ -168,13 +188,13 @@ async function confirmPaid(tx: Tx, event: PaymentEvent, now: Date): Promise<Outc
     const product = byId.get(item.productId);
     // The store sells only active products of approved merchants (docs/04 3.3): also at payment.
     if (!product?.isActive || product.merchant.status !== "APPROVED") {
-      throw new CannotApplyPayment(`"${item.productName}" is no longer available`);
+      throw new CannotApplyPayment("NOT_ON_SALE", `"${item.productName}" is no longer available`);
     }
     const reduced = await tx.product.updateMany({
       where: { id: item.productId, stock: { gte: item.quantity } },
       data: { stock: { decrement: item.quantity } },
     });
-    if (reduced.count === 0) throw new CannotApplyPayment(`Stock ran out for "${item.productName}"`);
+    if (reduced.count === 0) throw new CannotApplyPayment("STOCK_OUT", `Stock ran out for "${item.productName}"`);
   }
 
   // The referral set at checkout is checked again now (BR-10): still approved and not the buyer.
@@ -228,9 +248,8 @@ async function cancel(tx: Tx, event: PaymentEvent, now: Date): Promise<Outcome> 
     select: { id: true },
   });
   if (!order) return "IGNORED";
-  // A flagged order holds money to return (US-41): a later failed or expired event does not hide it.
   const cancelled = await tx.order.updateMany({
-    where: { id: order.id, status: "PENDING", refundNeededAt: null },
+    where: { id: order.id, status: "PENDING" },
     data: { status: "CANCELLED", cancelledAt: now },
   });
   if (cancelled.count === 0) return "IGNORED";
@@ -239,17 +258,41 @@ async function cancel(tx: Tx, event: PaymentEvent, now: Date): Promise<Outcome> 
 }
 
 /**
- * US-41 (FR-ORD-11): a payment that could not be applied leaves the order `PENDING` with the money
- * received. Flag it, still `PENDING` and not flagged yet, with the reason and the amount received, so
- * an admin returns the money and records it. The first flag wins; nothing else changes.
+ * US-41 (FR-ORD-11, security review H1, M1, M2): a payment the shop received but could not apply.
+ * Locks the order, saves one `UnappliedPayment` for the event (a resent or retried event adds
+ * nothing: the event id is unique), and cancels the order if it still waits for payment, so it can
+ * never be paid again or paid by a retry after a restock. Nothing was sold and no stock was taken.
+ * Works whatever the order's status, so a cancel at the same moment cannot hide the money.
  */
-async function flagForRefund(event: PaymentEvent, reason: string, now: Date) {
-  const { count } = await prisma.order.updateMany({
-    where: { paymongoCheckoutId: event.data.checkoutId, status: "PENDING", refundNeededAt: null },
-    data: { refundNeededAt: now, refundNeededReason: reason, refundDueCentavos: event.data.amountCentavos },
+async function recordUnapplied(
+  tx: Tx,
+  event: PaymentEvent,
+  reason: "STOCK_OUT" | "NOT_ON_SALE" | "WRONG_AMOUNT" | "ORDER_CLOSED",
+  detail: string,
+  now: Date,
+) {
+  const [order] = await tx.$queryRaw<{ id: string; status: string }[]>`
+    SELECT id, status::text AS status FROM orders WHERE paymongo_checkout_id = ${event.data.checkoutId} FOR UPDATE`;
+  if (!order) return;
+  const { count } = await tx.unappliedPayment.createMany({
+    data: [
+      {
+        eventId: event.id,
+        orderId: order.id,
+        amountCentavos: event.data.amountCentavos,
+        reason,
+        detail,
+        receivedAt: now,
+      },
+    ],
+    skipDuplicates: true,
   });
+  if (order.status === "PENDING") {
+    await tx.order.update({ where: { id: order.id }, data: { status: "CANCELLED", cancelledAt: now } });
+    await tx.merchantOrder.updateMany({ where: { orderId: order.id }, data: { status: "CANCELLED" } });
+  }
   if (count === 1) {
-    console.warn(JSON.stringify({ event: "order.refund_needed", paymentEventId: event.id, reason }));
+    console.warn(JSON.stringify({ event: "payment.unapplied", paymentEventId: event.id, orderId: order.id, reason }));
   }
 }
 

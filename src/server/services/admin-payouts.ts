@@ -1,6 +1,7 @@
 import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db";
+import { isGcashReferenceUsed } from "@/server/services/gcash-references";
 import { isRecentGcashChange } from "@/server/domain/payout";
 
 type Db = Prisma.TransactionClient;
@@ -92,7 +93,7 @@ type PayoutRow = {
   amount_centavos: number;
 };
 
-/** The reference is already saved on a refund (US-43). */
+/** The reference is already saved on a refund or a returned payment (US-43, US-41). */
 class DuplicateReference extends Error {}
 
 const isUniqueViolation = (err: unknown) =>
@@ -184,9 +185,8 @@ export async function markPayoutPaid(payoutId: string, reference: string, now = 
         : await tx.commission.updateMany({ where: itemWhere, data });
       if (count !== items) throw new Refused("AMOUNT_CHANGED");
 
-      // One GCash transfer is one payout or one refund, never both (US-43 security review L2).
-      const usedByRefund = await tx.order.findFirst({ where: { refundReference: reference }, select: { id: true } });
-      if (usedByRefund) throw new DuplicateReference();
+      // One GCash transfer settles one thing only (US-43 security review L2, US-41).
+      if (await isGcashReferenceUsed(tx, reference)) throw new DuplicateReference();
       await tx.payout.update({ where: { id: payoutId }, data: { status: "PAID", reference, paidAt: now } });
       return { ok: true as const, amountCentavos: payout.amount_centavos, items, payeeType: payout.payee_type };
     });

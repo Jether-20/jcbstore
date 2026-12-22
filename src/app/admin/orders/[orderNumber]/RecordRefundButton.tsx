@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { CircleAlert, CircleCheck, LoaderCircle, ReceiptText } from "lucide-react";
-import { checkFlaggedRefundAction, recordFlaggedRefundAction, type CheckFlaggedState } from "../actions";
+import { checkUnappliedRefundAction, recordUnappliedRefundAction, type CheckUnappliedState } from "../actions";
 import { RefundForm } from "./RefundOrderButton";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,23 +16,23 @@ import {
 } from "@/components/ui/dialog";
 
 /** Runs the read-only check when the dialog opens: the admin sends money only once it says ready. */
-function CheckThenRecord({ orderNumber, onDone }: { orderNumber: string; onDone: () => void }) {
-  const [check, setCheck] = useState<CheckFlaggedState | null>(null);
+function CheckThenRecord({ paymentId, onDone }: { paymentId: string; onDone: () => void }) {
+  const [check, setCheck] = useState<CheckUnappliedState | null>(null);
   useEffect(() => {
     let live = true;
-    checkFlaggedRefundAction(orderNumber)
+    checkUnappliedRefundAction(paymentId)
       .then((result) => live && setCheck(result))
-      .catch(() => live && setCheck({ ready: false, error: "Could not check this order. Please try again." }));
+      .catch(() => live && setCheck({ ready: false, error: "Could not check this payment. Please try again." }));
     return () => {
       live = false;
     };
-  }, [orderNumber]);
+  }, [paymentId]);
 
   if (check === null) {
     return (
       <p role="status" className="flex items-center gap-2 text-sm text-neutral-600">
         <LoaderCircle className="size-4 animate-spin" aria-hidden />
-        Checking the order…
+        Checking the payment…
       </p>
     );
   }
@@ -60,9 +60,9 @@ function CheckThenRecord({ orderNumber, onDone }: { orderNumber: string; onDone:
         Ready to refund: send {check.amount} to the customer in GCash.
       </p>
       <RefundForm
-        orderNumber={orderNumber}
+        hidden={{ paymentId }}
         onDone={onDone}
-        action={recordFlaggedRefundAction}
+        action={recordUnappliedRefundAction}
         submitLabel="Record refund"
       />
     </div>
@@ -70,27 +70,27 @@ function CheckThenRecord({ orderNumber, onDone }: { orderNumber: string; onDone:
 }
 
 /**
- * US-41 (FR-ORD-11): the payment of this order arrived but could not be applied. The admin returns
- * the amount received in GCash, then records it here with the reference; the order becomes REFUNDED.
+ * US-41 (FR-ORD-11): a payment for this order arrived but could not be applied. The admin returns
+ * it in GCash, then records it here with the reference.
  */
-export function RecordRefundButton({ orderNumber, amount }: { orderNumber: string; amount: string }) {
+export function RecordRefundButton({ paymentId, amount }: { paymentId: string; amount: string }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button size="sm" onClick={() => setOpen(true)}>
+      <Button size="sm" onClick={() => setOpen(true)} aria-label={`Record refund of ${amount}`}>
         <ReceiptText aria-hidden />
         Record refund
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Record the refund of order {orderNumber}?</DialogTitle>
+            <DialogTitle>Record the refund of {amount}?</DialogTitle>
             <DialogDescription>
-              {`Return ${amount} to the customer in GCash only after the check below says it is ready, then enter the reference number from the receipt. The order becomes refunded. This cannot be undone.`}
+              {`Return ${amount} to the customer in GCash only after the check below says it is ready, then enter the reference number from the receipt. This cannot be undone.`}
             </DialogDescription>
           </DialogHeader>
           {/* Mounted only while open, so the check runs again and the form starts fresh each time. */}
-          {open && <CheckThenRecord orderNumber={orderNumber} onDone={() => setOpen(false)} />}
+          {open && <CheckThenRecord paymentId={paymentId} onDone={() => setOpen(false)} />}
         </DialogContent>
       </Dialog>
     </>

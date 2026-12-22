@@ -6,14 +6,12 @@ const mocks = vi.hoisted(() => ({
   transaction: vi.fn(),
   create: vi.fn(),
   updateMany: vi.fn(),
-  orderUpdateMany: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({
   prisma: {
     $transaction: mocks.transaction,
     webhookEvent: { create: mocks.create, updateMany: mocks.updateMany },
-    order: { updateMany: mocks.orderUpdateMany },
   },
 }));
 const { handlePaymentWebhook } = await import("@/server/services/payment-webhook");
@@ -36,7 +34,6 @@ beforeEach(() => {
   mocks.transaction.mockResolvedValue("processed");
   mocks.create.mockResolvedValue({});
   mocks.updateMany.mockResolvedValue({ count: 1 });
-  mocks.orderUpdateMany.mockResolvedValue({ count: 1 });
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -144,70 +141,114 @@ describe("handlePaymentWebhook", () => {
   });
 });
 
-describe("refund flag (US-41, FR-ORD-11)", () => {
-  /** A transaction that reaches confirmPaid for a PENDING order whose amount is wrong. */
-  const wrongAmountTx = () => {
-    const tx = {
-      webhookEvent: { findUnique: vi.fn().mockResolvedValue(null), create: vi.fn().mockResolvedValue({}) },
-      order: {
-        findUnique: vi.fn().mockResolvedValue({
-          id: "o-1",
-          customerId: "u-1",
-          totalCentavos: 50_000,
-          affiliate: null,
-          merchantOrders: [],
-        }),
-        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
-      },
-    };
-    mocks.transaction.mockImplementation((fn: (t: typeof tx) => unknown) => fn(tx));
-    return tx;
-  };
+describe("unapplied payments (US-41, FR-ORD-11, security review H1, M1, M2)", () => {
+  /** The order row recordUnapplied locks, and the client its own transaction uses. */
+  const recordTx = (status = "PENDING") => ({
+    $queryRaw: vi.fn().mockResolvedValue([{ id: "o-1", status }]),
+    unappliedPayment: { createMany: vi.fn().mockResolvedValue({ count: 1 }) },
+    order: { update: vi.fn().mockResolvedValue({}) },
+    merchantOrder: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
+  });
+  /** The first transaction reaches confirmPaid for a PENDING order whose amount is wrong. */
+  const wrongAmountTx = () => ({
+    webhookEvent: { findUnique: vi.fn().mockResolvedValue(null), create: vi.fn().mockResolvedValue({}) },
+    order: {
+      findUnique: vi.fn().mockResolvedValue({
+        id: "o-1",
+        customerId: "u-1",
+        totalCentavos: 50_000,
+        affiliate: null,
+        merchantOrders: [],
+      }),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+    },
+  });
 
-  it("flags the still PENDING order with the reason and the amount received when a payment cannot apply", async () => {
-    const tx = wrongAmountTx();
+  it("records a payment that cannot apply, once per event, and cancels the waiting order", async () => {
+    const record = recordTx();
+    mocks.transaction
+      .mockImplementationOnce((fn: (t: unknown) => unknown) => fn(wrongAmountTx()))
+      .mockImplementationOnce((fn: (t: unknown) => unknown) => fn(record));
     expect(await handlePaymentWebhook(body, signPayload(body, SECRET, NOW), NOW)).toEqual({
       status: 200,
       result: "failed",
     });
-    // The claim clears any earlier flag, in the transaction that is then undone.
-    expect(tx.order.updateMany.mock.calls[0][0].data).toMatchObject({ status: "PAID", refundNeededAt: null });
-    expect(mocks.orderUpdateMany).toHaveBeenCalledWith({
-      where: { paymongoCheckoutId: "sim_x", status: "PENDING", refundNeededAt: null },
-      data: {
-        refundNeededAt: NOW,
-        refundNeededReason: "Amount paid ₱330.00 is not the order total ₱500.00",
-        refundDueCentavos: 33_000,
-      },
+    expect((record.$queryRaw.mock.calls[0][0] as TemplateStringsArray).join("?")).toMatch(
+      /FROM orders WHERE paymongo_checkout_id = \? FOR UPDATE/,
+    );
+    expect(record.unappliedPayment.createMany).toHaveBeenCalledWith({
+      data: [
+        {
+          eventId: event.id,
+          orderId: "o-1",
+          amountCentavos: 33_000,
+          reason: "WRONG_AMOUNT",
+          detail: "Amount paid ₱330.00 is not the order total ₱500.00",
+          receivedAt: NOW,
+        },
+      ],
+      skipDuplicates: true,
+    });
+    // Cancelled, so it can never be paid again or by a retry after a restock (H1).
+    expect(record.order.update).toHaveBeenCalledWith({
+      where: { id: "o-1" },
+      data: { status: "CANCELLED", cancelledAt: NOW },
+    });
+    expect(record.merchantOrder.updateMany).toHaveBeenCalledWith({
+      where: { orderId: "o-1" },
+      data: { status: "CANCELLED" },
     });
   });
 
-  it("does not flag on an unexpected error (it is retried) or on a failed payment event", async () => {
-    mocks.transaction.mockRejectedValue(new Error("db down"));
+  it("records it even if the order was cancelled meanwhile, without changing the order (M2)", async () => {
+    const record = recordTx("CANCELLED");
+    mocks.transaction
+      .mockImplementationOnce((fn: (t: unknown) => unknown) => fn(wrongAmountTx()))
+      .mockImplementationOnce((fn: (t: unknown) => unknown) => fn(record));
     await handlePaymentWebhook(body, signPayload(body, SECRET, NOW), NOW);
-    expect(mocks.orderUpdateMany).not.toHaveBeenCalled();
+    expect(record.unappliedPayment.createMany).toHaveBeenCalled();
+    expect(record.order.update).not.toHaveBeenCalled();
   });
 
-  it("a failed or expired event never cancels a flagged order", async () => {
-    const failed = JSON.stringify({ ...event, id: "evt_019b1d2e-3f41", type: "payment.failed" });
+  it("answers 500 when the payment cannot be recorded, so the provider sends it again (M2)", async () => {
+    mocks.transaction
+      .mockImplementationOnce((fn: (t: unknown) => unknown) => fn(wrongAmountTx()))
+      .mockRejectedValueOnce(new Error("db down"));
+    expect(await handlePaymentWebhook(body, signPayload(body, SECRET, NOW), NOW)).toEqual({
+      status: 500,
+      result: "failed",
+    });
+  });
+
+  it("does not record on an unexpected error (it is retried)", async () => {
+    mocks.transaction.mockRejectedValue(new Error("db down"));
+    await handlePaymentWebhook(body, signPayload(body, SECRET, NOW), NOW);
+    expect(mocks.transaction).toHaveBeenCalledTimes(1);
+  });
+
+  it("records a payment for an order no longer waiting for payment (M1)", async () => {
     const tx = {
+      ...recordTx("CANCELLED"),
       webhookEvent: {
         findUnique: vi.fn().mockResolvedValue(null),
         create: vi.fn().mockResolvedValue({}),
-        update: vi.fn(),
+        update: vi.fn().mockResolvedValue({}),
       },
       order: {
-        findUnique: vi.fn().mockResolvedValue({ id: "o-1" }),
+        findUnique: vi.fn().mockResolvedValue({ id: "o-1", totalCentavos: 33_000, merchantOrders: [] }),
         updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+        update: vi.fn(),
       },
-      merchantOrder: { updateMany: vi.fn() },
     };
     mocks.transaction.mockImplementation((fn: (t: typeof tx) => unknown) => fn(tx));
-    await handlePaymentWebhook(failed, signPayload(failed, SECRET, NOW), NOW);
-    expect(tx.order.updateMany).toHaveBeenCalledWith({
-      where: { id: "o-1", status: "PENDING", refundNeededAt: null },
-      data: { status: "CANCELLED", cancelledAt: NOW },
+    expect(await handlePaymentWebhook(body, signPayload(body, SECRET, NOW), NOW)).toEqual({
+      status: 200,
+      result: "ignored",
     });
-    expect(tx.merchantOrder.updateMany).not.toHaveBeenCalled();
+    expect(tx.unappliedPayment.createMany).toHaveBeenCalledWith({
+      data: [expect.objectContaining({ eventId: event.id, reason: "ORDER_CLOSED", amountCentavos: 33_000 })],
+      skipDuplicates: true,
+    });
+    expect(tx.order.update).not.toHaveBeenCalled();
   });
 });

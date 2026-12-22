@@ -16,6 +16,7 @@ import {
   setAffiliateStatus,
   setMerchantStatus,
   setRole,
+  unappliedPayments,
   webhookEvents,
 } from "./helpers/db";
 import { signPayload } from "../../src/server/payments/signature";
@@ -139,10 +140,10 @@ test("a new customer has no orders yet", async ({ browser }) => {
   await expect(page.getByRole("link", { name: "Start shopping" })).toBeVisible();
 });
 
-test("cancelling marks the order cancelled and keeps the stock and cart", async ({ browser }) => {
+test("cancelling marks the order cancelled and keeps the stock and cart", async ({ browser, request }) => {
   const { page } = await register(browser, "pay.cancel");
   const before = await productStock(productId);
-  const { orderNumber } = await checkoutToPaymentPage(page, 1);
+  const { orderNumber, checkoutId } = await checkoutToPaymentPage(page, 1);
 
   await page.getByRole("button", { name: "Cancel payment" }).click();
   await expect(page.getByRole("heading", { name: "Payment not completed" })).toBeVisible();
@@ -151,6 +152,14 @@ test("cancelling marks the order cancelled and keeps the stock and cart", async 
   expect(await paymentState(orderNumber)).toEqual([
     expect.objectContaining({ status: "CANCELLED", cancelled: true, merchant_order_status: "CANCELLED" }),
   ]);
+
+  // US-41 (security review M1): a payment arriving after the cancel is not applied but recorded to return.
+  expect(await postPaid(request, checkoutId, PRODUCT.priceCentavos)).toEqual({ status: 200, result: "ignored" });
+  expect(await unappliedPayments(orderNumber)).toEqual([
+    { reason: "ORDER_CLOSED", amount_centavos: PRODUCT.priceCentavos, refunded: false },
+  ]);
+  expect((await paymentState(orderNumber))[0].status).toBe("CANCELLED");
+  expect(await productStock(productId)).toBe(before);
 });
 
 test("the webhook refuses bad signatures and handles the same event only once", async ({ browser, request }) => {
@@ -245,7 +254,11 @@ test("a payment for the wrong amount does not mark the order paid", async ({ bro
   const { orderNumber, checkoutId } = await checkoutToPaymentPage(page, 1);
 
   expect(await postPaid(request, checkoutId, PRODUCT.priceCentavos - 1)).toEqual({ status: 200, result: "failed" });
-  expect((await paymentState(orderNumber))[0].status).toBe("PENDING");
+  // US-41: recorded to be returned, and the order is cancelled so it cannot be paid again.
+  expect((await paymentState(orderNumber))[0].status).toBe("CANCELLED");
+  expect(await unappliedPayments(orderNumber)).toEqual([
+    { reason: "WRONG_AMOUNT", amount_centavos: PRODUCT.priceCentavos - 1, refunded: false },
+  ]);
   expect(await productStock(productId)).toBe(before);
   expect(await webhookEvents(checkoutId)).toEqual([expect.objectContaining({ status: "FAILED" })]);
 });
@@ -256,13 +269,22 @@ test("a product taken off sale before payment is not sold", async ({ browser, re
   await deactivateProduct(hiddenLaterId);
 
   expect(await postPaid(request, checkoutId, HIDDEN_LATER.priceCentavos)).toEqual({ status: 200, result: "failed" });
-  expect((await paymentState(orderNumber))[0].status).toBe("PENDING");
+  expect((await paymentState(orderNumber))[0].status).toBe("CANCELLED");
   expect(await productStock(hiddenLaterId)).toBe(HIDDEN_LATER.stock);
+  // One row for the event.
+  expect(await unappliedPayments(orderNumber)).toHaveLength(1);
 
-  // US-41 (FR-ORD-11): the money arrived, so the order is flagged for a refund. The buyer is told.
+  // US-41 (FR-ORD-11): the money is recorded to be returned and the order cancelled. The buyer is told
+  // and cannot pay it again (security review H1).
+  await page.goto(`/checkout/pay/${checkoutId}`);
+  await expect(page.getByRole("button", { name: /^Pay / })).toHaveCount(0);
   await page.goto(`/checkout/result?order=${orderNumber}`);
   await expect(page.getByRole("heading", { name: "Order could not be completed" })).toBeVisible();
-  await expect(page.getByText(/An admin will return ₱50\.00 to your GCash/)).toBeVisible();
+  await expect(
+    page.getByText(
+      /an item is no longer available\. Nothing was sold for it\. An admin will return ₱50\.00 to your GCash/,
+    ),
+  ).toBeVisible();
   await page.goto(`/account/orders/${orderNumber}`);
   await expect(page.getByText("Refund in progress")).toBeVisible();
 
@@ -271,36 +293,37 @@ test("a product taken off sale before payment is not sold", async ({ browser, re
   try {
     await admin.page.goto("/admin");
     await expect(
-      admin.page.getByText(/a refund: the payment arrived but the order could not be completed/),
+      admin.page.getByText(/a refund: the money arrived but could not be applied to its order/),
     ).toBeVisible();
     await admin.page.goto("/admin/orders");
-    const flagged = admin.page.locator("#needs-refund");
-    await flagged.getByRole("link", { name: orderNumber }).click();
+    await admin.page.locator("#needs-refund").getByRole("link", { name: orderNumber }).click();
     await expect(admin.page.getByRole("heading", { name: `Order ${orderNumber}` })).toBeVisible();
     await expect(admin.page.getByText("Needs refund", { exact: true })).toBeVisible();
-    await expect(admin.page.getByText(`"${HIDDEN_LATER.name}" is no longer available`, { exact: false })).toBeVisible();
+    await expect(admin.page.getByText(`"${HIDDEN_LATER.name}" is no longer available`, { exact: true })).toBeVisible();
 
     // The dialog checks first, then the admin enters the GCash reference of the money returned.
-    await admin.page.getByRole("button", { name: "Record refund" }).click();
+    await admin.page.getByRole("button", { name: "Record refund of ₱50.00" }).click();
     const dialog = admin.page.getByRole("dialog");
     await expect(dialog.getByText("Ready to refund: send ₱50.00 to the customer in GCash.")).toBeVisible();
     const reference = `RN-${RUN}`.toUpperCase();
     await dialog.getByLabel("GCash reference number").fill(reference);
     await dialog.getByRole("button", { name: "Record refund" }).click();
     await expect(
-      admin.page.getByText(`Refund of order ${orderNumber} recorded with GCash reference ${reference}.`),
+      admin.page.getByText(`Refund of ₱50.00 for order ${orderNumber} recorded with GCash reference ${reference}.`),
     ).toBeVisible();
     await admin.page.reload();
-    await expect(admin.page.getByText(new RegExp(`^Refunded .+ by .+ · GCash reference ${reference}$`))).toBeVisible();
-    await expect(admin.page.getByRole("button", { name: "Record refund" })).toHaveCount(0);
-    expect((await paymentState(orderNumber))[0].status).toBe("REFUNDED");
+    await expect(admin.page.getByText(new RegExp(`^Returned .+ by .+ · GCash reference ${reference}$`))).toBeVisible();
+    await expect(admin.page.getByRole("button", { name: /^Record refund/ })).toHaveCount(0);
+    expect(await unappliedPayments(orderNumber)).toEqual([
+      { reason: "NOT_ON_SALE", amount_centavos: HIDDEN_LATER.priceCentavos, refunded: true },
+    ]);
   } finally {
     await setRole(admin.email, "CUSTOMER");
     await admin.page.context().close();
   }
 
   await page.goto(`/checkout/result?order=${orderNumber}`);
-  await expect(page.getByRole("heading", { name: "Payment refunded" })).toBeVisible();
+  await expect(page.getByText(/It was returned to your GCash on /)).toBeVisible();
 });
 
 test("the webhook refuses a body that is too big", async ({ request }) => {

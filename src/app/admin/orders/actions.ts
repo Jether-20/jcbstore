@@ -8,15 +8,12 @@ import { requireAdmin } from "@/server/auth/session";
 import { formatDateTime } from "@/lib/format";
 import { formatPeso } from "@/server/domain/money";
 import { ORDER_NUMBER_PATTERN } from "@/server/domain/checkout";
+import { checkRefund, markDeliveredByAdmin, refundOrder, type RefundResult } from "@/server/services/admin-orders";
 import {
-  checkFlaggedRefund,
-  checkRefund,
-  markDeliveredByAdmin,
-  recordFlaggedRefund,
-  refundOrder,
-  type FlaggedRefundResult,
-  type RefundResult,
-} from "@/server/services/admin-orders";
+  checkUnappliedRefund,
+  recordUnappliedRefund,
+  type UnappliedRefundResult,
+} from "@/server/services/unapplied-payments";
 
 export type DeliveredState = { ok?: true; message?: string; error?: string } | undefined;
 
@@ -153,49 +150,51 @@ export async function refundOrderAction(_prev: RefundState, formData: FormData):
   };
 }
 
-// US-41 (FR-ORD-11): a payment that could not be applied flags the order; the admin returns the
-// money in GCash and records it here with the reference.
+// US-41 (FR-ORD-11): a payment the shop received but could not apply is returned by an admin in
+// GCash and recorded here with the reference, one payment at a time.
 
-const FLAGGED_ERRORS = {
-  NOT_FOUND: "This order no longer exists. Refresh the page.",
-  NOT_FLAGGED: "This order no longer waits for a refund (it was refunded by another admin or paid). Do not send money.",
+const UNAPPLIED_ERRORS = {
+  NOT_FOUND: "This payment no longer exists. Refresh the page.",
+  ALREADY_REFUNDED: "This payment was already returned by another admin. Do not send money.",
 } as const;
 
-export type CheckFlaggedState = { ready: true; amount: string } | { ready: false; error: string };
+const unappliedSchema = z.object({ paymentId: z.uuid(), reference: gcashReferenceSchema }).strict();
+
+export type CheckUnappliedState = { ready: true; amount: string } | { ready: false; error: string };
 
 /** Read-only check the "Record refund" dialog runs when it opens, before the admin sends money. */
-export async function checkFlaggedRefundAction(orderNumber: string): Promise<CheckFlaggedState> {
+export async function checkUnappliedRefundAction(paymentId: string): Promise<CheckUnappliedState> {
   await requireAdmin("/admin/orders");
-  if (!ORDER_NUMBER_PATTERN.test(orderNumber)) return { ready: false, error: FLAGGED_ERRORS.NOT_FOUND };
+  if (!z.uuid().safeParse(paymentId).success) return { ready: false, error: UNAPPLIED_ERRORS.NOT_FOUND };
   try {
-    const result = await checkFlaggedRefund(orderNumber);
+    const result = await checkUnappliedRefund(paymentId);
     return result.ok
-      ? { ready: true, amount: formatPeso(result.refundDueCentavos) }
-      : { ready: false, error: FLAGGED_ERRORS[result.reason] };
+      ? { ready: true, amount: formatPeso(result.amountCentavos) }
+      : { ready: false, error: UNAPPLIED_ERRORS[result.reason] };
   } catch (err) {
-    console.error(JSON.stringify({ event: "order.flagged_refund_check_failed", orderNumber }), err);
-    return { ready: false, error: "Could not check this order. Please try again." };
+    console.error(JSON.stringify({ event: "payment.unapplied_check_failed", paymentId }), err);
+    return { ready: false, error: "Could not check this payment. Please try again." };
   }
 }
 
-/** Records the refund of a flagged order (US-41). Admins only; everything is checked again. */
-export async function recordFlaggedRefundAction(_prev: RefundState, formData: FormData): Promise<RefundState> {
+/** Records that an unapplied payment was returned (US-41). Admins only; everything is checked again. */
+export async function recordUnappliedRefundAction(_prev: RefundState, formData: FormData): Promise<RefundState> {
   const admin = await requireAdmin("/admin/orders");
   const fields = formFields(formData);
   const typed = fields.reference ?? "";
-  const parsed = refundSchema.safeParse(fields);
+  const parsed = unappliedSchema.safeParse(fields);
   if (!parsed.success) {
-    const badOrder = parsed.error.issues.some((issue) => issue.path[0] !== "reference");
-    return badOrder ? { error: FLAGGED_ERRORS.NOT_FOUND } : { referenceError: GCASH_REFERENCE_ERROR, reference: typed };
+    const badId = parsed.error.issues.some((issue) => issue.path[0] !== "reference");
+    return badId ? { error: UNAPPLIED_ERRORS.NOT_FOUND } : { referenceError: GCASH_REFERENCE_ERROR, reference: typed };
   }
-  const { orderNumber, reference } = parsed.data;
+  const { paymentId, reference } = parsed.data;
 
-  let result: FlaggedRefundResult;
+  let result: UnappliedRefundResult;
   try {
-    result = await recordFlaggedRefund(orderNumber, { adminId: admin.id, reference });
+    result = await recordUnappliedRefund(paymentId, { adminId: admin.id, reference });
   } catch (err) {
     console.error(
-      JSON.stringify({ event: "order.flagged_refund_failed", adminId: admin.id, orderNumber, reference }),
+      JSON.stringify({ event: "payment.unapplied_refund_failed", adminId: admin.id, paymentId, reference }),
       err,
     );
     return {
@@ -208,27 +207,30 @@ export async function recordFlaggedRefundAction(_prev: RefundState, formData: Fo
     JSON.stringify(
       result.ok
         ? {
-            event: "order.flagged_refund_recorded",
+            event: "payment.unapplied_refunded",
             adminId: admin.id,
-            orderId: result.orderId,
-            orderNumber,
-            refundDueCentavos: result.refundDueCentavos,
+            paymentId,
+            orderNumber: result.orderNumber,
+            amountCentavos: result.amountCentavos,
             reference,
           }
-        : { event: "order.flagged_refund_refused", adminId: admin.id, orderNumber, reason: result.reason, reference },
+        : { event: "payment.unapplied_refund_refused", adminId: admin.id, paymentId, reason: result.reason, reference },
     ),
   );
   if (!result.ok) {
     if (result.reason === "DUPLICATE_REFERENCE") return { referenceError: DUPLICATE_REFERENCE, reference: typed };
-    revalidatePath(`/admin/orders/${orderNumber}`);
+    revalidatePath("/admin/orders", "layout");
     return {
       error:
-        FLAGGED_ERRORS[result.reason] +
+        UNAPPLIED_ERRORS[result.reason] +
         " If you already sent the money, keep the GCash receipt and tell the other admins: this attempt is logged with your reference.",
     };
   }
   revalidatePath("/admin", "layout");
   revalidatePath("/account/orders", "layout");
   revalidatePath("/checkout/result");
-  return { ok: true, message: `Refund of order ${orderNumber} recorded with GCash reference ${reference}.` };
+  return {
+    ok: true,
+    message: `Refund of ${formatPeso(result.amountCentavos)} for order ${result.orderNumber} recorded with GCash reference ${reference}.`,
+  };
 }

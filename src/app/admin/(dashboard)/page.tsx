@@ -3,7 +3,7 @@ import Link from "next/link";
 import { requireAdmin } from "@/server/auth/session";
 import { formatPeso } from "@/server/domain/money";
 import { getAdminStats } from "@/server/services/admin-dashboard";
-import { countOrdersNeedingRefund } from "@/server/services/admin-orders";
+import { countOpenUnappliedPayments } from "@/server/services/unapplied-payments";
 import { TriangleAlert } from "lucide-react";
 import { StatCard } from "@/components/StatCard";
 
@@ -13,12 +13,12 @@ const count = (n: number) => n.toLocaleString("en-US");
 
 /**
  * Admin dashboard (US-36, FR-ADM-10): sales and platform fees of paid orders, paid orders, approved
- * merchants and affiliates, money owed and open payout requests; orders that need a refund (US-41).
+ * merchants and affiliates, money owed and open payout requests; payments to return (US-41).
  * Only admins get here (US-04).
  */
 export default async function AdminDashboardPage() {
   await requireAdmin();
-  const [stats, needingRefund] = await Promise.all([getAdminStats(), countOrdersNeedingRefund()]);
+  const [stats, needingRefund] = await Promise.all([getAdminStats(), countOpenUnappliedPayments()]);
 
   return (
     <div className="space-y-8">
@@ -28,8 +28,8 @@ export default async function AdminDashboardPage() {
         <p role="status" className="flex items-start gap-2 rounded-xl bg-danger-50 p-4 text-sm text-danger-800">
           <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
           <span>
-            {needingRefund === 1 ? "1 order needs" : `${needingRefund} orders need`} a refund: the payment arrived but
-            the order could not be completed.{" "}
+            {needingRefund === 1 ? "1 payment needs" : `${needingRefund} payments need`} a refund: the money arrived but
+            could not be applied to its order.{" "}
             <Link href="/admin/orders#needs-refund" className="font-medium underline">
               See orders
             </Link>

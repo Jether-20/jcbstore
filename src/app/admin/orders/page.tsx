@@ -6,12 +6,8 @@ import { formatDateTime } from "@/lib/format";
 import { requireAdmin } from "@/server/auth/session";
 import { formatPeso } from "@/server/domain/money";
 import { resolvePage, totalPages } from "@/server/domain/pagination";
-import {
-  ADMIN_ORDERS_PER_PAGE,
-  countAllOrders,
-  listAllOrders,
-  listOrdersNeedingRefund,
-} from "@/server/services/admin-orders";
+import { ADMIN_ORDERS_PER_PAGE, countAllOrders, listAllOrders } from "@/server/services/admin-orders";
+import { listOpenUnappliedPayments } from "@/server/services/unapplied-payments";
 import { EmptyState } from "@/components/EmptyState";
 import { Pagination } from "@/components/Pagination";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -30,7 +26,7 @@ export default async function AdminOrdersPage(props: PageProps<"/admin/orders">)
   const pageCount = totalPages(count, ADMIN_ORDERS_PER_PAGE);
   const resolved = resolvePage(rawPage, pageCount);
   if ("redirectTo" in resolved) redirect(href(resolved.redirectTo));
-  const [orders, needingRefund] = await Promise.all([listAllOrders(resolved.page), listOrdersNeedingRefund()]);
+  const [orders, needingRefund] = await Promise.all([listAllOrders(resolved.page), listOpenUnappliedPayments()]);
 
   const rows = orders.map((o) => ({
     orderNumber: o.orderNumber,
@@ -39,8 +35,9 @@ export default async function AdminOrdersPage(props: PageProps<"/admin/orders">)
     customer: o.shippingName,
     stores: `${o._count.merchantOrders} ${o._count.merchantOrders === 1 ? "store" : "stores"}`,
     total: formatPeso(o.totalCentavos),
-    // US-41: a PENDING order with money received that could not be applied.
-    status: o.status === "PENDING" && o.refundNeededAt ? "NEEDS_REFUND" : o.status,
+    status: o.status,
+    // US-41: a payment received for it waits to be returned.
+    needsRefund: o._count.unappliedPayments > 0,
   }));
 
   return (
@@ -65,18 +62,18 @@ export default async function AdminOrdersPage(props: PageProps<"/admin/orders">)
             Needs refund ({needingRefund.length})
           </h2>
           <p className="text-sm">
-            Payment received but the order could not be completed (stock ran out, product no longer on sale, or a
-            different amount). Return the money in GCash, then record the refund on the order.
+            Payments received that could not be applied (stock ran out, product no longer on sale, a different amount,
+            or the order was no longer waiting for payment). Return each one in GCash, then record the refund on the
+            order.
           </p>
           <ul className="space-y-2">
-            {needingRefund.map((o) => (
-              <li key={o.orderNumber} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+            {needingRefund.map((p) => (
+              <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
                 <span className="tabular-nums">
-                  <Link href={detailHref(o.orderNumber)} className="font-medium underline">
-                    {o.orderNumber}
+                  <Link href={detailHref(p.order.orderNumber)} className="font-medium underline">
+                    {p.order.orderNumber}
                   </Link>{" "}
-                  · {formatPeso(o.refundDueCentavos ?? 0)} to return · flagged{" "}
-                  {o.refundNeededAt && formatDateTime(o.refundNeededAt)}
+                  · {formatPeso(p.amountCentavos)} to return · received {formatDateTime(p.receivedAt)}
                 </span>
               </li>
             ))}
@@ -128,7 +125,10 @@ export default async function AdminOrdersPage(props: PageProps<"/admin/orders">)
                     <td className="px-4 py-3 text-neutral-600">{row.stores}</td>
                     <td className="px-4 py-3 text-right font-medium text-neutral-900 tabular-nums">{row.total}</td>
                     <td className="px-4 py-3">
-                      <StatusBadge status={row.status} />
+                      <span className="inline-flex flex-wrap gap-1">
+                        <StatusBadge status={row.status} />
+                        {row.needsRefund && <StatusBadge status="NEEDS_REFUND" />}
+                      </span>
                     </td>
                     <td className="px-4 py-3 text-right">
                       <Button asChild variant="ghost" size="sm">
@@ -157,7 +157,10 @@ export default async function AdminOrdersPage(props: PageProps<"/admin/orders">)
                       {row.customer} · {row.date}
                     </p>
                     <div className="flex items-center justify-between gap-3 pt-1">
-                      <StatusBadge status={row.status} />
+                      <span className="inline-flex flex-wrap gap-1">
+                        <StatusBadge status={row.status} />
+                        {row.needsRefund && <StatusBadge status="NEEDS_REFUND" />}
+                      </span>
                       <span className="font-medium text-neutral-900 tabular-nums">{row.total}</span>
                     </div>
                   </div>

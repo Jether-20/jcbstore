@@ -498,7 +498,7 @@
 
 ---
 
-## Sprint 5 — Testing, Security, Polish (Jan 8 – Jan 14)
+## Sprint 5 — Testing, Security, Polish (Dec 22 – Dec 28)
 
 **Sprint goal:** The app is tested, secure, fast, and ready to show.
 
@@ -587,3 +587,4 @@ If a sprint runs late, drop its **Should** and **Could** stories first and move 
 | 1.20    | Dec 21, 2026 | Added US-43 refund records the admin and the GCash refund reference (Should, 2 pts) to Sprint 5                                                                                                          | US-32 security review; Product Owner decision                                        |
 | 1.21    | Dec 22, 2026 | Added US-44 24-hour return window, no refund after it (Must, 2 pts) to Sprint 4                                                                                                                          | Product Owner decision: the merchant carries a refund                                |
 | 1.22    | Dec 22, 2026 | Added US-45 buyer confirms receipt to start the return window (Could, 3 pts) to Sprint 5                                                                                                                 | US-44 security review; Product Owner decision                                        |
+| 1.23    | Dec 22, 2026 | Sprint 5 starts Dec 22 (Sprint 4 finished three days early); build order in `docs/sprints/sprint-05.md`                                                                                                  | Product Owner decision                                                               |

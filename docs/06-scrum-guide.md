@@ -48,7 +48,7 @@ flowchart LR
 | Sprint 2   | Dec 16 – Dec 24  | Catalog, cart, GCash checkout             |
 | Sprint 3   | Dec 18 – Dec 24  | Affiliate program                         |
 | Sprint 4   | Dec 19 – Dec 25  | Fulfillment, earnings, payouts, admin     |
-| Sprint 5   | Jan 8 – Jan 14   | Testing, security, polish, demo data      |
+| Sprint 5   | Dec 22 – Dec 28  | Testing, security, polish, demo data      |
 | **Launch** | **Jan 15, 2027** |                                           |
 
 **Capacity:** 30–40 hours per week. Holidays (Dec 24–25, Dec 31–Jan 1) are light days.

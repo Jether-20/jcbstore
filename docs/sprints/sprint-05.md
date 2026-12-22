@@ -1,0 +1,49 @@
+# Sprint 05 — Testing, Security, Polish
+
+**Dates:** December 22 – December 28, 2026
+**Goal:** The app is tested, secure, fast, and ready to show.
+
+## Planning
+
+Items one at a time, in build order (the Product Owner asked to finish the sprint in one go, starting with TS-07):
+
+| Item                                                  | Title                                                            | Pts | Security review before merge |
+| ----------------------------------------------------- | ---------------------------------------------------------------- | --- | ---------------------------- |
+| TS-07                                                 | E2E test: register, buy from two merchants, GCash test payment   | 3   | —                            |
+| TS-12a                                                | CI runs Prettier and e2e tests (Sprint 4 retro)                  | —   | —                            |
+| US-42                                                 | Admin cancels a stuck payout request (Should)                    | 2   | Yes (money)                  |
+| US-43                                                 | Refund records the admin and the GCash refund reference (Should) | 2   | Yes (money)                  |
+| US-41                                                 | Flag paid orders with no stock for refund (Should)               | 2   | Yes (money)                  |
+| US-45                                                 | Buyer confirms receipt to start the return window (Could)        | 3   | Yes (money)                  |
+| TS-12b                                                | Rest of the bug-fix buffer (TS-12 is 5 points with TS-12a)       | 5   | Yes (auth, referrals)        |
+| TS-09                                                 | Security review: auth, ownership, webhook, input validation      | 3   | —                            |
+| TS-08                                                 | E2E test: referral link, order, commission (fill the gaps)       | 3   | —                            |
+| TS-13                                                 | Demo activity seed through the real services                     | 3   | —                            |
+| US-40                                                 | Affiliate filters stats by date range (Could)                    | 2   | —                            |
+| TS-10                                                 | Lighthouse 90+ and accessibility on store pages                  | 3   | —                            |
+| TS-11                                                 | README, screenshots, demo accounts, portfolio entry              | 2   | —                            |
+| **Committed points:** 33 (22 Must, 6 Should, 5 Could) |
+
+If the sprint runs late, the Could stories (US-40, US-45) move out first, then the Should stories.
+
+### Open decisions (asked of the Product Owner; each is settled before its story starts)
+
+- US-45: when the buyer never confirms receipt, the order counts as confirmed 7 days after the merchant marks it delivered (recommended); each merchant order gets its own confirmation
+- US-41: flag only, the admin refunds by hand (recommended)
+- Unpaid `PENDING` orders expire after 24 hours and give the stock back (recommended)
+- TS-08: only the gaps that `payment.spec.ts` does not cover
+
+### Carried over from Sprint 4
+
+- US-42, US-43 and US-45 (added during Sprint 4); the TS-09 and TS-12 items listed in the Sprint 4 Review
+- Open Low findings: a `PENDING` order for a product deactivated meanwhile can still be paid (US-41); no save limit on the store profile
+
+## Daily Notes
+
+### Dec 22
+
+- In progress: TS-07 on `test/ts-07-e2e-purchase`: `tests/e2e/purchase-journey.spec.ts`. A new customer registers, adds two products from two merchants, sees the cart grouped by store, pays with the simulated GCash, and the test checks the paid order, one `TO_SHIP` merchant order and one pending earning per store, the stock, the customer's order page, and that each merchant sees only their own part. The test makes its own two merchants and products. Before TS-07, `checkout.spec.ts` covered the two-store checkout but cancelled the payment.
+
+## Review
+
+## Retrospective

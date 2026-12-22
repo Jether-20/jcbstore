@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/db";
-import { isReturnWindowClosed, refundEffect, type RefundItem } from "@/server/domain/refund";
+import { isReturnWindowClosed, refundEffect, returnWindowEnd, type RefundItem } from "@/server/domain/refund";
 
 /** Admin order lists show 10 orders per page (US-39, US-32). */
 export const ADMIN_ORDERS_PER_PAGE = 10;
@@ -90,11 +90,64 @@ export async function markDeliveredByAdmin(id: string, now = new Date()): Promis
   return count === 1;
 }
 
-type RefundRefusal = "NOT_FOUND" | "NOT_PAID" | "RETURN_WINDOW_CLOSED" | "IN_PAYOUT_REQUEST";
+type RefundRefusal = "NOT_FOUND" | "NOT_PAID" | "RETURN_WINDOW_CLOSED" | "IN_PAYOUT_REQUEST" | "DUPLICATE_REFERENCE";
 
 export type RefundResult =
   | { ok: true; orderId: string; reversed: number; paidItems: number; paidCentavos: number }
-  | { ok: false; reason: RefundRefusal | "DUPLICATE_REFERENCE" };
+  | { ok: false; reason: RefundRefusal };
+
+/**
+ * A unique violation on the refund reference only (US-43 security review L1), not any unique column.
+ * With the pg adapter, Prisma 7 names the index in `meta.driverAdapterError.cause.constraint` and in
+ * the message ("orders_refund_reference_key").
+ */
+function isRefundReferenceTaken(err: unknown): boolean {
+  if (typeof err !== "object" || err === null) return false;
+  const e = err as { code?: unknown; meta?: unknown; message?: unknown };
+  if (e.code !== "P2002") return false;
+  return /refund_?reference/i.test(`${JSON.stringify(e.meta ?? null)} ${String(e.message ?? "")}`);
+}
+
+export type CheckRefundResult =
+  { ok: true; windowEndsAt: Date | null } | { ok: false; reason: Exclude<RefundRefusal, "DUPLICATE_REFERENCE"> };
+
+/**
+ * Read-only check the refund dialog runs when it opens, before the admin sends money (US-43 security
+ * review M1, like checkPayout): the same rules as refundOrder (still `PAID`, return window open, no
+ * item approved, paid or in a payout request), without locking or changing anything. refundOrder
+ * checks everything again.
+ */
+export async function checkRefund(orderNumber: string, now = new Date()): Promise<CheckRefundResult> {
+  const order = await prisma.order.findUnique({
+    where: { orderNumber },
+    select: {
+      status: true,
+      merchantOrders: {
+        select: {
+          deliveredAt: true,
+          earning: { select: { status: true, payoutId: true, amountCentavos: true } },
+          commission: { select: { status: true, payoutId: true, amountCentavos: true } },
+        },
+      },
+    },
+  });
+  if (!order) return { ok: false, reason: "NOT_FOUND" };
+  if (order.status !== "PAID") return { ok: false, reason: "NOT_PAID" };
+  const items = order.merchantOrders.flatMap((mo) =>
+    [mo.earning, mo.commission].filter((item): item is RefundItem => item !== null),
+  );
+  const effect = refundEffect(items);
+  const { returnWindowDays } = await prisma.setting.findUniqueOrThrow({
+    where: { id: 1 },
+    select: { returnWindowDays: true },
+  });
+  const deliveredAts = order.merchantOrders.map((mo) => mo.deliveredAt);
+  if (effect.released || isReturnWindowClosed(deliveredAts, returnWindowDays, now)) {
+    return { ok: false, reason: "RETURN_WINDOW_CLOSED" };
+  }
+  if (effect.blocked) return { ok: false, reason: "IN_PAYOUT_REQUEST" };
+  return { ok: true, windowEndsAt: returnWindowEnd(deliveredAts, returnWindowDays) };
+}
 
 class Refused extends Error {
   constructor(readonly reason: RefundRefusal) {
@@ -199,6 +252,12 @@ async function refundOnce(
         }
         if (effect.blocked) throw new Refused("IN_PAYOUT_REQUEST");
 
+        // One GCash transfer is one payout or one refund, never both (US-43 security review L2).
+        const usedByPayout = await tx.payout.findFirst({
+          where: { reference: refund.reference },
+          select: { id: true },
+        });
+        if (usedByPayout) throw new Refused("DUPLICATE_REFERENCE");
         // US-43: who refunded it and the GCash reference of the money returned (unique).
         await tx.order.update({
           where: { id: order.id },
@@ -228,9 +287,7 @@ async function refundOnce(
   } catch (err) {
     if (err instanceof Refused) return { ok: false, reason: err.reason };
     // The reference is already saved on another refund: one transfer settles one refund (US-43).
-    if (typeof err === "object" && err !== null && (err as { code?: unknown }).code === "P2002") {
-      return { ok: false, reason: "DUPLICATE_REFERENCE" };
-    }
+    if (isRefundReferenceTaken(err)) return { ok: false, reason: "DUPLICATE_REFERENCE" };
     throw err;
   }
 }

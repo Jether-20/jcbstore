@@ -21,7 +21,7 @@ export type MarkPaidState =
   { ok?: true; message?: string; error?: string; referenceError?: string; reference?: string } | undefined;
 
 const REFERENCE_ERROR = GCASH_REFERENCE_ERROR;
-const DUPLICATE_ERROR = "This reference is already saved on another payout. Check the GCash receipt.";
+const DUPLICATE_ERROR = "This reference is already saved on another payout or a refund. Check the GCash receipt.";
 
 /**
  * The GCash reference as typed; spaces are dropped (GCash shows it in groups, e.g. "1234 567 890123")

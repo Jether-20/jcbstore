@@ -58,7 +58,8 @@ If the sprint runs late, the Could stories (US-40, US-45) move out first, then t
 - Low, fixed: the reason is logged, so the dialog asks not to include phone or GCash numbers.
 - Low, accepted: `cancelledById` becomes null if that admin account is deleted (same as the merchant and affiliate reviewers); the log line keeps it.
 - Done: US-42 review fixes (PR #90), production deployed.
-- In progress: US-43 on `feat/us-43-refund-audit` (system design v1.43, migration `20261223090000_order_refund_audit`): the refund dialog asks for the GCash reference of the money returned (so the admin sends it first), and the refund saves the admin and the reference (unique) on the order; the admin order page shows who refunded it, when, and the reference. The reference rules are shared with payouts (`gcashReferenceSchema`). Security review before merge.
+- In progress: US-43 on `feat/us-43-refund-audit` (system design v1.43, migration `20261223090000_order_refund_audit`): the refund dialog asks for the GCash reference of the money returned (so the admin sends it first), and the refund saves the admin and the reference (unique) on the order; the admin order page shows who refunded it, when, and the reference. The reference rules are shared with payouts (`gcashReferenceSchema`).
+- US-43 security review: no Critical or High. Fixed before merge: M1 (the refund dialog checks the order read-only before the admin sends money, and refuses with under 15 minutes of window left; a refused refund says what to do next), L1 (only the refund reference index counts as a reused reference), L2 (a GCash reference cannot be both a payout and a refund), L3 (reference in the failure log). L4 accepted (index built without CONCURRENTLY on a small table).
 
 ## Review
 

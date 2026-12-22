@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // transaction runs its callback with the same mocked client.
 const mocks = vi.hoisted(() => ({
   queryRaw: vi.fn(),
-  order: { update: vi.fn() },
+  order: { update: vi.fn(), findUnique: vi.fn() },
+  payout: { findFirst: vi.fn() },
   merchantOrder: { updateMany: vi.fn(), findMany: vi.fn() },
   setting: { findUniqueOrThrow: vi.fn() },
   merchantEarning: { updateMany: vi.fn() },
@@ -17,6 +18,7 @@ vi.mock("@/lib/db", () => {
   const client = {
     $queryRaw: mocks.queryRaw,
     order: mocks.order,
+    payout: mocks.payout,
     merchantOrder: mocks.merchantOrder,
     setting: mocks.setting,
     merchantEarning: mocks.merchantEarning,
@@ -26,8 +28,8 @@ vi.mock("@/lib/db", () => {
 });
 vi.mock("@/server/auth/session", () => ({ requireAdmin: mocks.requireAdmin }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
-const { refundOrder } = await import("@/server/services/admin-orders");
-const { refundOrderAction } = await import("@/app/admin/orders/actions");
+const { checkRefund, refundOrder } = await import("@/server/services/admin-orders");
+const { checkRefundAction, refundOrderAction } = await import("@/app/admin/orders/actions");
 /** US-43: the admin and the GCash reference saved with the refund. */
 const BY = { adminId: "admin-1", reference: "REF1234567" };
 
@@ -63,6 +65,7 @@ beforeEach(() => {
     return sql.includes("FROM merchant_earnings") ? earningRows : commissionRows;
   });
   mocks.order.update.mockResolvedValue({});
+  mocks.payout.findFirst.mockResolvedValue(null);
   mocks.merchantOrder.updateMany.mockResolvedValue({ count: 2 });
   // A 24-hour return window (US-44); one merchant order not delivered yet, one delivered an hour ago.
   mocks.setting.findUniqueOrThrow.mockResolvedValue({ returnWindowDays: 1 });
@@ -266,7 +269,8 @@ describe("refundOrderAction (US-32)", () => {
   it("reports an unexpected failure without details", async () => {
     mocks.queryRaw.mockRejectedValue(new Error("connection lost"));
     expect(await refundOrderAction(undefined, form({ orderNumber: NUMBER, reference: "1234 567 890123" }))).toEqual({
-      error: "Could not refund the order. Please try again.",
+      error:
+        "Could not refund the order. Please try again. If you already sent the money, keep the GCash receipt: this attempt is logged with your reference.",
       reference: "1234 567 890123",
     });
   });
@@ -282,11 +286,82 @@ describe("refundOrderAction (US-32)", () => {
   });
 
   it("keeps a reused reference in the dialog to be fixed (US-43)", async () => {
-    mocks.order.update.mockRejectedValue(Object.assign(new Error("unique"), { code: "P2002" }));
+    mocks.order.update.mockRejectedValue(
+      Object.assign(new Error("unique"), {
+        code: "P2002",
+        meta: { driverAdapterError: { cause: { constraint: { index: "orders_refund_reference_key" } } } },
+      }),
+    );
     expect(await refundOrderAction(undefined, form({ orderNumber: NUMBER, reference: "ref-777777" }))).toEqual({
-      referenceError: "This reference is already saved on another refund. Check the GCash receipt.",
+      referenceError: "This reference is already saved on another refund or a payout. Check the GCash receipt.",
       reference: "ref-777777",
     });
     expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  });
+});
+
+describe("refund reference checks (US-43 security review L1, L2)", () => {
+  it("refuses a reference already saved on a payout, before saving", async () => {
+    mocks.payout.findFirst.mockResolvedValue({ id: "p-1" });
+    expect(await refundOrder(NUMBER, BY, NOW)).toEqual({ ok: false, reason: "DUPLICATE_REFERENCE" });
+    expect(mocks.payout.findFirst).toHaveBeenCalledWith({ where: { reference: "REF1234567" }, select: { id: true } });
+    expect(mocks.order.update).not.toHaveBeenCalled();
+  });
+
+  it("does not report another unique violation as a reused reference", async () => {
+    const other = Object.assign(new Error("unique"), {
+      code: "P2002",
+      meta: { driverAdapterError: { cause: { constraint: { index: "orders_order_number_key" } } } },
+    });
+    mocks.order.update.mockRejectedValue(other);
+    await expect(refundOrder(NUMBER, BY, NOW)).rejects.toBe(other);
+  });
+});
+
+describe("checkRefund and checkRefundAction (US-43 security review M1)", () => {
+  const order = (status: string, deliveredAt: Date | null, earning = { status: "PENDING", payoutId: null }) => ({
+    status,
+    merchantOrders: [{ deliveredAt, earning: { ...earning, amountCentavos: 1_000 }, commission: null }],
+  });
+
+  it("says ready with the window end, without locking or writing", async () => {
+    mocks.order.findUnique.mockResolvedValue(order("PAID", new Date(NOW.getTime() - 60 * 60 * 1000)));
+    expect(await checkRefund(NUMBER, NOW)).toEqual({ ok: true, windowEndsAt: new Date(NOW.getTime() + 23 * 3600_000) });
+    expect(mocks.queryRaw).not.toHaveBeenCalled();
+    expect(mocks.order.update).not.toHaveBeenCalled();
+  });
+
+  it("gives the same reasons as the refund", async () => {
+    mocks.order.findUnique.mockResolvedValue(null);
+    expect(await checkRefund(NUMBER, NOW)).toEqual({ ok: false, reason: "NOT_FOUND" });
+    mocks.order.findUnique.mockResolvedValue(order("REFUNDED", null));
+    expect(await checkRefund(NUMBER, NOW)).toEqual({ ok: false, reason: "NOT_PAID" });
+    mocks.order.findUnique.mockResolvedValue(order("PAID", new Date(NOW.getTime() - 2 * 86_400_000)));
+    expect(await checkRefund(NUMBER, NOW)).toEqual({ ok: false, reason: "RETURN_WINDOW_CLOSED" });
+    mocks.order.findUnique.mockResolvedValue(order("PAID", null, { status: "PENDING", payoutId: "p-1" } as never));
+    expect(await checkRefund(NUMBER, NOW)).toEqual({ ok: false, reason: "IN_PAYOUT_REQUEST" });
+  });
+
+  it("the action checks the admin and says ready", async () => {
+    mocks.order.findUnique.mockResolvedValue(order("PAID", new Date(Date.now() - 60 * 60 * 1000)));
+    expect(await checkRefundAction(NUMBER)).toMatchObject({ ready: true });
+    mocks.requireAdmin.mockRejectedValue(new Error("REDIRECT"));
+    await expect(checkRefundAction(NUMBER)).rejects.toThrow("REDIRECT");
+  });
+
+  it("the action refuses to start with less than 15 minutes of window left", async () => {
+    mocks.order.findUnique.mockResolvedValue(order("PAID", new Date(Date.now() - 86_400_000 + 10 * 60 * 1000)));
+    expect(await checkRefundAction(NUMBER)).toEqual({
+      ready: false,
+      error: "The return window ends in less than 15 minutes, too soon to send the money and refund. Do not send it.",
+    });
+  });
+
+  it("the action refuses a bad order number without a query", async () => {
+    expect(await checkRefundAction("x' OR 1=1")).toEqual({
+      ready: false,
+      error: "This order no longer exists. Refresh the page.",
+    });
+    expect(mocks.order.findUnique).not.toHaveBeenCalled();
   });
 });

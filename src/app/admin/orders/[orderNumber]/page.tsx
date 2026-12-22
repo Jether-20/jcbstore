@@ -88,8 +88,6 @@ export default async function AdminOrderPage(props: PageProps<"/admin/orders/[or
               orderNumber={order.orderNumber}
               total={formatPeso(order.totalCentavos)}
               paidOut={paidOut}
-              blocked={refund.blocked}
-              windowEnds={windowEnd && formatDateTime(windowEnd)}
             />
           )}
         </div>

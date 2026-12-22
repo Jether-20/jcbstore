@@ -92,6 +92,9 @@ type PayoutRow = {
   amount_centavos: number;
 };
 
+/** The reference is already saved on a refund (US-43). */
+class DuplicateReference extends Error {}
+
 const isUniqueViolation = (err: unknown) =>
   typeof err === "object" && err !== null && "code" in err && (err as { code: unknown }).code === "P2002";
 
@@ -181,12 +184,16 @@ export async function markPayoutPaid(payoutId: string, reference: string, now = 
         : await tx.commission.updateMany({ where: itemWhere, data });
       if (count !== items) throw new Refused("AMOUNT_CHANGED");
 
+      // One GCash transfer is one payout or one refund, never both (US-43 security review L2).
+      const usedByRefund = await tx.order.findFirst({ where: { refundReference: reference }, select: { id: true } });
+      if (usedByRefund) throw new DuplicateReference();
       await tx.payout.update({ where: { id: payoutId }, data: { status: "PAID", reference, paidAt: now } });
       return { ok: true as const, amountCentavos: payout.amount_centavos, items, payeeType: payout.payee_type };
     });
   } catch (err) {
     if (err instanceof Refused) return { ok: false, reason: err.reason };
-    if (isUniqueViolation(err)) return { ok: false, reason: "DUPLICATE_REFERENCE" };
+    if (err instanceof DuplicateReference || isUniqueViolation(err))
+      return { ok: false, reason: "DUPLICATE_REFERENCE" };
     throw err;
   }
 }

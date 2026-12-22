@@ -284,7 +284,7 @@ test("an admin checks, then marks payouts paid once; the payees see the referenc
   await dialog.getByLabel("GCash reference number").fill(ref);
   await dialog.getByRole("button", { name: "Mark as paid" }).click();
   await expect(
-    dialog.getByText("This reference is already saved on another payout. Check the GCash receipt."),
+    dialog.getByText("This reference is already saved on another payout or a refund. Check the GCash receipt."),
   ).toBeVisible();
   // Letters are saved uppercased.
   await dialog.getByLabel("GCash reference number").fill(affiliateRef);

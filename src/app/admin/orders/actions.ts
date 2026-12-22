@@ -5,9 +5,10 @@ import { z } from "zod";
 import { formFields } from "@/lib/validation/form-data";
 import { GCASH_REFERENCE_ERROR, gcashReferenceSchema } from "@/lib/validation/gcash-reference";
 import { requireAdmin } from "@/server/auth/session";
+import { formatDateTime } from "@/lib/format";
 import { formatPeso } from "@/server/domain/money";
 import { ORDER_NUMBER_PATTERN } from "@/server/domain/checkout";
-import { markDeliveredByAdmin, refundOrder, type RefundResult } from "@/server/services/admin-orders";
+import { checkRefund, markDeliveredByAdmin, refundOrder, type RefundResult } from "@/server/services/admin-orders";
 
 export type DeliveredState = { ok?: true; message?: string; error?: string } | undefined;
 
@@ -35,10 +36,40 @@ const refundSchema = z
   .object({ orderNumber: z.string().regex(ORDER_NUMBER_PATTERN), reference: gcashReferenceSchema })
   .strict();
 
-const DUPLICATE_REFERENCE = "This reference is already saved on another refund. Check the GCash receipt.";
+export type CheckRefundState = { ready: true; windowEnds: string | null } | { ready: false; error: string };
+
+/** Less than this left in the return window: no new refund starts (US-43 security review M1). */
+const MIN_WINDOW_LEFT_MS = 15 * 60 * 1000;
+
+/**
+ * The read-only check the refund dialog runs when it opens, before the admin sends money (US-43
+ * security review M1, like checkPayoutAction). Admins only. refundOrderAction checks everything again.
+ */
+export async function checkRefundAction(orderNumber: string): Promise<CheckRefundState> {
+  await requireAdmin("/admin/orders");
+  if (!ORDER_NUMBER_PATTERN.test(orderNumber)) return { ready: false, error: REFUND_ERRORS.NOT_FOUND };
+  try {
+    const now = new Date();
+    const result = await checkRefund(orderNumber, now);
+    if (!result.ok) return { ready: false, error: REFUND_ERRORS[result.reason] };
+    const end = result.windowEndsAt;
+    if (end && end.getTime() - now.getTime() < MIN_WINDOW_LEFT_MS) {
+      return {
+        ready: false,
+        error: "The return window ends in less than 15 minutes, too soon to send the money and refund. Do not send it.",
+      };
+    }
+    return { ready: true, windowEnds: end && formatDateTime(end) };
+  } catch (err) {
+    console.error(JSON.stringify({ event: "order.refund_check_failed", orderNumber }), err);
+    return { ready: false, error: "Could not check this order. Please try again." };
+  }
+}
+
+const DUPLICATE_REFERENCE = "This reference is already saved on another refund or a payout. Check the GCash receipt.";
 /** Added when a refund is refused: the admin sends the money first (US-43), so it may be sent already. */
 const SENT_NOTE =
-  " It was not refunded. If you already sent the money, keep the GCash receipt: this attempt is logged with your reference.";
+  " It was not refunded. If you already sent the money, keep the GCash receipt and tell the other admins: this attempt is logged with your reference, and the merchant's earning from this order must not be approved for payout until it is settled.";
 
 const REFUND_ERRORS: Record<Exclude<Extract<RefundResult, { ok: false }>["reason"], "DUPLICATE_REFERENCE">, string> = {
   NOT_FOUND: "This order no longer exists. Refresh the page.",
@@ -68,8 +99,13 @@ export async function refundOrderAction(_prev: RefundState, formData: FormData):
   try {
     result = await refundOrder(orderNumber, { adminId: admin.id, reference });
   } catch (err) {
-    console.error(JSON.stringify({ event: "order.refund_failed", adminId: admin.id, orderNumber }), err);
-    return { error: "Could not refund the order. Please try again.", reference: typed };
+    // With the reference: the money may be sent already (US-43 security review L3).
+    console.error(JSON.stringify({ event: "order.refund_failed", adminId: admin.id, orderNumber, reference }), err);
+    return {
+      error:
+        "Could not refund the order. Please try again. If you already sent the money, keep the GCash receipt: this attempt is logged with your reference.",
+      reference: typed,
+    };
   }
   // Audit line: who refunded which order, or why it was refused. Ids and counts only.
   console.info(

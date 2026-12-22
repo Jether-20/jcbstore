@@ -248,22 +248,6 @@ export async function markDelivered(orderNumber: string, days: number, shippedHo
 }
 
 /**
- * Deliver an order 8 days ago and approve its earnings and commissions (US-32 setup: skips the
- * approval clicks that payouts.spec.ts already covers).
- */
-export async function deliverAndApproveInDb(orderNumber: string) {
-  await markDelivered(orderNumber, 8, 72);
-  for (const table of ["merchant_earnings", "commissions"]) {
-    await db().query(
-      `UPDATE ${table} SET status = 'APPROVED', approved_at = now()
-       WHERE merchant_order_id IN (SELECT mo.id FROM merchant_orders mo JOIN orders o ON o.id = mo.order_id
-                                   WHERE o.order_number = $1)`,
-      [orderNumber],
-    );
-  }
-}
-
-/**
  * Refund an order directly (US-28 setup: the admin's refund is covered in refund.spec.ts): the
  * order and its merchant orders `REFUNDED`, unpaid earnings and commissions `REVERSED`.
  */

@@ -33,6 +33,7 @@ const refundSchema = z.object({ orderNumber: z.string().regex(ORDER_NUMBER_PATTE
 const REFUND_ERRORS: Record<Extract<RefundResult, { ok: false }>["reason"], string> = {
   NOT_FOUND: "This order no longer exists. Refresh the page.",
   NOT_PAID: "Only a paid order can be refunded. Refresh the page to see its status.",
+  RETURN_WINDOW_CLOSED: "The return window of this order has ended. It can no longer be refunded.",
   IN_PAYOUT_REQUEST:
     "A merchant or affiliate has a payout request with money from this order. Pay or cancel that request first.",
 };

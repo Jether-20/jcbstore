@@ -1,6 +1,8 @@
 // Refund rules (US-32, docs/04 Refunds): pure helpers shared by the refund service and the admin
 // order page, so the dialog shows the same answer the transaction will give.
 
+import { DAY_MS } from "@/server/domain/earnings";
+
 export type PayoutItemStatus = "PENDING" | "APPROVED" | "REVERSED" | "PAID";
 
 /** One merchant earning or commission of an order, as far as a refund cares. */
@@ -25,4 +27,23 @@ export function refundEffect(items: RefundItem[]) {
     paidItems: paid.length,
     paidCentavos: paid.reduce((sum, item) => sum + item.amountCentavos, 0),
   };
+}
+
+/**
+ * When an order's return window ends (US-44): `returnWindowDays` after its first delivered merchant
+ * order. Null while nothing is delivered (a refund is allowed until then). The same moment makes its
+ * items approvable (`returnWindowCutoff`), so a refundable order never has an approved item.
+ */
+export function returnWindowEnd(deliveredAts: (Date | null)[], returnWindowDays: number): Date | null {
+  const times = deliveredAts.filter((d): d is Date => d !== null).map((d) => d.getTime());
+  return times.length === 0 ? null : new Date(Math.min(...times) + returnWindowDays * DAY_MS);
+}
+
+/**
+ * A full refund is refused once any merchant order of the order has been delivered for the whole
+ * return window (US-44, BR-11). No exception: the admin cannot override it.
+ */
+export function isReturnWindowClosed(deliveredAts: (Date | null)[], returnWindowDays: number, now: Date): boolean {
+  const end = returnWindowEnd(deliveredAts, returnWindowDays);
+  return end !== null && end.getTime() <= now.getTime();
 }

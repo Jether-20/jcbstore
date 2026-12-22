@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { CATEGORIES, MERCHANTS, SETTINGS, seedImageUrl } from "../../scripts/seed-data";
 import { productSchema } from "@/lib/validation/product";
 import { merchantApplicationSchema } from "@/lib/validation/merchant";
+import { formatReturnWindow } from "@/server/domain/earnings";
 import { slugify } from "@/server/domain/slug";
 
 // US-09: scripts/seed-data.ts must match docs/seed-data.md exactly, and pass the app's own rules.
@@ -39,7 +40,7 @@ describe("seed data matches docs/seed-data.md", () => {
       `| Commission range   | ${SETTINGS.minCommissionPercent}% – ${SETTINGS.maxCommissionPercent}%`,
     );
     expect(doc).toContain(`| Attribution window | ${SETTINGS.attributionDays} days`);
-    expect(doc).toContain(`| Return window      | ${SETTINGS.returnWindowDays} days`);
+    expect(doc).toContain(`| Return window      | ${formatReturnWindow(SETTINGS.returnWindowDays)} |`);
     expect(doc).toContain(`| Minimum payout     | ₱${SETTINGS.minPayoutPesos}`);
   });
 

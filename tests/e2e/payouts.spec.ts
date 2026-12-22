@@ -152,7 +152,7 @@ async function requestPayout(page: Page, second: Page, path: string, amount: str
 
 /** Past the return window, then the admin approves the order's earning and commission (US-29). */
 async function deliverAndApprove(orderNumber: string) {
-  // Delivered 8 days ago (7-day window), shipped 3 days before that (not a fast delivery).
+  // Delivered 8 days ago (past the 24-hour window), shipped 3 days before that (not a fast delivery).
   await markDelivered(orderNumber, 8, 72);
   await admin.page.goto("/admin/earnings");
   const escaped = orderNumber.replace(/[-]/g, "\\-");

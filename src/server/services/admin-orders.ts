@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/db";
-import { refundEffect, type RefundItem } from "@/server/domain/refund";
+import { isReturnWindowClosed, refundEffect, type RefundItem } from "@/server/domain/refund";
 
 /** Admin order lists show 10 orders per page (US-39, US-32). */
 export const ADMIN_ORDERS_PER_PAGE = 10;
@@ -87,7 +87,7 @@ export async function markDeliveredByAdmin(id: string, now = new Date()): Promis
   return count === 1;
 }
 
-type RefundRefusal = "NOT_FOUND" | "NOT_PAID" | "IN_PAYOUT_REQUEST";
+type RefundRefusal = "NOT_FOUND" | "NOT_PAID" | "RETURN_WINDOW_CLOSED" | "IN_PAYOUT_REQUEST";
 
 export type RefundResult =
   | { ok: true; orderId: string; reversed: number; paidItems: number; paidCentavos: number }
@@ -111,6 +111,9 @@ const toItem = (row: ItemRow): RefundItem => ({
  * one transaction:
  *
  * 1. Lock the order row and refuse unless it is still `PAID` (two admins wait for each other).
+ *    Refuse when a merchant order was delivered more than the return window ago (US-44): its items
+ *    may be approved and paid out, and the merchant, not the platform, carries a refund. A delivery
+ *    saved at this moment is dated now, so it can only keep the window open.
  * 2. Lock the order's merchant earnings and commissions (`FOR UPDATE`, in id order) and refuse if
  *    any is in a `REQUESTED` payout. With the items locked, a payout request or "mark as paid"
  *    running at the same moment either finished first (seen here) or waits and then finds the items
@@ -154,6 +157,17 @@ async function refundOnce(orderNumber: string, now: Date): Promise<RefundResult>
         SELECT id, status FROM orders WHERE order_number = ${orderNumber} FOR UPDATE`;
         if (!order) throw new Refused("NOT_FOUND");
         if (order.status !== "PAID") throw new Refused("NOT_PAID");
+
+        const { returnWindowDays } = await tx.setting.findUniqueOrThrow({
+          where: { id: 1 },
+          select: { returnWindowDays: true },
+        });
+        const delivered = await tx.merchantOrder.findMany({
+          where: { orderId: order.id },
+          select: { deliveredAt: true },
+        });
+        const deliveredAts = delivered.map((mo) => mo.deliveredAt);
+        if (isReturnWindowClosed(deliveredAts, returnWindowDays, now)) throw new Refused("RETURN_WINDOW_CLOSED");
 
         // One after the other: an interactive transaction runs on one connection.
         const earnings = await tx.$queryRaw<ItemRow[]>`

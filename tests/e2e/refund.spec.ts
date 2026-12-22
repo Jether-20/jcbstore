@@ -1,32 +1,31 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import {
   createCategory,
+  backdateDelivered,
   createProduct,
   deactivateProducts,
-  deliverAndApproveInDb,
   disconnect,
   earningStatuses,
   findOrder,
   isRefundDated,
-  payoutsOf,
+  markDelivered,
   productStock,
   setAffiliateCode,
   setAffiliateStatus,
   setMerchantStatus,
   setRole,
-  storeName,
 } from "./helpers/db";
 
-// US-32 An admin refunds a full paid order. Each run makes its own merchant, affiliate and products.
-// Ordering and paying go through the UI; delivery and approval are set in the database (covered in
-// payment.spec.ts and payouts.spec.ts).
+// US-32 An admin refunds a full paid order, US-44 only within the 24-hour return window. Each run
+// makes its own merchant, affiliate and product. Ordering and paying go through the UI; delivery is
+// set in the database (covered in payment.spec.ts). A payout request or paid money on a refundable
+// order cannot happen once approval waits for the window; refund-order.test.ts still covers both.
 const unique = (local: string) => `${local}+e2e${Date.now()}${Math.floor(Math.random() * 1000)}@jcbstore.test`;
 const randomIp = () => `198.51.${Math.floor(Math.random() * 256)}.${Math.floor(Math.random() * 256)}`;
 const PASSWORD = "secret123";
 const RUN = `zz${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
-// Fee 5%, commission 10%. ₱300: merchant ₱255, commission ₱30. ₱6,000: merchant ₱5,100, commission ₱600.
+// Fee 5%, commission 10%. ₱300: merchant ₱255, commission ₱30.
 const SMALL = { name: `Zz ${RUN} Puto`, slug: `${RUN}-puto`, priceCentavos: 30_000, stock: 10 };
-const BIG = { name: `Zz ${RUN} Lechon Tray`, slug: `${RUN}-lechon-tray`, priceCentavos: 600_000, stock: 10 };
 type Product = typeof SMALL;
 
 let merchant: { page: Page; email: string };
@@ -54,7 +53,6 @@ test.beforeAll(async ({ browser }) => {
   await setMerchantStatus(merchant.email, "APPROVED");
   const categoryId = await createCategory(`Zz ${RUN} Kakanin`, `${RUN}-kakanin`);
   smallId = await createProduct(merchant.email, { ...SMALL, categoryId });
-  await createProduct(merchant.email, { ...BIG, categoryId });
 
   const code = `ZZ${String(Math.floor(Math.random() * 1_000_000)).padStart(6, "0")}`;
   affiliate = { ...(await register(browser, "refund.affiliate")), code };
@@ -146,51 +144,27 @@ test("a refund and the merchant's ship at the same moment: the refund wins, stoc
   await expect(merchant.page.getByRole("button", { name: "Mark as shipped" })).toHaveCount(0);
 });
 
-test("no refund while a payout request holds its money; paid money stays, approved is reversed", async ({
-  browser,
-}) => {
-  const orderNumber = await referredPaidOrder(browser, BIG);
-  await deliverAndApproveInDb(orderNumber);
+test("no refund once the 24-hour return window has passed; the earnings stay (US-44)", async ({ browser }) => {
+  const orderNumber = await referredPaidOrder(browser, SMALL);
 
-  // The merchant requests the ₱5,100 earning; the affiliate's ₱600 commission stays approved.
-  await merchant.page.goto("/merchant/payouts");
-  await merchant.page.getByRole("button", { name: "Request payout" }).click();
-  await merchant.page.getByRole("dialog").getByRole("button", { name: "Request payout" }).click();
-  await expect(merchant.page.getByText("Payout of ₱5,100.00 requested. We will send it to your GCash.")).toBeVisible();
+  // Delivered just now: still refundable, and the dialog says until when.
+  await markDelivered(orderNumber, 0, 72);
+  const dialog = await openRefund(admin.page, orderNumber);
+  await expect(dialog).toContainText(/The return window ends .+; after that the order cannot be refunded\./);
+  await dialog.locator("form").getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toBeHidden();
 
-  // The dialog says why it cannot refund and offers no refund button.
-  let dialog = await openRefund(admin.page, orderNumber);
-  await expect(dialog).toContainText("has a payout request with money from this order");
-  await expect(dialog.getByRole("button", { name: "Refund order" })).toHaveCount(0);
-  await dialog.locator("form").getByRole("button", { name: "Close" }).click();
-
-  // The admin pays the request (US-31).
-  const store = await storeName(merchant.email);
-  await admin.page.goto("/admin/payouts");
-  await admin.page.getByRole("button", { name: `Mark payout of ₱5,100.00 to ${store} as paid` }).click();
-  const payDialog = admin.page.getByRole("dialog");
-  await expect(payDialog.getByText(/^Ready to pay/)).toBeVisible();
-  await payDialog.getByLabel("GCash reference number").fill(`REF-${RUN}`);
-  await payDialog.getByRole("button", { name: "Mark as paid" }).click();
-  await expect(admin.page.getByText("Marked ₱5,100.00 as paid.")).toBeVisible();
-
-  // Now the refund goes through, with a warning before and after about the paid ₱5,100.
-  dialog = await openRefund(admin.page, orderNumber);
-  const warning = "₱5,100.00 was already paid out to merchants or affiliates.";
-  await expect(dialog.getByText(warning, { exact: false })).toBeVisible();
-  await dialog.getByRole("button", { name: "Refund order" }).click();
-  await expect(admin.page.getByText(`Order ${orderNumber} refunded.`, { exact: false })).toBeVisible();
-  await expect(
-    admin.page.getByText("₱5,100.00 was already paid out to merchants or affiliates and was not reversed."),
-  ).toBeVisible();
+  // Delivered two days ago: the window has passed, so there is no refund button, only the reason.
+  await backdateDelivered(orderNumber, 2, 72);
   await admin.page.reload();
-  await expect(admin.page.getByText(/₱5,100\.00 was already paid out .* before the refund/)).toBeVisible();
+  await expect(admin.page.getByText(/^Return window ended .+\. No refund\.$/)).toBeVisible();
+  await expect(admin.page.getByRole("button", { name: "Refund order" })).toHaveCount(0);
 
-  // The paid earning stays paid; the approved commission is reversed.
-  expect(await payoutsOf(orderNumber)).toEqual([
-    { kind: "COMMISSION", status: "REVERSED", payout_status: null, payout_amount: null },
-    { kind: "EARNING", status: "PAID", payout_status: "PAID", payout_amount: 510_000 },
-  ]);
+  // Nothing changed: the order stays paid and its earnings wait for approval.
   const rows = await findOrder(orderNumber);
-  expect(rows?.map((r) => [r.status, r.merchant_order_status])).toEqual([["REFUNDED", "REFUNDED"]]);
+  expect(rows?.map((r) => [r.status, r.merchant_order_status])).toEqual([["PAID", "DELIVERED"]]);
+  expect((await earningStatuses(orderNumber)).map((r) => [r.kind, r.status])).toEqual([
+    ["COMMISSION", "PENDING"],
+    ["EARNING", "PENDING"],
+  ]);
 });

@@ -4,7 +4,7 @@ import { CircleAlert, Wallet } from "lucide-react";
 import { formatDateTime } from "@/lib/format";
 import { getSettings } from "@/lib/settings";
 import { requireAdmin } from "@/server/auth/session";
-import { FAST_DELIVERY_HOURS, MAX_APPROVABLE_LISTED } from "@/server/domain/earnings";
+import { FAST_DELIVERY_HOURS, formatReturnWindow, MAX_APPROVABLE_LISTED } from "@/server/domain/earnings";
 import { formatPeso } from "@/server/domain/money";
 import { listApprovable, type ApprovableItem } from "@/server/services/earnings";
 import { EmptyState } from "@/components/EmptyState";
@@ -54,8 +54,8 @@ export default async function AdminEarningsPage() {
         <div className="space-y-1">
           <h1 className="text-2xl font-semibold">Earnings</h1>
           <p className="text-sm text-neutral-600">
-            Pending earnings and commissions of orders delivered {returnWindowDays} or more days ago. Approved items can
-            be requested as payouts.
+            Pending earnings and commissions of orders delivered at least {formatReturnWindow(returnWindowDays)} ago.
+            Approved items can be requested as payouts.
           </p>
         </div>
         {bulk.length > 0 && (

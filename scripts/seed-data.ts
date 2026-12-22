@@ -38,7 +38,7 @@ export const SETTINGS = {
   minCommissionPercent: 5,
   maxCommissionPercent: 30,
   attributionDays: 30,
-  returnWindowDays: 7,
+  returnWindowDays: 1,
   minPayoutPesos: 500,
 };
 

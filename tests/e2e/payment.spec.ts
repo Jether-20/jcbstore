@@ -463,7 +463,7 @@ test("an admin approves earnings and commissions after the return window (US-29)
   await setRole(admin.email, "ADMIN");
   try {
     const orderLinks = admin.page.getByRole("link", { name: orderNumber, exact: true });
-    // Still inside the 7-day return window: not listed.
+    // Still inside the 24-hour return window: not listed.
     await admin.page.goto("/admin/earnings");
     await expect(admin.page.getByRole("link", { name: "Earnings", exact: true })).toHaveAttribute(
       "aria-current",

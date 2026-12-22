@@ -111,11 +111,13 @@ const toItem = (row: ItemRow): RefundItem => ({
  * one transaction:
  *
  * 1. Lock the order row and refuse unless it is still `PAID` (two admins wait for each other).
- *    Refuse when a merchant order was delivered more than the return window ago (US-44): its items
- *    may be approved and paid out, and the merchant, not the platform, carries a refund. A delivery
- *    saved at this moment is dated now, so it can only keep the window open.
- * 2. Lock the order's merchant earnings and commissions (`FOR UPDATE`, in id order) and refuse if
- *    any is in a `REQUESTED` payout. With the items locked, a payout request or "mark as paid"
+ * 2. Lock the order's merchant earnings and commissions (`FOR UPDATE`, in id order). Then refuse
+ *    when the return window has passed (US-44): a merchant order was delivered the window or more
+ *    ago, timed after the locks (not when the admin clicked), or any item is already `APPROVED` or
+ *    `PAID`. The second check holds through the row locks whatever the clocks say, so an approval
+ *    that won the race also closes the refund (US-44 security review L1). The merchant, not the
+ *    platform, carries a refund. A delivery saved at this moment is dated now, so it can only keep
+ *    the window open. Refuse too if any item is in a `REQUESTED` payout. With the items locked, a payout request or "mark as paid"
  *    running at the same moment either finished first (seen here) or waits and then finds the items
  *    `REVERSED`, so it cannot slip past the check.
  * 3. Set the order (with the date) and every merchant order `REFUNDED`, with no status condition, so
@@ -127,9 +129,10 @@ const toItem = (row: ItemRow): RefundItem => ({
  * merchants a rare deadlock is possible (US-32 security review). Postgres aborts one side; the
  * refund is then retried once from the start, which is safe because nothing was saved.
  */
-export async function refundOrder(orderNumber: string, now = new Date()): Promise<RefundResult> {
+export async function refundOrder(orderNumber: string, now?: Date): Promise<RefundResult> {
   for (let attempt = 1; ; attempt++) {
     try {
+      // Without a fixed time (tests), each attempt reads the clock after taking its locks.
       return await refundOnce(orderNumber, now);
     } catch (err) {
       if (attempt >= REFUND_ATTEMPTS || !isDeadlock(err)) throw err;
@@ -149,7 +152,7 @@ function isDeadlock(err: unknown): boolean {
   return e.cause !== undefined && e.cause !== err && isDeadlock(e.cause);
 }
 
-async function refundOnce(orderNumber: string, now: Date): Promise<RefundResult> {
+async function refundOnce(orderNumber: string, fixedNow: Date | undefined): Promise<RefundResult> {
   try {
     return await prisma.$transaction(
       async (tx) => {
@@ -157,17 +160,6 @@ async function refundOnce(orderNumber: string, now: Date): Promise<RefundResult>
         SELECT id, status FROM orders WHERE order_number = ${orderNumber} FOR UPDATE`;
         if (!order) throw new Refused("NOT_FOUND");
         if (order.status !== "PAID") throw new Refused("NOT_PAID");
-
-        const { returnWindowDays } = await tx.setting.findUniqueOrThrow({
-          where: { id: 1 },
-          select: { returnWindowDays: true },
-        });
-        const delivered = await tx.merchantOrder.findMany({
-          where: { orderId: order.id },
-          select: { deliveredAt: true },
-        });
-        const deliveredAts = delivered.map((mo) => mo.deliveredAt);
-        if (isReturnWindowClosed(deliveredAts, returnWindowDays, now)) throw new Refused("RETURN_WINDOW_CLOSED");
 
         // One after the other: an interactive transaction runs on one connection.
         const earnings = await tx.$queryRaw<ItemRow[]>`
@@ -179,6 +171,20 @@ async function refundOnce(orderNumber: string, now: Date): Promise<RefundResult>
         FROM commissions c JOIN merchant_orders mo ON mo.id = c.merchant_order_id
         WHERE mo.order_id = ${order.id}::uuid ORDER BY c.id FOR UPDATE OF c`;
         const effect = refundEffect([...earnings, ...commissions].map(toItem));
+
+        const { returnWindowDays } = await tx.setting.findUniqueOrThrow({
+          where: { id: 1 },
+          select: { returnWindowDays: true },
+        });
+        const delivered = await tx.merchantOrder.findMany({
+          where: { orderId: order.id },
+          select: { deliveredAt: true },
+        });
+        const now = fixedNow ?? new Date();
+        const deliveredAts = delivered.map((mo) => mo.deliveredAt);
+        if (effect.released || isReturnWindowClosed(deliveredAts, returnWindowDays, now)) {
+          throw new Refused("RETURN_WINDOW_CLOSED");
+        }
         if (effect.blocked) throw new Refused("IN_PAYOUT_REQUEST");
 
         await tx.order.update({ where: { id: order.id }, data: { status: "REFUNDED", refundedAt: now } });

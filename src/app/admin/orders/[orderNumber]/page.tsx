@@ -45,7 +45,7 @@ export default async function AdminOrderPage(props: PageProps<"/admin/orders/[or
   // US-44: no refund once the return window has passed; the server checks the same rule again.
   const deliveredAts = order.merchantOrders.map((mo) => mo.deliveredAt);
   const windowEnd = returnWindowEnd(deliveredAts, returnWindowDays);
-  const windowClosed = isReturnWindowClosed(deliveredAts, returnWindowDays, new Date());
+  const windowClosed = refund.released || isReturnWindowClosed(deliveredAts, returnWindowDays, new Date());
 
   return (
     <div className="space-y-6">
@@ -70,8 +70,10 @@ export default async function AdminOrderPage(props: PageProps<"/admin/orders/[or
         </div>
         <div className="flex items-center gap-3">
           <StatusBadge status={order.status} />
-          {order.status === "PAID" && windowClosed && windowEnd && (
-            <p className="text-sm text-neutral-600">Return window ended {formatDateTime(windowEnd)}. No refund.</p>
+          {order.status === "PAID" && windowClosed && (
+            <p className="text-sm text-neutral-600">
+              {windowEnd ? `Return window ended ${formatDateTime(windowEnd)}.` : "Return window ended."} No refund.
+            </p>
           )}
           {order.status === "PAID" && !windowClosed && (
             <RefundOrderButton

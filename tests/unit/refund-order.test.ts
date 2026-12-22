@@ -53,7 +53,7 @@ beforeEach(() => {
   vi.spyOn(console, "info").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
   orderRows = [{ id: ORDER_ID, status: "PAID" }];
-  earningRows = [row("APPROVED", 80_000), row("PENDING", 20_000)];
+  earningRows = [row("PENDING", 80_000), row("PENDING", 20_000)];
   commissionRows = [row("PENDING", 5_000)];
   mocks.queryRaw.mockImplementation(async (strings: TemplateStringsArray) => {
     const sql = strings.join("?");
@@ -101,21 +101,25 @@ describe("refundOrder (US-32)", () => {
     });
   });
 
-  it("reverses every item that is not PAID, an APPROVED one too, with one updateMany each", async () => {
+  it("reverses every item that is not PAID with one updateMany each", async () => {
     await refundOrder(NUMBER, NOW);
     const where = { merchantOrder: { orderId: ORDER_ID }, status: { not: "PAID" } };
     expect(mocks.merchantEarning.updateMany).toHaveBeenCalledWith({ where, data: { status: "REVERSED" } });
     expect(mocks.commission.updateMany).toHaveBeenCalledWith({ where, data: { status: "REVERSED" } });
   });
 
-  it("keeps PAID items and returns them for the warning", async () => {
-    earningRows = [row("PAID", 80_000, "p-1"), row("PENDING", 20_000)];
-    commissionRows = [row("PAID", 5_000, "p-2")];
-    expect(await refundOrder(NUMBER, NOW)).toMatchObject({ ok: true, paidItems: 2, paidCentavos: 85_000 });
+  it("refuses an order with an APPROVED or PAID item, whatever the clock says (US-44 review L1)", async () => {
+    for (const items of [[row("APPROVED", 80_000)], [row("PAID", 80_000, "p-1")], [row("APPROVED", 5_000, "p-3")]]) {
+      earningRows = items;
+      expect(await refundOrder(NUMBER, NOW)).toEqual({ ok: false, reason: "RETURN_WINDOW_CLOSED" });
+    }
+    expect(mocks.order.update).not.toHaveBeenCalled();
+    expect(mocks.merchantEarning.updateMany).not.toHaveBeenCalled();
   });
 
   it("refuses while an item is in a REQUESTED payout and changes nothing", async () => {
-    commissionRows = [row("APPROVED", 5_000, "p-3")];
+    // Not reachable through the app since US-44 (a claimed item is APPROVED); kept as a second guard.
+    commissionRows = [row("PENDING", 5_000, "p-3")];
     expect(await refundOrder(NUMBER, NOW)).toEqual({ ok: false, reason: "IN_PAYOUT_REQUEST" });
     expect(mocks.order.update).not.toHaveBeenCalled();
     expect(mocks.merchantOrder.updateMany).not.toHaveBeenCalled();
@@ -132,7 +136,7 @@ describe("refundOrder (US-32)", () => {
     expect(mocks.order.update).not.toHaveBeenCalled();
   });
 
-  it("refuses once a merchant order was delivered 24 hours ago or more, before locking any item (US-44)", async () => {
+  it("refuses once a merchant order was delivered 24 hours ago or more, checked after the item locks (US-44)", async () => {
     for (const hoursAgo of [24, 100]) {
       mocks.queryRaw.mockClear();
       mocks.merchantOrder.findMany.mockResolvedValue([
@@ -140,7 +144,7 @@ describe("refundOrder (US-32)", () => {
         { deliveredAt: new Date(NOW.getTime() - hoursAgo * 60 * 60 * 1000) },
       ]);
       expect(await refundOrder(NUMBER, NOW)).toEqual({ ok: false, reason: "RETURN_WINDOW_CLOSED" });
-      expect(mocks.queryRaw).toHaveBeenCalledTimes(1);
+      expect(mocks.queryRaw).toHaveBeenCalledTimes(3);
     }
     expect(mocks.merchantOrder.findMany).toHaveBeenCalledWith({
       where: { orderId: ORDER_ID },
@@ -206,13 +210,6 @@ describe("refundOrderAction (US-32)", () => {
     }
   });
 
-  it("warns about money already paid out", async () => {
-    earningRows = [row("PAID", 80_000, "p-1")];
-    commissionRows = [];
-    const result = await refundOrderAction(undefined, form({ orderNumber: NUMBER }));
-    expect(result?.warning).toBe("₱800.00 was already paid out to merchants or affiliates and was not reversed.");
-  });
-
   it("checks the admin before anything else", async () => {
     mocks.requireAdmin.mockRejectedValue(new Error("REDIRECT"));
     await expect(refundOrderAction(undefined, form({ orderNumber: NUMBER }))).rejects.toThrow("REDIRECT");
@@ -233,7 +230,7 @@ describe("refundOrderAction (US-32)", () => {
   });
 
   it("explains a refusal and logs it", async () => {
-    commissionRows = [row("APPROVED", 5_000, "p-3")];
+    commissionRows = [row("PENDING", 5_000, "p-3")];
     const result = await refundOrderAction(undefined, form({ orderNumber: NUMBER }));
     expect(result?.error).toMatch(/payout request/);
     const log = JSON.parse((console.info as unknown as { mock: { calls: string[][] } }).mock.calls[0][0]);

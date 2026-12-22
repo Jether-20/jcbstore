@@ -23,6 +23,8 @@ export function refundEffect(items: RefundItem[]) {
   const paid = items.filter((item) => item.status === "PAID");
   return {
     blocked: items.some(isInOpenPayout),
+    /** An item is already approved or paid: its return window has passed (US-44), so no refund. */
+    released: items.some((item) => item.status === "APPROVED" || item.status === "PAID"),
     reversed: items.filter((item) => item.status !== "PAID" && item.status !== "REVERSED").length,
     paidItems: paid.length,
     paidCentavos: paid.reduce((sum, item) => sum + item.amountCentavos, 0),
@@ -32,7 +34,8 @@ export function refundEffect(items: RefundItem[]) {
 /**
  * When an order's return window ends (US-44): `returnWindowDays` after its first delivered merchant
  * order. Null while nothing is delivered (a refund is allowed until then). The same moment makes its
- * items approvable (`returnWindowCutoff`), so a refundable order never has an approved item.
+ * items approvable (`returnWindowCutoff`); a refund also refuses an order with an approved or paid
+ * item, so a refunded order never had one.
  */
 export function returnWindowEnd(deliveredAts: (Date | null)[], returnWindowDays: number): Date | null {
   const times = deliveredAts.filter((d): d is Date => d !== null).map((d) => d.getTime());

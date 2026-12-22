@@ -56,6 +56,18 @@ export const storeNameSchema = z
       .refine((value) => slugify(value) !== "", "Use at least one letter from A to Z or a number."),
   );
 
+export const storeDescriptionSchema = z
+  .string()
+  .transform(cleanText)
+  .pipe(
+    z
+      .string()
+      .min(1, "Describe your store.")
+      .min(DESCRIPTION_MIN, `Use at least ${DESCRIPTION_MIN} characters.`)
+      .max(DESCRIPTION_MAX, `Use at most ${DESCRIPTION_MAX} characters.`)
+      .refine((value) => !UNSAFE_TEXT.test(value), "Do not use < or > in the description."),
+  );
+
 /**
  * Merchant application form (US-06). The server sets the user, status and slug; `.strict()`
  * rejects any other field, so the form can never send them. With "Same as contact number"
@@ -64,17 +76,7 @@ export const storeNameSchema = z
 export const merchantApplicationSchema = z
   .object({
     storeName: storeNameSchema,
-    description: z
-      .string()
-      .transform(cleanText)
-      .pipe(
-        z
-          .string()
-          .min(1, "Describe your store.")
-          .min(DESCRIPTION_MIN, `Use at least ${DESCRIPTION_MIN} characters.`)
-          .max(DESCRIPTION_MAX, `Use at most ${DESCRIPTION_MAX} characters.`)
-          .refine((value) => !UNSAFE_TEXT.test(value), "Do not use < or > in the description."),
-      ),
+    description: storeDescriptionSchema,
     contactNumber: phMobile("Enter your contact number."),
     gcashSameAsContact: z.literal("on", "Could not read the form.").optional(),
     // Checked on its own so a wrong number shows with the other errors; "required" is checked below.
@@ -104,3 +106,19 @@ export const merchantApplicationSchema = z
 
 export type MerchantApplication = z.infer<typeof merchantApplicationSchema>;
 export type MerchantField = "storeName" | "description" | "contactNumber" | "gcashNumber";
+
+/**
+ * Store profile form (US-38): the description, contact number and GCash number, with the same rules
+ * as the application. `.strict()` rejects any other field, so the store name, slug and status can
+ * never be changed here.
+ */
+export const storeProfileSchema = z
+  .object({
+    description: storeDescriptionSchema,
+    contactNumber: phMobile("Enter your contact number."),
+    gcashNumber: phMobile("Enter your GCash number."),
+  })
+  .strict();
+
+export type StoreProfile = z.infer<typeof storeProfileSchema>;
+export type StoreProfileField = keyof StoreProfile;

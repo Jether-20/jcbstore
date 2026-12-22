@@ -318,6 +318,39 @@ export async function storeSlug(email: string): Promise<string> {
   return rows[0].slug;
 }
 
+/** An open (REQUESTED) payout of a merchant with the profile's GCash number now (US-38). */
+export async function createOpenMerchantPayout(email: string): Promise<string> {
+  const id = randomUUID();
+  await db().query(
+    `INSERT INTO payouts (id, payee_type, merchant_id, amount_centavos, gcash_number)
+     SELECT $1, 'MERCHANT', m.id, 50000, m.gcash_number
+     FROM merchant_profiles m JOIN "user" u ON u.id = m.user_id WHERE u.email = $2`,
+    [id, email],
+  );
+  return id;
+}
+
+export async function payoutGcash(id: string): Promise<string> {
+  const { rows } = await db().query<{ gcash_number: string }>(`SELECT gcash_number FROM payouts WHERE id = $1`, [id]);
+  return rows[0].gcash_number;
+}
+
+/** The editable store profile of a merchant (US-38). */
+export async function storeProfileOf(email: string) {
+  const { rows } = await db().query<{
+    store_name: string;
+    slug: string;
+    description: string;
+    contact_number: string;
+    gcash_number: string;
+  }>(
+    `SELECT m.store_name, m.slug, m.description, m.contact_number, m.gcash_number
+     FROM merchant_profiles m JOIN "user" u ON u.id = m.user_id WHERE u.email = $1`,
+    [email],
+  );
+  return rows[0];
+}
+
 /** Stored payment events for a checkout (US-16). */
 export async function webhookEvents(checkoutId: string) {
   const { rows } = await db().query<{ id: string; type: string; status: string }>(

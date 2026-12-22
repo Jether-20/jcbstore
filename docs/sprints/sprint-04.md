@@ -119,7 +119,8 @@ If the sprint runs late, the Should stories (US-35, 36, 37, 38, 39) move to Spri
 - Done: US-44 24-hour return window (PR #81), production deployed (migration applied). 12 of 15 items, 29 of 35 points.
 - Done: US-36 admin dashboard totals (PR #82), production deployed. 13 of 15 items, 31 of 35 points.
 - Product Owner decision (Dec 22): the public store page does not show the merchant's contact number (nor the GCash number); buyers buy through the platform.
-- In progress: US-37 public store page on `feat/us-37-store-page` (system design v1.39). A real 404 for a hidden store, so the page has no loading skeleton (a streamed page keeps status 200). Also fixed the seed e2e test, which still looked for "Sold by" from before US-12.
+- Done: US-37 public store page (PR #83), production deployed. 14 of 15 items, 33 of 35 points. A real 404 for a hidden store, so the page has no loading skeleton (a streamed page keeps status 200). Also fixed the seed e2e test, which still looked for "Sold by" from before US-12.
+- In progress: US-38 store profile on `feat/us-38-store-profile` (system design v1.40); security review before merge.
 
 **December 22: security review of US-44.** No Critical or High findings. Only an admin can refund, the input is strict, the time and the setting come from the server, and the window is checked again inside the refund transaction. Reading `deliveredAt` without a lock is safe: it only goes from empty to now, so a delivery saved meanwhile can only keep the window open.
 

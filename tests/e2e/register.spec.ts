@@ -14,7 +14,9 @@ async function fillRegister(page: Page, email: string, password: string, confirm
 
 test("form has only email, password and confirm password", async ({ page }) => {
   await page.goto("/register");
-  const inputs = page.locator("form input:not([type=hidden])");
+  // The register form only: the header has its own search form (US-11).
+  const form = page.locator("form").filter({ has: page.getByRole("button", { name: "Create account" }) });
+  const inputs = form.locator("input:not([type=hidden])");
   await expect(inputs).toHaveCount(3);
   await expect(page.getByLabel("Email")).toBeVisible();
   await expect(page.getByLabel("Password", { exact: true })).toBeVisible();

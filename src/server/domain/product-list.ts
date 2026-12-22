@@ -79,3 +79,9 @@ export function sortHrefs({ q, category }: { q?: string; category?: string } = {
     "price-desc": productsHref({ q, category, sort: "price-desc" }),
   };
 }
+
+/** The URL of a store page (US-37); page 1 has no `?page=`, so every page has one URL. */
+export function storeHref(slug: string, page = 1): string {
+  const path = `/store/${encodeURIComponent(slug)}`;
+  return page > 1 ? `${path}?page=${page}` : path;
+}

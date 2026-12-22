@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  storeHref,
   MAX_QUERY_LENGTH,
   escapeLike,
   parseQuery,
@@ -130,5 +131,17 @@ describe("escapeLike (US-11)", () => {
     expect(escapeLike("50% off_now")).toBe("50\\% off\\_now");
     expect(escapeLike("a\\b")).toBe("a\\\\b");
     expect(escapeLike("ceramic mug")).toBe("ceramic mug");
+  });
+});
+
+describe("storeHref (US-37)", () => {
+  it("leaves page 1 out so every page has one URL", () => {
+    expect(storeHref("sweet-crumbs")).toBe("/store/sweet-crumbs");
+    expect(storeHref("sweet-crumbs", 1)).toBe("/store/sweet-crumbs");
+    expect(storeHref("sweet-crumbs", 2)).toBe("/store/sweet-crumbs?page=2");
+  });
+
+  it("encodes the slug", () => {
+    expect(storeHref("a b/c")).toBe("/store/a%20b%2Fc");
   });
 });

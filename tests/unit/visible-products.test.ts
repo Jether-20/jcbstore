@@ -8,12 +8,14 @@ const mocks = vi.hoisted(() => ({
   categoryFindMany: vi.fn(),
   executeRaw: vi.fn(),
   queryRaw: vi.fn(),
+  merchantFindFirst: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({
   prisma: {
     product: { findMany: mocks.findMany, findFirst: mocks.findFirst, count: mocks.count },
     category: { findMany: mocks.categoryFindMany },
+    merchantProfile: { findFirst: mocks.merchantFindFirst },
     $executeRaw: mocks.executeRaw,
     $queryRaw: mocks.queryRaw,
     $transaction: (steps: Promise<unknown>[]) => Promise.all(steps),
@@ -34,6 +36,9 @@ const {
   getProductsByIds,
   countProducts,
   listProductPage,
+  getStoreBySlug,
+  countStoreProducts,
+  listStoreProductPage,
 } = await import("@/lib/products");
 const VISIBLE = { isActive: true, merchant: { status: "APPROVED" } };
 
@@ -43,6 +48,7 @@ beforeEach(() => {
   mocks.findFirst.mockResolvedValue(null);
   mocks.count.mockResolvedValue(0);
   mocks.categoryFindMany.mockResolvedValue([]);
+  mocks.merchantFindFirst.mockResolvedValue(null);
 });
 
 describe("visible products", () => {
@@ -125,5 +131,32 @@ describe("visible products", () => {
 
   it("returns undefined for a hidden product (the page shows 404)", async () => {
     expect(await getProductBySlug("hidden")).toBeUndefined();
+  });
+});
+
+describe("store page (US-37)", () => {
+  it("finds only APPROVED stores and reads only public fields", async () => {
+    const store = { id: "m1", storeName: "Sweet Crumbs", slug: "sweet-crumbs", description: "Cakes." };
+    mocks.merchantFindFirst.mockResolvedValue(store);
+    expect(await getStoreBySlug("sweet-crumbs")).toEqual(store);
+    const query = mocks.merchantFindFirst.mock.calls[0][0];
+    expect(query.where).toEqual({ slug: "sweet-crumbs", status: "APPROVED" });
+    expect(query.select).toEqual({ id: true, storeName: true, slug: true, description: true });
+  });
+
+  it("returns undefined for a pending, rejected, suspended or unknown store (the page shows 404)", async () => {
+    expect(await getStoreBySlug("suspended-store")).toBeUndefined();
+  });
+
+  it("counts and lists only the store's visible products, newest first", async () => {
+    await countStoreProducts("m1");
+    expect(mocks.count.mock.calls[0][0].where).toEqual({ ...VISIBLE, merchantId: "m1" });
+    await listStoreProductPage("m1", 3, 12);
+    expect(mocks.findMany.mock.calls[0][0]).toMatchObject({
+      where: { ...VISIBLE, merchantId: "m1" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      skip: 24,
+      take: 12,
+    });
   });
 });

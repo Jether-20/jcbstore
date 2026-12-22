@@ -526,6 +526,8 @@
 - The admin order page shows who refunded the order, when, and the reference
 - Orders refunded before US-43 keep both fields empty
 
+**US-45** (from the US-44 security review, Product Owner decision Dec 22): today only the merchant (or an admin) marks an order delivered, which starts the 24-hour return window, so a merchant can close the window on goods never sent, and on an order with several merchants the first delivery closes it for the whole order. The buyer confirms receipt on their order page, and that starts the window; how a merchant's "delivered" is handled when the buyer never confirms is decided at planning.
+
 ---
 
 ## Summary
@@ -584,3 +586,4 @@ If a sprint runs late, drop its **Should** and **Could** stories first and move 
 | 1.19    | Dec 21, 2026 | Added US-42 admin cancels a stuck payout request (Should, 2 pts) to Sprint 5                                                                                                                             | US-31 security review                                                                |
 | 1.20    | Dec 21, 2026 | Added US-43 refund records the admin and the GCash refund reference (Should, 2 pts) to Sprint 5                                                                                                          | US-32 security review; Product Owner decision                                        |
 | 1.21    | Dec 22, 2026 | Added US-44 24-hour return window, no refund after it (Must, 2 pts) to Sprint 4                                                                                                                          | Product Owner decision: the merchant carries a refund                                |
+| 1.22    | Dec 22, 2026 | Added US-45 buyer confirms receipt to start the return window (Could, 3 pts) to Sprint 5                                                                                                                 | US-44 security review; Product Owner decision                                        |

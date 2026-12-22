@@ -520,6 +520,8 @@ All names (without values) are listed in `.env.example`.
 | E2E         | Playwright                    | Register → buy from two merchants → pay; referral → order → commission                |
 | Manual QA   | Jether                        | Acceptance criteria of every story                                                    |
 
+CI (`.github/workflows/ci.yml`, on every pull request and on `master`): the `check` job runs Prettier (`format:check`; shadcn/ui files are ignored), lint, typecheck and the unit tests. The `e2e` job (TS-12) starts a throwaway Postgres 17 service, runs `prisma migrate deploy` and the seed, then the whole Playwright suite on `next dev` (2 retries on CI), with dummy secrets only: payments are simulated and uploads go to `public/uploads` without a Blob token. On failure the `test-results/` folder is kept as an artifact for 7 days.
+
 ---
 
 ## 9. Change Log
@@ -567,3 +569,4 @@ All names (without values) are listed in `.env.example`.
 | 1.38    | Dec 22, 2026 | Admin dashboard totals at `/admin`: sales, fees and paid orders from `PAID` orders, approved members, owed, open payout requests                                                                                                                                                | US-36                                                                                             |
 | 1.39    | Dec 22, 2026 | Public store page `/store/[slug]`: approved stores only, public fields only (no contact or GCash number), 12 products per page; product page links to it                                                                                                                        | US-37, FR-MER-09                                                                                  |
 | 1.40    | Dec 22, 2026 | Store profile at `/merchant/store`: description, contact and GCash number (application rules, strict), approved merchants only; an open payout keeps its GCash number; `gcashChangedAt` flags open payouts on `/admin/payouts` (security review)                                | US-38                                                                                             |
+| 1.41    | Dec 22, 2026 | CI runs Prettier and the full e2e suite against a throwaway Postgres                                                                                                                                                                                                            | TS-12, Sprint 4 retro                                                                             |

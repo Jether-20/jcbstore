@@ -19,6 +19,55 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx prisma generate
+      - run: npm run format:check
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
+
+  # End-to-end tests (Sprint 4 retro, TS-12) against a throwaway Postgres: migrate, seed the demo data,
+  # then Playwright starts `next dev` itself. No real secrets: payments are simulated and uploads go to
+  # public/uploads without a Blob token.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: jcbstore
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/jcbstore
+      DATABASE_URL_UNPOOLED: postgresql://postgres:postgres@localhost:5432/jcbstore
+      BETTER_AUTH_URL: http://localhost:3000
+      BETTER_AUTH_SECRET: ci-only-better-auth-secret-0123456789abcdef
+      PAYMENT_PROVIDER: simulated
+      PAYMENT_WEBHOOK_SECRET: ci-only-payment-webhook-secret-0123456789
+      REFERRAL_HASH_SALT: ci-only-referral-hash-salt-0123456789abcdef
+      SEED_DEMO_PASSWORD: ci-demo-password
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npx prisma migrate deploy
+      - run: npm run db:seed
+      - run: npx playwright test
+      - uses: actions/upload-artifact@v5
+        if: failure()
+        with:
+          name: playwright-results
+          path: test-results/
+          retention-days: 7

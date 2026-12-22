@@ -4,6 +4,8 @@ import { useActionState, useState } from "react";
 import { LoaderCircle, TriangleAlert, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { refundOrderAction, type RefundState } from "../actions";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -29,15 +31,19 @@ type Props = {
   windowEnds: string | null;
 };
 
-/** US-32: the admin refunds a full paid order, after a confirm that shows what stays paid. */
+/**
+ * US-32: the admin refunds a full paid order, after a confirm that shows what stays paid. US-43: the
+ * admin returns the money in GCash first and enters the reference, saved with their name.
+ */
 export function RefundOrderButton({ orderNumber, total, paidOut, blocked, windowEnds }: Props) {
   const [open, setOpen] = useState(false);
-  const [, formAction, pending] = useActionState<RefundState, FormData>(async (prev, formData) => {
+  const [state, formAction, pending] = useActionState<RefundState, FormData>(async (prev, formData) => {
     const result = await refundOrderAction(prev, formData);
     if (result?.message) toast.success(result.message);
     if (result?.warning) toast.warning(result.warning);
     if (result?.error) toast.error(result.error);
-    setOpen(false);
+    // A reference error (bad format, or already used on another refund) stays in the dialog.
+    if (!result?.referenceError) setOpen(false);
     return result;
   }, undefined);
 
@@ -54,7 +60,7 @@ export function RefundOrderButton({ orderNumber, total, paidOut, blocked, window
             <DialogDescription>
               {blocked
                 ? "A merchant or affiliate has a payout request with money from this order. Pay or cancel that request first."
-                : `The whole order (${total}) is refunded. Unpaid merchant earnings and commissions are reversed, and stock is not put back. Return the money to the customer in GCash. This cannot be undone.${windowEnds ? ` The return window ends ${windowEnds}; after that the order cannot be refunded.` : ""}`}
+                : `The whole order (${total}) is refunded. Unpaid merchant earnings and commissions are reversed, and stock is not put back. First return ${total} to the customer in GCash, then enter the reference number from the receipt. This cannot be undone.${windowEnds ? ` The return window ends ${windowEnds}; after that the order cannot be refunded.` : ""}`}
             </DialogDescription>
           </DialogHeader>
           {paidOut && !blocked && (
@@ -63,8 +69,31 @@ export function RefundOrderButton({ orderNumber, total, paidOut, blocked, window
               {paidOut} was already paid out to merchants or affiliates. It stays paid and is not reversed.
             </p>
           )}
-          <form action={formAction}>
+          <form action={formAction} noValidate key={state?.reference ?? ""} className="space-y-4">
             <input type="hidden" name="orderNumber" value={orderNumber} />
+            {!blocked && (
+              <div className="space-y-2">
+                <Label htmlFor="refund-reference">GCash reference number</Label>
+                <Input
+                  id="refund-reference"
+                  name="reference"
+                  required
+                  autoComplete="off"
+                  defaultValue={state?.reference}
+                  aria-invalid={state?.referenceError ? true : undefined}
+                  aria-describedby={state?.referenceError ? "refund-reference-error" : "refund-reference-help"}
+                />
+                {state?.referenceError ? (
+                  <p id="refund-reference-error" className="text-sm text-danger-800">
+                    {state.referenceError}
+                  </p>
+                ) : (
+                  <p id="refund-reference-help" className="text-sm text-muted-foreground">
+                    From the GCash receipt of the money returned to the customer. Saved with your name on the order.
+                  </p>
+                )}
+              </div>
+            )}
             <DialogFooter>
               <DialogClose asChild>
                 <Button type="button" variant="outline" disabled={pending}>

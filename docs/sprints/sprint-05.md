@@ -57,6 +57,8 @@ If the sprint runs late, the Could stories (US-40, US-45) move out first, then t
 - Low, fixed: a cancel and a refund of one of its orders could deadlock (no data harm). The cancel now locks the items in id order first, like a refund.
 - Low, fixed: the reason is logged, so the dialog asks not to include phone or GCash numbers.
 - Low, accepted: `cancelledById` becomes null if that admin account is deleted (same as the merchant and affiliate reviewers); the log line keeps it.
+- Done: US-42 review fixes (PR #90), production deployed.
+- In progress: US-43 on `feat/us-43-refund-audit` (system design v1.43, migration `20261223090000_order_refund_audit`): the refund dialog asks for the GCash reference of the money returned (so the admin sends it first), and the refund saves the admin and the reference (unique) on the order; the admin order page shows who refunded it, when, and the reference. The reference rules are shared with payouts (`gcashReferenceSchema`). Security review before merge.
 
 ## Review
 

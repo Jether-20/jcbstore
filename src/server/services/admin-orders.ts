@@ -38,6 +38,9 @@ export function getAdminOrder(orderNumber: string) {
       paidAt: true,
       cancelledAt: true,
       refundedAt: true,
+      // US-43: who refunded the order and the GCash reference (empty before US-43).
+      refundReference: true,
+      refundedBy: { select: { name: true, email: true } },
       shippingName: true,
       shippingAddress: true,
       shippingPhone: true,
@@ -91,7 +94,7 @@ type RefundRefusal = "NOT_FOUND" | "NOT_PAID" | "RETURN_WINDOW_CLOSED" | "IN_PAY
 
 export type RefundResult =
   | { ok: true; orderId: string; reversed: number; paidItems: number; paidCentavos: number }
-  | { ok: false; reason: RefundRefusal };
+  | { ok: false; reason: RefundRefusal | "DUPLICATE_REFERENCE" };
 
 class Refused extends Error {
   constructor(readonly reason: RefundRefusal) {
@@ -120,7 +123,8 @@ const toItem = (row: ItemRow): RefundItem => ({
  *    the window open. Refuse too if any item is in a `REQUESTED` payout. With the items locked, a payout request or "mark as paid"
  *    running at the same moment either finished first (seen here) or waits and then finds the items
  *    `REVERSED`, so it cannot slip past the check.
- * 3. Set the order (with the date) and every merchant order `REFUNDED`, with no status condition, so
+ * 3. Set the order `REFUNDED` with the date, the admin and the GCash refund reference (US-43; a
+ *    reference already used on another refund is refused by the unique index), and every merchant order `REFUNDED`, with no status condition, so
  *    a merchant's ship or deliver running at the same moment cannot win.
  * 4. Set every item not yet `PAID` to `REVERSED` with one updateMany each (an `APPROVED` item too).
  *    `PAID` ones stay and are returned for the warning. Stock is not put back.
@@ -129,11 +133,15 @@ const toItem = (row: ItemRow): RefundItem => ({
  * merchants a rare deadlock is possible (US-32 security review). Postgres aborts one side; the
  * refund is then retried once from the start, which is safe because nothing was saved.
  */
-export async function refundOrder(orderNumber: string, now?: Date): Promise<RefundResult> {
+export async function refundOrder(
+  orderNumber: string,
+  refund: { adminId: string; reference: string },
+  now?: Date,
+): Promise<RefundResult> {
   for (let attempt = 1; ; attempt++) {
     try {
       // Without a fixed time (tests), each attempt reads the clock after taking its locks.
-      return await refundOnce(orderNumber, now);
+      return await refundOnce(orderNumber, refund, now);
     } catch (err) {
       if (attempt >= REFUND_ATTEMPTS || !isDeadlock(err)) throw err;
       console.warn(JSON.stringify({ event: "order.refund_deadlock_retry", orderNumber, attempt }));
@@ -152,7 +160,11 @@ function isDeadlock(err: unknown): boolean {
   return e.cause !== undefined && e.cause !== err && isDeadlock(e.cause);
 }
 
-async function refundOnce(orderNumber: string, fixedNow: Date | undefined): Promise<RefundResult> {
+async function refundOnce(
+  orderNumber: string,
+  refund: { adminId: string; reference: string },
+  fixedNow: Date | undefined,
+): Promise<RefundResult> {
   try {
     return await prisma.$transaction(
       async (tx) => {
@@ -187,7 +199,16 @@ async function refundOnce(orderNumber: string, fixedNow: Date | undefined): Prom
         }
         if (effect.blocked) throw new Refused("IN_PAYOUT_REQUEST");
 
-        await tx.order.update({ where: { id: order.id }, data: { status: "REFUNDED", refundedAt: now } });
+        // US-43: who refunded it and the GCash reference of the money returned (unique).
+        await tx.order.update({
+          where: { id: order.id },
+          data: {
+            status: "REFUNDED",
+            refundedAt: now,
+            refundedById: refund.adminId,
+            refundReference: refund.reference,
+          },
+        });
         await tx.merchantOrder.updateMany({ where: { orderId: order.id }, data: { status: "REFUNDED" } });
         const unpaid = { merchantOrder: { orderId: order.id }, status: { not: "PAID" as const } };
         const reversedEarnings = await tx.merchantEarning.updateMany({ where: unpaid, data: { status: "REVERSED" } });
@@ -206,6 +227,10 @@ async function refundOnce(orderNumber: string, fixedNow: Date | undefined): Prom
     );
   } catch (err) {
     if (err instanceof Refused) return { ok: false, reason: err.reason };
+    // The reference is already saved on another refund: one transfer settles one refund (US-43).
+    if (typeof err === "object" && err !== null && (err as { code?: unknown }).code === "P2002") {
+      return { ok: false, reason: "DUPLICATE_REFERENCE" };
+    }
     throw err;
   }
 }

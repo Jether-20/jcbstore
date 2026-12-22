@@ -115,7 +115,16 @@ test("a refund and the merchant's ship at the same moment: the refund wins, stoc
 
   const dialog = await openRefund(admin.page, orderNumber);
   await expect(dialog).toContainText("The whole order (₱300.00) is refunded.");
+  await expect(dialog).toContainText("First return ₱300.00 to the customer in GCash");
   await expect(dialog.getByText(/already paid out/)).toHaveCount(0);
+
+  // US-43: the GCash reference of the money returned is required; a bad one stays in the dialog.
+  await dialog.getByLabel("GCash reference number").fill("12");
+  await dialog.getByRole("button", { name: "Refund order" }).click();
+  await expect(dialog.getByText("Enter the GCash reference number: 6 to 30 letters, digits or dashes.")).toBeVisible();
+  // Unique across refunds, so each run uses its own; letters are saved uppercased, spaces dropped.
+  const reference = `rf-${RUN}`;
+  await dialog.getByLabel("GCash reference number").fill(` ${reference} `);
 
   // Both confirm together; whichever the database runs first, the order ends refunded.
   await Promise.all([
@@ -123,7 +132,7 @@ test("a refund and the merchant's ship at the same moment: the refund wins, stoc
     merchant.page.getByRole("button", { name: "Mark as shipped" }).click(),
   ]);
   await expect(
-    admin.page.getByText(`Order ${orderNumber} refunded. Return the money to the customer in GCash.`),
+    admin.page.getByText(`Order ${orderNumber} refunded with GCash reference ${reference.toUpperCase()}.`),
   ).toBeVisible();
 
   const rows = await findOrder(orderNumber);
@@ -139,7 +148,10 @@ test("a refund and the merchant's ship at the same moment: the refund wins, stoc
   // No refund button any more; the page shows the refund date.
   await admin.page.reload();
   await expect(admin.page.getByRole("button", { name: "Refund order" })).toHaveCount(0);
-  await expect(admin.page.getByText(/^Refunded /)).toBeVisible();
+  // US-43: who refunded it and the reference.
+  await expect(
+    admin.page.getByText(new RegExp(`^Refunded .+ by .+ · GCash reference ${reference.toUpperCase()}$`)),
+  ).toBeVisible();
   await merchant.page.reload();
   await expect(merchant.page.getByRole("button", { name: "Mark as shipped" })).toHaveCount(0);
 });

@@ -1,5 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createOpenMerchantPayout, disconnect, payoutGcash, setMerchantStatus, storeProfileOf } from "./helpers/db";
+import {
+  createOpenMerchantPayout,
+  disconnect,
+  payoutGcash,
+  setMerchantStatus,
+  setRole,
+  storeProfileOf,
+} from "./helpers/db";
 
 // US-38 A merchant edits their store description, contact number and GCash number. The store name
 // and link stay; an open payout request keeps the GCash number it was sent with.
@@ -68,6 +75,30 @@ test("a merchant edits the store profile; an open payout keeps its GCash number"
   await page.goto(`/store/${before.slug}`);
   await expect(page.getByText(DESCRIPTION)).toBeVisible();
   await expect(page.getByText(/0918|0919/)).toHaveCount(0);
+
+  // The admin sees the open request flagged: the GCash number changed around the request (review L1).
+  const context = await page
+    .context()
+    .browser()!
+    .newContext({ extraHTTPHeaders: { "x-forwarded-for": randomIp() } });
+  const admin = await context.newPage();
+  const adminEmail = unique("storeprofile.admin");
+  await admin.goto("/register");
+  await admin.getByLabel("Email").fill(adminEmail);
+  await admin.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await admin.getByLabel("Confirm password").fill(PASSWORD);
+  await admin.getByRole("button", { name: "Create account" }).click();
+  await expect(admin).toHaveURL("/");
+  await setRole(adminEmail, "ADMIN");
+  try {
+    await admin.goto("/admin/payouts");
+    const row = admin.locator("tbody tr").filter({ hasText: before.store_name });
+    await expect(row).toContainText(before.gcash_number);
+    await expect(row).toContainText("GCash changed");
+  } finally {
+    await setRole(adminEmail, "CUSTOMER");
+    await context.close();
+  }
 });
 
 test("a suspended merchant cannot open the store profile", async () => {

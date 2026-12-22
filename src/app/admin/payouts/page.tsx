@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { Metadata } from "next";
-import { Wallet } from "lucide-react";
+import { CircleAlert, Wallet } from "lucide-react";
 import { formatDateTime } from "@/lib/format";
 import { requireAdmin } from "@/server/auth/session";
 import { formatPeso } from "@/server/domain/money";
@@ -22,6 +22,16 @@ const view = (p: Row) => ({
   requested: formatDateTime(p.requestedAt),
   paid: p.paidAt ? formatDateTime(p.paidAt) : "—",
 });
+
+/** US-38 security review L1: the payee changed the GCash number within 7 days of this request. */
+function GcashChangedFlag({ at }: { at: Date }) {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-warning-50 px-2 py-0.5 text-xs font-medium text-warning-800">
+      <CircleAlert className="size-3.5" aria-hidden />
+      GCash changed {formatDateTime(at)}
+    </span>
+  );
+}
 
 function Th({ children, right }: { children: ReactNode; right?: boolean }) {
   return (
@@ -48,7 +58,8 @@ export default async function AdminPayoutsPage() {
         <h1 className="text-2xl font-semibold">Payouts</h1>
         <p className="text-sm text-neutral-600">
           Send each request in GCash, then mark it as paid with the reference number. The merchant or affiliate sees it
-          on their Payouts page.
+          on their Payouts page. &ldquo;GCash changed&rdquo; means the merchant changed the number within 7 days of
+          asking: check with them before paying.
         </p>
       </div>
 
@@ -87,7 +98,10 @@ export default async function AdminPayoutsPage() {
                         <p className="text-xs text-neutral-600">{row.type}</p>
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-neutral-600">{row.requested}</td>
-                      <td className="px-4 py-3 text-neutral-900 tabular-nums">{row.gcashNumber}</td>
+                      <td className="space-y-1 px-4 py-3 text-neutral-900 tabular-nums">
+                        <p>{row.gcashNumber}</p>
+                        {row.gcashChangedAt && <GcashChangedFlag at={row.gcashChangedAt} />}
+                      </td>
                       <td className="px-4 py-3 text-right font-medium text-neutral-900 tabular-nums">{row.amount}</td>
                       <td className="px-4 py-3 text-right">
                         <MarkPaidButton
@@ -115,6 +129,7 @@ export default async function AdminPayoutsPage() {
                   <p className="text-sm text-neutral-600">
                     Requested {row.requested} · GCash {row.gcashNumber}
                   </p>
+                  {row.gcashChangedAt && <GcashChangedFlag at={row.gcashChangedAt} />}
                   <MarkPaidButton
                     payoutId={row.id}
                     payee={row.payee}

@@ -1,18 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { storeProfileSchema } from "@/lib/validation/merchant";
+import { isRecentGcashChange } from "@/server/domain/payout";
 
 // US-38 A merchant edits their own store profile: schema, service and action.
 const mocks = vi.hoisted(() => ({
   requireMerchant: vi.fn(),
   revalidatePath: vi.fn(),
-  findUnique: vi.fn(),
+  queryRaw: vi.fn(),
   updateMany: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/server/auth/session", () => ({ requireMerchant: mocks.requireMerchant }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
 vi.mock("@/lib/db", () => {
-  const tx = { merchantProfile: { findUnique: mocks.findUnique, updateMany: mocks.updateMany } };
+  const tx = { $queryRaw: mocks.queryRaw, merchantProfile: { updateMany: mocks.updateMany } };
   return { prisma: { $transaction: (fn: (t: typeof tx) => unknown) => fn(tx) } };
 });
 const { updateStoreProfile } = await import("@/server/services/merchant-store");
@@ -34,7 +35,7 @@ const form = (fields: Record<string, string>) => {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.requireMerchant.mockResolvedValue({ user: { id: "u1" }, merchant: { id: "m1" } });
-  mocks.findUnique.mockResolvedValue({ gcashNumber: "09187654321", slug: "lola-nenas-kakanin" });
+  mocks.queryRaw.mockResolvedValue([{ gcash_number: "09187654321", slug: "lola-nenas-kakanin" }]);
   mocks.updateMany.mockResolvedValue({ count: 1 });
 });
 
@@ -78,6 +79,28 @@ describe("updateStoreProfile", () => {
     });
   });
 
+  it("locks the row before comparing the GCash number (security review L2)", async () => {
+    await updateStoreProfile("m1", "u1", PARSED);
+    const sql = mocks.queryRaw.mock.calls[0][0].join("?").replace(/\s+/g, " ");
+    expect(sql).toContain("FROM merchant_profiles WHERE id = ?::uuid FOR UPDATE");
+    expect(mocks.queryRaw.mock.calls[0][1]).toBe("m1");
+  });
+
+  it("saves when the GCash number changed, and only then (security review L1)", async () => {
+    const now = new Date("2026-12-22T12:00:00Z");
+    await updateStoreProfile("m1", "u1", PARSED, now);
+    expect(mocks.updateMany.mock.calls[0][0].data).not.toHaveProperty("gcashChangedAt");
+    mocks.queryRaw.mockResolvedValue([{ gcash_number: "09170000000", slug: "s" }]);
+    await updateStoreProfile("m1", "u1", PARSED, now);
+    expect(mocks.updateMany.mock.calls[1][0].data.gcashChangedAt).toEqual(now);
+  });
+
+  it("saves nothing for an unknown merchant", async () => {
+    mocks.queryRaw.mockResolvedValue([]);
+    expect(await updateStoreProfile("m1", "u1", PARSED)).toEqual({ ok: false });
+    expect(mocks.updateMany).not.toHaveBeenCalled();
+  });
+
   it("saves nothing for a merchant suspended meanwhile", async () => {
     mocks.updateMany.mockResolvedValue({ count: 0 });
     expect(await updateStoreProfile("m1", "u1", PARSED)).toEqual({ ok: false });
@@ -87,7 +110,7 @@ describe("updateStoreProfile", () => {
     const info = vi.spyOn(console, "info").mockImplementation(() => {});
     await updateStoreProfile("m1", "u1", PARSED);
     expect(info).not.toHaveBeenCalled();
-    mocks.findUnique.mockResolvedValue({ gcashNumber: "09170000000", slug: "s" });
+    mocks.queryRaw.mockResolvedValue([{ gcash_number: "09170000000", slug: "s" }]);
     await updateStoreProfile("m1", "u1", PARSED);
     expect(info).toHaveBeenCalledWith("updateStoreProfile: GCash number changed", { userId: "u1", merchantId: "m1" });
     expect(JSON.stringify(info.mock.calls)).not.toMatch(/0918|0917/);
@@ -113,7 +136,7 @@ describe("updateStoreProfileAction", () => {
   it("checks the merchant before anything else", async () => {
     mocks.requireMerchant.mockRejectedValue(new Error("REDIRECT"));
     await expect(updateStoreProfileAction(undefined, form(VALID))).rejects.toThrow("REDIRECT");
-    expect(mocks.findUnique).not.toHaveBeenCalled();
+    expect(mocks.queryRaw).not.toHaveBeenCalled();
   });
 
   it("refuses a tampered form without saving", async () => {
@@ -147,5 +170,15 @@ describe("updateStoreProfileAction", () => {
     const state = await updateStoreProfileAction(undefined, form(VALID));
     expect(state?.formError).toBe("Could not save your store profile. Please try again.");
     error.mockRestore();
+  });
+});
+
+describe("isRecentGcashChange (security review L1)", () => {
+  const requested = new Date("2026-12-22T12:00:00Z");
+  it("flags a change within 7 days before the request, or after it", () => {
+    expect(isRecentGcashChange(null, requested)).toBe(false);
+    expect(isRecentGcashChange(new Date("2026-12-15T12:00:00Z"), requested)).toBe(true);
+    expect(isRecentGcashChange(new Date("2026-12-15T11:59:59Z"), requested)).toBe(false);
+    expect(isRecentGcashChange(new Date("2026-12-23T00:00:00Z"), requested)).toBe(true);
   });
 });

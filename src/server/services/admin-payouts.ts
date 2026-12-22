@@ -1,6 +1,7 @@
 import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db";
+import { isRecentGcashChange } from "@/server/domain/payout";
 
 type Db = Prisma.TransactionClient;
 
@@ -17,7 +18,7 @@ const listSelect = {
   reference: true,
   requestedAt: true,
   paidAt: true,
-  merchant: { select: { storeName: true } },
+  merchant: { select: { storeName: true, gcashChangedAt: true } },
   affiliate: { select: { code: true } },
 } as const;
 
@@ -49,6 +50,11 @@ export async function listPayoutsForAdmin() {
     reference: p.reference,
     requestedAt: p.requestedAt,
     paidAt: p.paidAt,
+    // US-38 security review L1: the merchant changed the GCash number shortly before (or after) asking.
+    gcashChangedAt:
+      p.status === "REQUESTED" && isRecentGcashChange(p.merchant?.gcashChangedAt ?? null, p.requestedAt)
+        ? p.merchant!.gcashChangedAt
+        : null,
   });
   return { open: open.map(row), paid: paid.map(row) };
 }

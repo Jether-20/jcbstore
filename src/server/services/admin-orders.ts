@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/db";
+import { isGcashReferenceUsed } from "@/server/services/gcash-references";
 import { isReturnWindowClosed, refundEffect, returnWindowEnd, type RefundItem } from "@/server/domain/refund";
 
 /** Admin order lists show 10 orders per page (US-39, US-32). */
@@ -21,7 +22,7 @@ export function listAllOrders(page: number) {
       status: true,
       totalCentavos: true,
       shippingName: true,
-      _count: { select: { merchantOrders: true } },
+      _count: { select: { merchantOrders: true, unappliedPayments: { where: { refundedAt: null } } } },
     },
   });
 }
@@ -41,6 +42,21 @@ export function getAdminOrder(orderNumber: string) {
       // US-43: who refunded the order and the GCash reference (empty before US-43).
       refundReference: true,
       refundedBy: { select: { name: true, email: true } },
+      // US-41: payments received for this order that could not be applied.
+      unappliedPayments: {
+        orderBy: { receivedAt: "asc" },
+        select: {
+          id: true,
+          eventId: true,
+          amountCentavos: true,
+          reason: true,
+          detail: true,
+          receivedAt: true,
+          refundedAt: true,
+          refundReference: true,
+          refundedBy: { select: { name: true, email: true } },
+        },
+      },
       shippingName: true,
       shippingAddress: true,
       shippingPhone: true,
@@ -101,7 +117,7 @@ export type RefundResult =
  * With the pg adapter, Prisma 7 names the index in `meta.driverAdapterError.cause.constraint` and in
  * the message ("orders_refund_reference_key").
  */
-function isRefundReferenceTaken(err: unknown): boolean {
+export function isRefundReferenceTaken(err: unknown): boolean {
   if (typeof err !== "object" || err === null) return false;
   const e = err as { code?: unknown; meta?: unknown; message?: unknown };
   if (e.code !== "P2002") return false;
@@ -252,12 +268,8 @@ async function refundOnce(
         }
         if (effect.blocked) throw new Refused("IN_PAYOUT_REQUEST");
 
-        // One GCash transfer is one payout or one refund, never both (US-43 security review L2).
-        const usedByPayout = await tx.payout.findFirst({
-          where: { reference: refund.reference },
-          select: { id: true },
-        });
-        if (usedByPayout) throw new Refused("DUPLICATE_REFERENCE");
+        // One GCash transfer settles one thing only (US-43 security review L2, US-41).
+        if (await isGcashReferenceUsed(tx, refund.reference)) throw new Refused("DUPLICATE_REFERENCE");
         // US-43: who refunded it and the GCash reference of the money returned (unique).
         await tx.order.update({
           where: { id: order.id },

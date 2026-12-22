@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // transaction runs its callback with the same mocked client.
 const mocks = vi.hoisted(() => ({
   queryRaw: vi.fn(),
-  order: { update: vi.fn(), findUnique: vi.fn() },
+  order: { update: vi.fn(), findUnique: vi.fn(), findFirst: vi.fn() },
+  unappliedPayment: { findFirst: vi.fn() },
   payout: { findFirst: vi.fn() },
   merchantOrder: { updateMany: vi.fn(), findMany: vi.fn() },
   setting: { findUniqueOrThrow: vi.fn() },
@@ -19,6 +20,7 @@ vi.mock("@/lib/db", () => {
     $queryRaw: mocks.queryRaw,
     order: mocks.order,
     payout: mocks.payout,
+    unappliedPayment: mocks.unappliedPayment,
     merchantOrder: mocks.merchantOrder,
     setting: mocks.setting,
     merchantEarning: mocks.merchantEarning,
@@ -66,6 +68,8 @@ beforeEach(() => {
   });
   mocks.order.update.mockResolvedValue({});
   mocks.payout.findFirst.mockResolvedValue(null);
+  mocks.order.findFirst.mockResolvedValue(null);
+  mocks.unappliedPayment.findFirst.mockResolvedValue(null);
   mocks.merchantOrder.updateMany.mockResolvedValue({ count: 2 });
   // A 24-hour return window (US-44); one merchant order not delivered yet, one delivered an hour ago.
   mocks.setting.findUniqueOrThrow.mockResolvedValue({ returnWindowDays: 1 });
@@ -305,6 +309,12 @@ describe("refund reference checks (US-43 security review L1, L2)", () => {
     mocks.payout.findFirst.mockResolvedValue({ id: "p-1" });
     expect(await refundOrder(NUMBER, BY, NOW)).toEqual({ ok: false, reason: "DUPLICATE_REFERENCE" });
     expect(mocks.payout.findFirst).toHaveBeenCalledWith({ where: { reference: "REF1234567" }, select: { id: true } });
+    expect(mocks.order.update).not.toHaveBeenCalled();
+  });
+
+  it("refuses a reference already saved on a returned payment (US-41)", async () => {
+    mocks.unappliedPayment.findFirst.mockResolvedValue({ id: "u-1" });
+    expect(await refundOrder(NUMBER, BY, NOW)).toEqual({ ok: false, reason: "DUPLICATE_REFERENCE" });
     expect(mocks.order.update).not.toHaveBeenCalled();
   });
 

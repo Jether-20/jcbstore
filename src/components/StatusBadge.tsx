@@ -30,6 +30,8 @@ const STATUS_TONES: Record<string, BadgeTone> = {
   SUSPENDED: "danger",
   REVERSED: "danger",
   REFUNDED: "danger",
+  // US-41: a PENDING order whose payment could not be applied; money to return.
+  NEEDS_REFUND: "danger",
 };
 
 /** Colour for a status; unknown statuses are neutral. Works for "PAID" and legacy "paid". */

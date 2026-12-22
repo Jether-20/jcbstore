@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, TriangleAlert } from "lucide-react";
 import { formatDateTime } from "@/lib/format";
 import { requireUser } from "@/server/auth/session";
 import { formatPeso } from "@/server/domain/money";
 import { formatPhMobile } from "@/server/domain/phone";
+import { unappliedPaymentNotice } from "@/server/domain/unapplied-payment";
 import { getCustomerOrder } from "@/server/services/orders";
 import { ProductImage } from "@/components/ProductCard";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -25,11 +26,15 @@ export default async function OrderDetailPage(props: PageProps<"/account/orders/
   const order = await getCustomerOrder(user.id, orderNumber);
   if (!order) notFound();
 
-  const when = order.paidAt
-    ? `Paid ${formatDateTime(order.paidAt)}`
-    : order.cancelledAt
-      ? `Cancelled ${formatDateTime(order.cancelledAt)}`
-      : `Placed ${formatDateTime(order.createdAt)}`;
+  // US-41: payments received that could not be applied.
+  const needsRefund = order.unappliedPayments.some((p) => p.refundedAt === null);
+  const when = order.refundedAt
+    ? `Refunded ${formatDateTime(order.refundedAt)}`
+    : order.paidAt
+      ? `Paid ${formatDateTime(order.paidAt)}`
+      : order.cancelledAt
+        ? `Cancelled ${formatDateTime(order.cancelledAt)}`
+        : `Placed ${formatDateTime(order.createdAt)}`;
 
   return (
     <div className="space-y-6">
@@ -48,8 +53,19 @@ export default async function OrderDetailPage(props: PageProps<"/account/orders/
           </h1>
           <p className="text-sm text-neutral-600">{when}</p>
         </div>
-        <StatusBadge status={order.status} />
+        <StatusBadge status={order.status} label={needsRefund ? "Refund in progress" : undefined} />
       </div>
+
+      {order.unappliedPayments.map((p) => (
+        <p
+          key={p.id}
+          role="status"
+          className={`flex items-start gap-2 rounded-xl p-4 text-sm ${p.refundedAt ? "bg-neutral-100 text-neutral-700" : "bg-warning-50 text-warning-800"}`}
+        >
+          <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+          {unappliedPaymentNotice(p)}
+        </p>
+      ))}
 
       <div className="grid items-start gap-6 lg:grid-cols-[1fr_320px] lg:gap-8">
         <div className="space-y-4">

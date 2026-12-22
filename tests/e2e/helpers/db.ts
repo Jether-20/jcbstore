@@ -396,3 +396,14 @@ export async function adminTotals() {
     openPayouts: Number(r.open_payouts),
   };
 }
+
+/** US-41: the payments recorded for an order that could not be applied, oldest first. */
+export async function unappliedPayments(orderNumber: string) {
+  const { rows } = await db().query<{ reason: string; amount_centavos: number; refunded: boolean }>(
+    `SELECT p.reason::text AS reason, p.amount_centavos, p.refunded_at IS NOT NULL AS refunded
+     FROM unapplied_payments p JOIN orders o ON o.id = p.order_id
+     WHERE o.order_number = $1 ORDER BY p.received_at, p.id`,
+    [orderNumber],
+  );
+  return rows;
+}

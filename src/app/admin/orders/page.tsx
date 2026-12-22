@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ChevronRight, Package } from "lucide-react";
+import { ChevronRight, Package, TriangleAlert } from "lucide-react";
 import { formatDateTime } from "@/lib/format";
 import { requireAdmin } from "@/server/auth/session";
 import { formatPeso } from "@/server/domain/money";
 import { resolvePage, totalPages } from "@/server/domain/pagination";
 import { ADMIN_ORDERS_PER_PAGE, countAllOrders, listAllOrders } from "@/server/services/admin-orders";
+import { listOpenUnappliedPayments } from "@/server/services/unapplied-payments";
 import { EmptyState } from "@/components/EmptyState";
 import { Pagination } from "@/components/Pagination";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -25,7 +26,7 @@ export default async function AdminOrdersPage(props: PageProps<"/admin/orders">)
   const pageCount = totalPages(count, ADMIN_ORDERS_PER_PAGE);
   const resolved = resolvePage(rawPage, pageCount);
   if ("redirectTo" in resolved) redirect(href(resolved.redirectTo));
-  const orders = await listAllOrders(resolved.page);
+  const [orders, needingRefund] = await Promise.all([listAllOrders(resolved.page), listOpenUnappliedPayments()]);
 
   const rows = orders.map((o) => ({
     orderNumber: o.orderNumber,
@@ -35,6 +36,8 @@ export default async function AdminOrdersPage(props: PageProps<"/admin/orders">)
     stores: `${o._count.merchantOrders} ${o._count.merchantOrders === 1 ? "store" : "stores"}`,
     total: formatPeso(o.totalCentavos),
     status: o.status,
+    // US-41: a payment received for it waits to be returned.
+    needsRefund: o._count.unappliedPayments > 0,
   }));
 
   return (
@@ -47,6 +50,36 @@ export default async function AdminOrdersPage(props: PageProps<"/admin/orders">)
           </p>
         )}
       </div>
+
+      {needingRefund.length > 0 && (
+        <section
+          id="needs-refund"
+          aria-labelledby="needs-refund-heading"
+          className="space-y-3 rounded-xl bg-danger-50 p-4 text-danger-800"
+        >
+          <h2 id="needs-refund-heading" className="flex items-center gap-2 font-semibold">
+            <TriangleAlert className="size-4 shrink-0" aria-hidden />
+            Needs refund ({needingRefund.length})
+          </h2>
+          <p className="text-sm">
+            Payments received that could not be applied (stock ran out, product no longer on sale, a different amount,
+            or the order was no longer waiting for payment). Return each one in GCash, then record the refund on the
+            order.
+          </p>
+          <ul className="space-y-2">
+            {needingRefund.map((p) => (
+              <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                <span className="tabular-nums">
+                  <Link href={detailHref(p.order.orderNumber)} className="font-medium underline">
+                    {p.order.orderNumber}
+                  </Link>{" "}
+                  · {formatPeso(p.amountCentavos)} to return · received {formatDateTime(p.receivedAt)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {rows.length === 0 ? (
         <div className="rounded-xl bg-white shadow-sm">
@@ -92,7 +125,10 @@ export default async function AdminOrdersPage(props: PageProps<"/admin/orders">)
                     <td className="px-4 py-3 text-neutral-600">{row.stores}</td>
                     <td className="px-4 py-3 text-right font-medium text-neutral-900 tabular-nums">{row.total}</td>
                     <td className="px-4 py-3">
-                      <StatusBadge status={row.status} />
+                      <span className="inline-flex flex-wrap gap-1">
+                        <StatusBadge status={row.status} />
+                        {row.needsRefund && <StatusBadge status="NEEDS_REFUND" />}
+                      </span>
                     </td>
                     <td className="px-4 py-3 text-right">
                       <Button asChild variant="ghost" size="sm">
@@ -121,7 +157,10 @@ export default async function AdminOrdersPage(props: PageProps<"/admin/orders">)
                       {row.customer} · {row.date}
                     </p>
                     <div className="flex items-center justify-between gap-3 pt-1">
-                      <StatusBadge status={row.status} />
+                      <span className="inline-flex flex-wrap gap-1">
+                        <StatusBadge status={row.status} />
+                        {row.needsRefund && <StatusBadge status="NEEDS_REFUND" />}
+                      </span>
                       <span className="font-medium text-neutral-900 tabular-nums">{row.total}</span>
                     </div>
                   </div>

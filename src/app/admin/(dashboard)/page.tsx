@@ -3,6 +3,8 @@ import Link from "next/link";
 import { requireAdmin } from "@/server/auth/session";
 import { formatPeso } from "@/server/domain/money";
 import { getAdminStats } from "@/server/services/admin-dashboard";
+import { countOpenUnappliedPayments } from "@/server/services/unapplied-payments";
+import { TriangleAlert } from "lucide-react";
 import { StatCard } from "@/components/StatCard";
 
 export const metadata: Metadata = { title: "Admin" };
@@ -11,15 +13,29 @@ const count = (n: number) => n.toLocaleString("en-US");
 
 /**
  * Admin dashboard (US-36, FR-ADM-10): sales and platform fees of paid orders, paid orders, approved
- * merchants and affiliates, money owed and open payout requests. Only admins get here (US-04).
+ * merchants and affiliates, money owed and open payout requests; payments to return (US-41).
+ * Only admins get here (US-04).
  */
 export default async function AdminDashboardPage() {
   await requireAdmin();
-  const stats = await getAdminStats();
+  const [stats, needingRefund] = await Promise.all([getAdminStats(), countOpenUnappliedPayments()]);
 
   return (
     <div className="space-y-8">
       <h1 className="text-2xl font-semibold">Dashboard</h1>
+
+      {needingRefund > 0 && (
+        <p role="status" className="flex items-start gap-2 rounded-xl bg-danger-50 p-4 text-sm text-danger-800">
+          <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+          <span>
+            {needingRefund === 1 ? "1 payment needs" : `${needingRefund} payments need`} a refund: the money arrived but
+            could not be applied to its order.{" "}
+            <Link href="/admin/orders#needs-refund" className="font-medium underline">
+              See orders
+            </Link>
+          </span>
+        </p>
+      )}
 
       <section aria-labelledby="sales" className="space-y-3">
         <h2 id="sales" className="text-lg font-semibold">

@@ -47,6 +47,7 @@ model User {
   reviewedAffiliates AffiliateProfile[] @relation("AffiliateReviewer")
   cancelledPayouts   Payout[]           @relation("PayoutCanceller")
   refundedOrders     Order[]            @relation("OrderRefunder")
+  refundedPayments   UnappliedPayment[] @relation("UnappliedPaymentRefunder")
 
   @@map("user")
 }
@@ -327,32 +328,34 @@ enum OrderStatus {
 /// One checkout. Becomes PAID only through a verified PayMongo webhook (FR-ORD-05).
 /// Check constraint (total >= 0) is added in the migration SQL.
 model Order {
-  id                 String            @id @default(uuid(7)) @db.Uuid
+  id                 String             @id @default(uuid(7)) @db.Uuid
   /// e.g. JCB-20261218-0001 (US-14).
-  orderNumber        String            @unique @map("order_number")
-  customerId         String            @map("customer_id") @db.Uuid
-  customer           User              @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  status             OrderStatus       @default(PENDING)
+  orderNumber        String             @unique @map("order_number")
+  customerId         String             @map("customer_id") @db.Uuid
+  customer           User               @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  status             OrderStatus        @default(PENDING)
   /// Calculated on the server (FR-ORD-08).
-  totalCentavos      Int               @map("total_centavos")
+  totalCentavos      Int                @map("total_centavos")
   /// Set from the referral cookie at checkout; re-checked at payment (Sprint 3).
-  affiliateId        String?           @map("affiliate_id") @db.Uuid
-  affiliate          AffiliateProfile? @relation(fields: [affiliateId], references: [id], onDelete: Restrict)
-  shippingName       String            @map("shipping_name")
-  shippingAddress    String            @map("shipping_address")
-  shippingPhone      String            @map("shipping_phone")
-  paymongoCheckoutId String?           @unique @map("paymongo_checkout_id")
-  paidAt             DateTime?         @map("paid_at") @db.Timestamptz
-  cancelledAt        DateTime?         @map("cancelled_at") @db.Timestamptz
-  refundedAt         DateTime?         @map("refunded_at") @db.Timestamptz
+  affiliateId        String?            @map("affiliate_id") @db.Uuid
+  affiliate          AffiliateProfile?  @relation(fields: [affiliateId], references: [id], onDelete: Restrict)
+  shippingName       String             @map("shipping_name")
+  shippingAddress    String             @map("shipping_address")
+  shippingPhone      String             @map("shipping_phone")
+  paymongoCheckoutId String?            @unique @map("paymongo_checkout_id")
+  paidAt             DateTime?          @map("paid_at") @db.Timestamptz
+  cancelledAt        DateTime?          @map("cancelled_at") @db.Timestamptz
+  refundedAt         DateTime?          @map("refunded_at") @db.Timestamptz
   /// US-43: the admin who refunded the order and the GCash reference of the money returned to the
   /// buyer. Unique, so one transfer cannot settle two refunds. Empty on orders refunded before US-43.
-  refundedById       String?           @map("refunded_by_id") @db.Uuid
-  refundedBy         User?             @relation("OrderRefunder", fields: [refundedById], references: [id], onDelete: SetNull)
-  refundReference    String?           @unique @map("refund_reference")
-  createdAt          DateTime          @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt          DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  refundedById       String?            @map("refunded_by_id") @db.Uuid
+  refundedBy         User?              @relation("OrderRefunder", fields: [refundedById], references: [id], onDelete: SetNull)
+  refundReference    String?            @unique @map("refund_reference")
+  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
   merchantOrders     MerchantOrder[]
+  /// US-41: payments received for this order that could not be applied, each to be returned.
+  unappliedPayments  UnappliedPayment[]
 
   @@index([customerId, createdAt])
   @@index([affiliateId])
@@ -538,4 +541,35 @@ model WebhookEvent {
   receivedAt DateTime           @default(now()) @map("received_at") @db.Timestamptz
 
   @@map("webhook_events")
+}
+
+enum UnappliedPaymentReason {
+  STOCK_OUT
+  NOT_ON_SALE
+  WRONG_AMOUNT
+  /// The order was no longer waiting for payment (cancelled, already paid or refunded).
+  ORDER_CLOSED
+}
+
+/// US-41 (FR-ORD-11, security review H1): one signed payment event the shop received but could not
+/// apply. Each is owed back to the buyer once; the admin returns it in GCash and records the reference.
+/// Keyed by the payment event id, so a resent or retried event never adds a second row.
+/// Check constraint (amount >= 0; refund date and reference set together) is in the migration SQL.
+model UnappliedPayment {
+  id              String                 @id @default(uuid(7)) @db.Uuid
+  eventId         String                 @unique @map("event_id")
+  orderId         String                 @map("order_id") @db.Uuid
+  order           Order                  @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  amountCentavos  Int                    @map("amount_centavos")
+  reason          UnappliedPaymentReason
+  /// For the admin only (may name a product); buyers see wording chosen from `reason`.
+  detail          String
+  receivedAt      DateTime               @map("received_at") @db.Timestamptz
+  refundedAt      DateTime?              @map("refunded_at") @db.Timestamptz
+  refundedById    String?                @map("refunded_by_id") @db.Uuid
+  refundedBy      User?                  @relation("UnappliedPaymentRefunder", fields: [refundedById], references: [id], onDelete: SetNull)
+  refundReference String?                @unique @map("refund_reference")
+
+  @@index([orderId])
+  @@map("unapplied_payments")
 }

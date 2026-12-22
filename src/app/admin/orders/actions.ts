@@ -9,6 +9,11 @@ import { formatDateTime } from "@/lib/format";
 import { formatPeso } from "@/server/domain/money";
 import { ORDER_NUMBER_PATTERN } from "@/server/domain/checkout";
 import { checkRefund, markDeliveredByAdmin, refundOrder, type RefundResult } from "@/server/services/admin-orders";
+import {
+  checkUnappliedRefund,
+  recordUnappliedRefund,
+  type UnappliedRefundResult,
+} from "@/server/services/unapplied-payments";
 
 export type DeliveredState = { ok?: true; message?: string; error?: string } | undefined;
 
@@ -142,5 +147,90 @@ export async function refundOrderAction(_prev: RefundState, formData: FormData):
     ...(result.paidItems > 0 && {
       warning: `${formatPeso(result.paidCentavos)} was already paid out to merchants or affiliates and was not reversed.`,
     }),
+  };
+}
+
+// US-41 (FR-ORD-11): a payment the shop received but could not apply is returned by an admin in
+// GCash and recorded here with the reference, one payment at a time.
+
+const UNAPPLIED_ERRORS = {
+  NOT_FOUND: "This payment no longer exists. Refresh the page.",
+  ALREADY_REFUNDED: "This payment was already returned by another admin. Do not send money.",
+} as const;
+
+const unappliedSchema = z.object({ paymentId: z.uuid(), reference: gcashReferenceSchema }).strict();
+
+export type CheckUnappliedState = { ready: true; amount: string } | { ready: false; error: string };
+
+/** Read-only check the "Record refund" dialog runs when it opens, before the admin sends money. */
+export async function checkUnappliedRefundAction(paymentId: string): Promise<CheckUnappliedState> {
+  await requireAdmin("/admin/orders");
+  if (!z.uuid().safeParse(paymentId).success) return { ready: false, error: UNAPPLIED_ERRORS.NOT_FOUND };
+  try {
+    const result = await checkUnappliedRefund(paymentId);
+    return result.ok
+      ? { ready: true, amount: formatPeso(result.amountCentavos) }
+      : { ready: false, error: UNAPPLIED_ERRORS[result.reason] };
+  } catch (err) {
+    console.error(JSON.stringify({ event: "payment.unapplied_check_failed", paymentId }), err);
+    return { ready: false, error: "Could not check this payment. Please try again." };
+  }
+}
+
+/** Records that an unapplied payment was returned (US-41). Admins only; everything is checked again. */
+export async function recordUnappliedRefundAction(_prev: RefundState, formData: FormData): Promise<RefundState> {
+  const admin = await requireAdmin("/admin/orders");
+  const fields = formFields(formData);
+  const typed = fields.reference ?? "";
+  const parsed = unappliedSchema.safeParse(fields);
+  if (!parsed.success) {
+    const badId = parsed.error.issues.some((issue) => issue.path[0] !== "reference");
+    return badId ? { error: UNAPPLIED_ERRORS.NOT_FOUND } : { referenceError: GCASH_REFERENCE_ERROR, reference: typed };
+  }
+  const { paymentId, reference } = parsed.data;
+
+  let result: UnappliedRefundResult;
+  try {
+    result = await recordUnappliedRefund(paymentId, { adminId: admin.id, reference });
+  } catch (err) {
+    console.error(
+      JSON.stringify({ event: "payment.unapplied_refund_failed", adminId: admin.id, paymentId, reference }),
+      err,
+    );
+    return {
+      error:
+        "Could not record the refund. Please try again. If you already sent the money, keep the GCash receipt: this attempt is logged with your reference.",
+      reference: typed,
+    };
+  }
+  console.info(
+    JSON.stringify(
+      result.ok
+        ? {
+            event: "payment.unapplied_refunded",
+            adminId: admin.id,
+            paymentId,
+            orderNumber: result.orderNumber,
+            amountCentavos: result.amountCentavos,
+            reference,
+          }
+        : { event: "payment.unapplied_refund_refused", adminId: admin.id, paymentId, reason: result.reason, reference },
+    ),
+  );
+  if (!result.ok) {
+    if (result.reason === "DUPLICATE_REFERENCE") return { referenceError: DUPLICATE_REFERENCE, reference: typed };
+    revalidatePath("/admin/orders", "layout");
+    return {
+      error:
+        UNAPPLIED_ERRORS[result.reason] +
+        " If you already sent the money, keep the GCash receipt and tell the other admins: this attempt is logged with your reference.",
+    };
+  }
+  revalidatePath("/admin", "layout");
+  revalidatePath("/account/orders", "layout");
+  revalidatePath("/checkout/result");
+  return {
+    ok: true,
+    message: `Refund of ${formatPeso(result.amountCentavos)} for order ${result.orderNumber} recorded with GCash reference ${reference}.`,
   };
 }

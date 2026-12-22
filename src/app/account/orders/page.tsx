@@ -78,7 +78,10 @@ export default async function OrdersPage(props: PageProps<"/account/orders">) {
                     </td>
                     <td className="px-4 py-3 text-neutral-600">{formatDateTime(order.createdAt)}</td>
                     <td className="px-4 py-3">
-                      <StatusBadge status={order.status} />
+                      <StatusBadge
+                        status={order.status}
+                        label={order._count.unappliedPayments > 0 ? "Refund in progress" : undefined}
+                      />
                     </td>
                     <td className="px-4 py-3 text-right font-medium text-neutral-900 tabular-nums">
                       {formatPeso(order.totalCentavos)}
@@ -109,7 +112,10 @@ export default async function OrdersPage(props: PageProps<"/account/orders">) {
                     <p className="font-medium whitespace-nowrap text-neutral-900 tabular-nums">{order.orderNumber}</p>
                     <p className="text-sm text-neutral-600">{formatDateTime(order.createdAt)}</p>
                     <div className="flex items-center justify-between gap-3 pt-1">
-                      <StatusBadge status={order.status} />
+                      <StatusBadge
+                        status={order.status}
+                        label={order._count.unappliedPayments > 0 ? "Refund in progress" : undefined}
+                      />
                       <span className="font-medium text-neutral-900 tabular-nums">
                         {formatPeso(order.totalCentavos)}
                       </span>

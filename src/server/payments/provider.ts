@@ -26,3 +26,8 @@ export function getPaymentProvider(): PaymentProvider {
   if (!provider) throw new Error(`Unknown PAYMENT_PROVIDER "${name}"`);
   return provider;
 }
+
+/** Payments are simulated: no real money moves (US-41 security review M3 labels admin refunds so). */
+export function isSimulatedPayments(): boolean {
+  return (process.env.PAYMENT_PROVIDER?.trim() || "simulated") === "simulated";
+}

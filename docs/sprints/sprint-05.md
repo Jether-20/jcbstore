@@ -29,7 +29,7 @@ If the sprint runs late, the Could stories (US-40, US-45) move out first, then t
 ### Open decisions (asked of the Product Owner; each is settled before its story starts)
 
 - US-45: when the buyer never confirms receipt, the order counts as confirmed 7 days after the merchant marks it delivered (recommended); each merchant order gets its own confirmation
-- US-41: flag only, the admin refunds by hand (recommended)
+- US-41: decided Dec 23: flag + record (the order is flagged; the admin returns the money in GCash and records the refund with the reference)
 - Unpaid `PENDING` orders expire after 24 hours and give the stock back (recommended)
 - TS-08: only the gaps that `payment.spec.ts` does not cover
 
@@ -60,6 +60,9 @@ If the sprint runs late, the Could stories (US-40, US-45) move out first, then t
 - Done: US-42 review fixes (PR #90), production deployed.
 - In progress: US-43 on `feat/us-43-refund-audit` (system design v1.43, migration `20261223090000_order_refund_audit`): the refund dialog asks for the GCash reference of the money returned (so the admin sends it first), and the refund saves the admin and the reference (unique) on the order; the admin order page shows who refunded it, when, and the reference. The reference rules are shared with payouts (`gcashReferenceSchema`).
 - US-43 security review: no Critical or High. Fixed before merge: M1 (the refund dialog checks the order read-only before the admin sends money, and refuses with under 15 minutes of window left; a refused refund says what to do next), L1 (only the refund reference index counts as a reused reference), L2 (a GCash reference cannot be both a payout and a refund), L3 (reference in the failure log). L4 accepted (index built without CONCURRENTLY on a small table).
+- Done: US-43 (PR #91), production deployed and migrated.
+- In progress: US-41 on `feat/us-41-no-stock-refund` (system design v1.44, migration `20261223120000_unapplied_payments`): each payment that cannot be applied is saved as an unapplied payment and its order cancelled; the admin sees them on the dashboard and orders page, checks, returns the money and records each refund with the GCash reference; the buyer sees "Refund in progress", then when it was returned.
+- US-41 security review: no Critical. H1 fixed (a flagged order stayed `PENDING`, so it could be paid again and a later payment wiped the flag: now each payment is its own row and the order is cancelled). M1 fixed (a payment for an order already cancelled or paid is recorded, not ignored). M2 fixed (recorded in its own transaction that locks the order whatever its status; a failure answers 500 so it is resent). M3 fixed (with simulated payments the admin page says no real money was received). L1 fixed (buyer wording from a reason code), L2 fixed (reason enum plus admin detail), L3 gone with the redesign.
 
 ## Review
 

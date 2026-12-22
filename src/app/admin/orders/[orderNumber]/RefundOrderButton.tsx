@@ -27,10 +27,26 @@ type Props = {
   paidOut: string | null;
 };
 
-/** The reference form, shown once the check says the order can be refunded. */
-function RefundForm({ orderNumber, onDone }: { orderNumber: string; onDone: () => void }) {
+/**
+ * The reference form, shown once the check says the order can be refunded. Also used to record the
+ * refund of a flagged order (US-41) with its own action and button label.
+ */
+export function RefundForm({
+  orderNumber,
+  hidden,
+  onDone,
+  action = refundOrderAction,
+  submitLabel = "Refund order",
+}: {
+  orderNumber?: string;
+  /** Hidden fields sent with the reference; defaults to the order number. */
+  hidden?: Record<string, string>;
+  onDone: () => void;
+  action?: (prev: RefundState, formData: FormData) => Promise<RefundState>;
+  submitLabel?: string;
+}) {
   const [state, formAction, pending] = useActionState<RefundState, FormData>(async (prev, formData) => {
-    const result = await refundOrderAction(prev, formData);
+    const result = await action(prev, formData);
     if (result?.message) toast.success(result.message);
     if (result?.warning) toast.warning(result.warning);
     if (result?.error) toast.error(result.error);
@@ -41,7 +57,9 @@ function RefundForm({ orderNumber, onDone }: { orderNumber: string; onDone: () =
 
   return (
     <form action={formAction} noValidate key={state?.reference ?? ""} className="space-y-4">
-      <input type="hidden" name="orderNumber" value={orderNumber} />
+      {Object.entries(hidden ?? { orderNumber: orderNumber ?? "" }).map(([name, value]) => (
+        <input key={name} type="hidden" name={name} value={value} />
+      ))}
       <div className="space-y-2">
         <Label htmlFor="refund-reference">GCash reference number</Label>
         <Input
@@ -71,7 +89,7 @@ function RefundForm({ orderNumber, onDone }: { orderNumber: string; onDone: () =
         </DialogClose>
         <Button className={DANGER} disabled={pending}>
           {pending && <LoaderCircle className="animate-spin" aria-hidden />}
-          Refund order
+          {submitLabel}
         </Button>
       </DialogFooter>
     </form>

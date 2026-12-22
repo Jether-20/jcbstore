@@ -26,8 +26,9 @@ vi.mock("@/lib/db", () => {
 });
 vi.mock("@/server/auth/session", () => ({ requireAdmin: mocks.requireAdmin }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
-const { checkPayout, listPayoutsForAdmin, markPayoutPaid } = await import("@/server/services/admin-payouts");
-const { checkPayoutAction, markPaidAction } = await import("@/app/admin/payouts/actions");
+const { cancelPayout, checkPayout, listPayoutsForAdmin, markPayoutPaid } =
+  await import("@/server/services/admin-payouts");
+const { cancelPayoutAction, checkPayoutAction, markPaidAction } = await import("@/app/admin/payouts/actions");
 
 const P1 = "019b1d2e-3f40-7a00-8000-000000000001";
 const NOW = new Date("2026-12-21T03:00:00Z");
@@ -67,6 +68,7 @@ beforeEach(() => {
   mocks.commission.updateMany.mockResolvedValue({ count: 3 });
   mocks.requireAdmin.mockResolvedValue({ id: "admin-1" });
   mocks.payout.update.mockResolvedValue({});
+  mocks.payout.findMany.mockResolvedValue([]);
 });
 
 describe("markPayoutPaid (US-31)", () => {
@@ -320,5 +322,95 @@ describe("checkPayoutAction (US-31)", () => {
   it("refuses a bad id without touching the database", async () => {
     expect(await checkPayoutAction("x")).toMatchObject({ ready: false });
     expect(mocks.queryRaw).not.toHaveBeenCalled();
+  });
+});
+
+describe("cancelPayout (US-42)", () => {
+  it("locks the payout, releases its unpaid items and cancels it with the date, reason and admin", async () => {
+    expect(await cancelPayout(P1, "admin-1", "Payee suspended", NOW)).toEqual({
+      ok: true,
+      amountCentavos: 80_000,
+      released: 2,
+      payeeType: "MERCHANT",
+    });
+    expect(sqlOf(mocks.queryRaw.mock.calls[0])).toContain("FROM payouts WHERE id = ?::uuid FOR UPDATE");
+    expect(mocks.merchantEarning.updateMany).toHaveBeenCalledWith({
+      where: { payoutId: P1, merchantId: "m-1", status: { not: "PAID" } },
+      data: { payoutId: null },
+    });
+    expect(mocks.payout.update).toHaveBeenCalledWith({
+      where: { id: P1 },
+      data: { status: "CANCELLED", cancelledAt: NOW, cancelReason: "Payee suspended", cancelledById: "admin-1" },
+    });
+    expect(mocks.commission.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("releases an affiliate's commissions", async () => {
+    payoutRows = [{ ...merchantPayout, payee_type: "AFFILIATE", merchant_id: null, affiliate_id: "a-1" }];
+    expect(await cancelPayout(P1, "admin-1", "Payee suspended", NOW)).toMatchObject({ ok: true, released: 3 });
+    expect(mocks.commission.updateMany).toHaveBeenCalledWith({
+      where: { payoutId: P1, affiliateId: "a-1", status: { not: "PAID" } },
+      data: { payoutId: null },
+    });
+  });
+
+  it("cancels only an open request, and changes nothing otherwise", async () => {
+    for (const status of ["PAID", "CANCELLED"]) {
+      payoutRows = [{ ...merchantPayout, status }];
+      expect(await cancelPayout(P1, "admin-1", "Payee suspended", NOW)).toEqual({ ok: false, reason: "NOT_OPEN" });
+    }
+    payoutRows = [];
+    expect(await cancelPayout(P1, "admin-1", "Payee suspended", NOW)).toEqual({ ok: false, reason: "NOT_FOUND" });
+    expect(mocks.merchantEarning.updateMany).not.toHaveBeenCalled();
+    expect(mocks.payout.update).not.toHaveBeenCalled();
+  });
+});
+
+describe("cancelPayoutAction (US-42)", () => {
+  it("cancels for an admin, logs it and refreshes the pages", async () => {
+    const state = await cancelPayoutAction(undefined, form({ payoutId: P1, reason: "  Payee   suspended " }));
+    expect(state).toEqual({ ok: true, message: "Cancelled the ₱800.00 payout request." });
+    expect(mocks.requireAdmin).toHaveBeenCalledWith("/admin/payouts");
+    expect(mocks.payout.update.mock.calls[0][0].data).toMatchObject({
+      cancelReason: "Payee suspended",
+      cancelledById: "admin-1",
+    });
+    expect(console.info).toHaveBeenCalledWith(expect.stringContaining('"event":"payout.cancelled"'));
+    expect(mocks.revalidatePath).toHaveBeenCalledWith("/admin/payouts");
+    expect(mocks.revalidatePath).toHaveBeenCalledWith("/merchant", "layout");
+  });
+
+  it("checks the admin before anything else", async () => {
+    mocks.requireAdmin.mockRejectedValue(new Error("REDIRECT"));
+    await expect(cancelPayoutAction(undefined, form({ payoutId: P1, reason: "Payee suspended" }))).rejects.toThrow(
+      "REDIRECT",
+    );
+    expect(mocks.queryRaw).not.toHaveBeenCalled();
+  });
+
+  it("asks for a reason of 5 to 200 characters without < or >", async () => {
+    for (const reason of ["", "abc", "a".repeat(201), "<script>alert(1)</script>"]) {
+      const state = await cancelPayoutAction(undefined, form({ payoutId: P1, reason }));
+      expect(state).toEqual({ reasonError: expect.stringContaining("5 to 200"), reason });
+    }
+    expect(mocks.queryRaw).not.toHaveBeenCalled();
+  });
+
+  it("refuses a bad id or an extra field", async () => {
+    for (const fields of <Record<string, string>[]>[
+      { payoutId: "nope", reason: "Payee suspended" },
+      { payoutId: P1, reason: "Payee suspended", cancelledById: "admin-2" },
+    ]) {
+      const state = await cancelPayoutAction(undefined, form(fields));
+      expect(state?.error).toContain("no longer exists");
+    }
+    expect(mocks.queryRaw).not.toHaveBeenCalled();
+  });
+
+  it("says when the request is no longer open", async () => {
+    payoutRows = [{ ...merchantPayout, status: "PAID" }];
+    const state = await cancelPayoutAction(undefined, form({ payoutId: P1, reason: "Payee suspended" }));
+    expect(state?.error).toContain("no longer open");
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
   });
 });

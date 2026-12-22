@@ -8,6 +8,7 @@ type Db = Prisma.TransactionClient;
 /** `/admin/payouts` lists up to 100 open requests (oldest first) and the newest 50 paid ones. */
 export const OPEN_PAYOUTS_LISTED = 100;
 export const PAID_PAYOUTS_LISTED = 50;
+export const CANCELLED_PAYOUTS_LISTED = 20;
 
 const listSelect = {
   id: true,
@@ -18,16 +19,18 @@ const listSelect = {
   reference: true,
   requestedAt: true,
   paidAt: true,
+  cancelledAt: true,
+  cancelReason: true,
   merchant: { select: { storeName: true, gcashChangedAt: true } },
   affiliate: { select: { code: true } },
 } as const;
 
 /**
  * Payout requests for the admin (US-31, FR-ADM-08): open ones first, oldest request first, then
- * paid ones, newest payment first. Admin only: callers check requireAdmin.
+ * paid ones, newest payment first, then the newest cancelled ones (US-42). Admin only: callers check requireAdmin.
  */
 export async function listPayoutsForAdmin() {
-  const [open, paid] = await Promise.all([
+  const [open, paid, cancelled] = await Promise.all([
     prisma.payout.findMany({
       where: { status: "REQUESTED" },
       orderBy: [{ requestedAt: "asc" }, { id: "asc" }],
@@ -40,6 +43,12 @@ export async function listPayoutsForAdmin() {
       take: PAID_PAYOUTS_LISTED,
       select: listSelect,
     }),
+    prisma.payout.findMany({
+      where: { status: "CANCELLED" },
+      orderBy: [{ cancelledAt: "desc" }, { id: "desc" }],
+      take: CANCELLED_PAYOUTS_LISTED,
+      select: listSelect,
+    }),
   ]);
   const row = (p: (typeof open)[number]) => ({
     id: p.id,
@@ -50,13 +59,15 @@ export async function listPayoutsForAdmin() {
     reference: p.reference,
     requestedAt: p.requestedAt,
     paidAt: p.paidAt,
+    cancelledAt: p.cancelledAt,
+    cancelReason: p.cancelReason,
     // US-38 security review L1: the merchant changed the GCash number shortly before (or after) asking.
     gcashChangedAt:
       p.status === "REQUESTED" && isRecentGcashChange(p.merchant?.gcashChangedAt ?? null, p.requestedAt)
         ? p.merchant!.gcashChangedAt
         : null,
   });
-  return { open: open.map(row), paid: paid.map(row) };
+  return { open: open.map(row), paid: paid.map(row), cancelled: cancelled.map(row) };
 }
 
 type Refusal = "NOT_FOUND" | "ALREADY_PAID" | "PAYEE_NOT_APPROVED" | "AMOUNT_CHANGED";
@@ -74,7 +85,7 @@ class Refused extends Error {
 }
 
 type PayoutRow = {
-  status: "REQUESTED" | "PAID";
+  status: "REQUESTED" | "PAID" | "CANCELLED";
   payee_type: "MERCHANT" | "AFFILIATE";
   merchant_id: string | null;
   affiliate_id: string | null;
@@ -175,4 +186,49 @@ export async function markPayoutPaid(payoutId: string, reference: string, now = 
     if (isUniqueViolation(err)) return { ok: false, reason: "DUPLICATE_REFERENCE" };
     throw err;
   }
+}
+
+export type CancelPayoutResult =
+  | { ok: true; amountCentavos: number; released: number; payeeType: "MERCHANT" | "AFFILIATE" }
+  | { ok: false; reason: "NOT_FOUND" | "NOT_OPEN" };
+
+/**
+ * Cancels a payout request that cannot be paid (US-42, FR-ADM-08), in one transaction:
+ *
+ * 1. Lock the payout row `FOR UPDATE`, as markPayoutPaid does first, so a cancel and a payment of the
+ *    same request wait for each other and only one wins. Only a `REQUESTED` payout is cancelled.
+ * 2. Release its items: every earning or commission of this payout and payee that is not `PAID` gets
+ *    `payoutId = null`, so the approved ones are back in the balance (and a refund of their orders is
+ *    no longer blocked by US-32's open-request rule).
+ * 3. Mark the payout `CANCELLED` with the date, the reason (shown to the payee) and the admin. The
+ *    partial unique index only covers `REQUESTED`, so the payee may ask again.
+ */
+export async function cancelPayout(
+  payoutId: string,
+  adminId: string,
+  reason: string,
+  now = new Date(),
+): Promise<CancelPayoutResult> {
+  return prisma.$transaction(async (tx) => {
+    const [payout] = await tx.$queryRaw<PayoutRow[]>`
+      SELECT status, payee_type, merchant_id, affiliate_id, amount_centavos
+      FROM payouts WHERE id = ${payoutId}::uuid FOR UPDATE`;
+    if (!payout) return { ok: false, reason: "NOT_FOUND" };
+    if (payout.status !== "REQUESTED") return { ok: false, reason: "NOT_OPEN" };
+
+    const merchant = payout.payee_type === "MERCHANT";
+    const where = merchant
+      ? { payoutId, merchantId: payout.merchant_id ?? "", status: { not: "PAID" as const } }
+      : { payoutId, affiliateId: payout.affiliate_id ?? "", status: { not: "PAID" as const } };
+    const data = { payoutId: null };
+    const { count } = merchant
+      ? await tx.merchantEarning.updateMany({ where, data })
+      : await tx.commission.updateMany({ where, data });
+
+    await tx.payout.update({
+      where: { id: payoutId },
+      data: { status: "CANCELLED", cancelledAt: now, cancelReason: reason, cancelledById: adminId },
+    });
+    return { ok: true, amountCentavos: payout.amount_centavos, released: count, payeeType: payout.payee_type };
+  });
 }

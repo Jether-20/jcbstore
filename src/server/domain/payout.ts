@@ -12,3 +12,7 @@ export function isRecentGcashChange(gcashChangedAt: Date | null, requestedAt: Da
   if (!gcashChangedAt) return false;
   return gcashChangedAt.getTime() >= requestedAt.getTime() - GCASH_CHANGE_FLAG_DAYS * DAY_MS;
 }
+
+/** Length of the reason an admin gives when cancelling a payout request (US-42); the payee sees it. */
+export const CANCEL_REASON_MIN = 5;
+export const CANCEL_REASON_MAX = 200;

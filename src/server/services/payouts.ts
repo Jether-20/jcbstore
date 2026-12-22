@@ -61,6 +61,7 @@ export async function getPayoutOverview(payee: Payee) {
         reference: true,
         requestedAt: true,
         paidAt: true,
+        cancelReason: true,
       },
     }),
   ]);

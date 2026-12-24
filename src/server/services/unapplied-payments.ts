@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/db";
+import { isSimulatedCheckoutId } from "@/server/payments/simulated";
 import { isGcashReferenceUsed } from "@/server/services/gcash-references";
 import { isRefundReferenceTaken } from "@/server/services/admin-orders";
 
@@ -7,13 +8,23 @@ import { isRefundReferenceTaken } from "@/server/services/admin-orders";
  * Payments the shop received but could not apply (US-41, FR-ORD-11), still to be returned, oldest
  * first, for the admin orders page. Admin only: callers check requireAdmin.
  */
-export function listOpenUnappliedPayments() {
-  return prisma.unappliedPayment.findMany({
+export async function listOpenUnappliedPayments() {
+  const payments = await prisma.unappliedPayment.findMany({
     where: { refundedAt: null },
     orderBy: [{ receivedAt: "asc" }, { id: "asc" }],
     take: 50,
-    select: { id: true, amountCentavos: true, receivedAt: true, order: { select: { orderNumber: true } } },
+    select: {
+      id: true,
+      amountCentavos: true,
+      receivedAt: true,
+      order: { select: { orderNumber: true, paymongoCheckoutId: true } },
+    },
   });
+  return payments.map(({ order, ...payment }) => ({
+    ...payment,
+    orderNumber: order.orderNumber,
+    simulated: isSimulatedCheckoutId(order.paymongoCheckoutId ?? ""),
+  }));
 }
 
 export function countOpenUnappliedPayments() {
@@ -24,17 +35,26 @@ export type UnappliedRefundResult =
   | { ok: true; orderNumber: string; amountCentavos: number }
   | { ok: false; reason: "NOT_FOUND" | "ALREADY_REFUNDED" | "DUPLICATE_REFERENCE" };
 
-/** Read-only check the "Record refund" dialog runs when it opens, before the admin sends money. */
+/**
+ * Read-only check the "Record refund" dialog runs when it opens, before the admin sends money.
+ * `simulated`: this payment came from the simulated GCash page, so there is no money to send.
+ */
 export async function checkUnappliedRefund(
   id: string,
-): Promise<{ ok: true; amountCentavos: number } | { ok: false; reason: "NOT_FOUND" | "ALREADY_REFUNDED" }> {
+): Promise<
+  { ok: true; amountCentavos: number; simulated: boolean } | { ok: false; reason: "NOT_FOUND" | "ALREADY_REFUNDED" }
+> {
   const payment = await prisma.unappliedPayment.findUnique({
     where: { id },
-    select: { amountCentavos: true, refundedAt: true },
+    select: { amountCentavos: true, refundedAt: true, order: { select: { paymongoCheckoutId: true } } },
   });
   if (!payment) return { ok: false, reason: "NOT_FOUND" };
   if (payment.refundedAt) return { ok: false, reason: "ALREADY_REFUNDED" };
-  return { ok: true, amountCentavos: payment.amountCentavos };
+  return {
+    ok: true,
+    amountCentavos: payment.amountCentavos,
+    simulated: isSimulatedCheckoutId(payment.order.paymongoCheckoutId ?? ""),
+  };
 }
 
 class Refused extends Error {

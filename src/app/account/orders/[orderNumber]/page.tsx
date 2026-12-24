@@ -53,7 +53,10 @@ export default async function OrderDetailPage(props: PageProps<"/account/orders/
           </h1>
           <p className="text-sm text-neutral-600">{when}</p>
         </div>
-        <StatusBadge status={order.status} label={needsRefund ? "Refund in progress" : undefined} />
+        <span className="inline-flex flex-wrap gap-1">
+          <StatusBadge status={order.status} />
+          {needsRefund && <StatusBadge status="NEEDS_REFUND" label="Refund in progress" />}
+        </span>
       </div>
 
       {order.unappliedPayments.map((p) => (

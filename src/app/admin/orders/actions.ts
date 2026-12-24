@@ -160,7 +160,7 @@ const UNAPPLIED_ERRORS = {
 
 const unappliedSchema = z.object({ paymentId: z.uuid(), reference: gcashReferenceSchema }).strict();
 
-export type CheckUnappliedState = { ready: true; amount: string } | { ready: false; error: string };
+export type CheckUnappliedState = { ready: true; amount: string; simulated: boolean } | { ready: false; error: string };
 
 /** Read-only check the "Record refund" dialog runs when it opens, before the admin sends money. */
 export async function checkUnappliedRefundAction(paymentId: string): Promise<CheckUnappliedState> {
@@ -169,7 +169,7 @@ export async function checkUnappliedRefundAction(paymentId: string): Promise<Che
   try {
     const result = await checkUnappliedRefund(paymentId);
     return result.ok
-      ? { ready: true, amount: formatPeso(result.amountCentavos) }
+      ? { ready: true, amount: formatPeso(result.amountCentavos), simulated: result.simulated }
       : { ready: false, error: UNAPPLIED_ERRORS[result.reason] };
   } catch (err) {
     console.error(JSON.stringify({ event: "payment.unapplied_check_failed", paymentId }), err);

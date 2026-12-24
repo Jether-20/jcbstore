@@ -1,6 +1,5 @@
 "use server";
 
-import { randomUUID } from "node:crypto";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/server/auth/session";
@@ -33,7 +32,9 @@ export async function simulatePaymentAction(checkoutId: string, outcome: Simulat
   if (order.status === "PENDING") {
     const now = new Date();
     const event: PaymentEvent = {
-      id: `evt_${randomUUID()}`,
+      // One id per checkout and outcome: a double click or a second tab is a duplicate, not a second
+      // payment to return (US-41 post-merge review L6).
+      id: `evt_${checkoutId}_${outcome}`,
       type: outcome === "paid" ? "payment.paid" : "payment.failed",
       data: { checkoutId, amountCentavos: order.totalCentavos, currency: "PHP" },
       createdAt: now.toISOString(),

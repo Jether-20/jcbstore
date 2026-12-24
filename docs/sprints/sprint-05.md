@@ -61,8 +61,23 @@ If the sprint runs late, the Could stories (US-40, US-45) move out first, then t
 - In progress: US-43 on `feat/us-43-refund-audit` (system design v1.43, migration `20261223090000_order_refund_audit`): the refund dialog asks for the GCash reference of the money returned (so the admin sends it first), and the refund saves the admin and the reference (unique) on the order; the admin order page shows who refunded it, when, and the reference. The reference rules are shared with payouts (`gcashReferenceSchema`).
 - US-43 security review: no Critical or High. Fixed before merge: M1 (the refund dialog checks the order read-only before the admin sends money, and refuses with under 15 minutes of window left; a refused refund says what to do next), L1 (only the refund reference index counts as a reused reference), L2 (a GCash reference cannot be both a payout and a refund), L3 (reference in the failure log). L4 accepted (index built without CONCURRENTLY on a small table).
 - Done: US-43 (PR #91), production deployed and migrated.
-- In progress: US-41 on `feat/us-41-no-stock-refund` (system design v1.44, migration `20261223120000_unapplied_payments`): each payment that cannot be applied is saved as an unapplied payment and its order cancelled; the admin sees them on the dashboard and orders page, checks, returns the money and records each refund with the GCash reference; the buyer sees "Refund in progress", then when it was returned.
+- Done: US-41 (PR #92), production deployed, on `feat/us-41-no-stock-refund` (system design v1.44, migration `20261223120000_unapplied_payments`): each payment that cannot be applied is saved as an unapplied payment and its order cancelled; the admin sees them on the dashboard and orders page, checks, returns the money and records each refund with the GCash reference; the buyer sees "Refund in progress", then when it was returned.
 - US-41 security review: no Critical. H1 fixed (a flagged order stayed `PENDING`, so it could be paid again and a later payment wiped the flag: now each payment is its own row and the order is cancelled). M1 fixed (a payment for an order already cancelled or paid is recorded, not ignored). M2 fixed (recorded in its own transaction that locks the order whatever its status; a failure answers 500 so it is resent). M3 fixed (with simulated payments the admin page says no real money was received). L1 fixed (buyer wording from a reason code), L2 fixed (reason enum plus admin detail), L3 gone with the redesign.
+
+### Dec 24
+
+- US-41 was merged before the redesign was reviewed; the review ran on Dec 24. Fixes on `fix/us-41-review` (system design v1.45, no migration).
+
+**December 24: security review of the US-41 redesign (after merge).** No Critical or High findings; H1 is confirmed fixed. Payments are simulated, so no real money was at risk.
+
+- M1, fixed: the same event delivered twice at once, with a restock in between, could be applied and also recorded as owed back. The failure and the payment to return are now saved in one transaction that locks the event first.
+- L1, fixed: a paid event for an unknown checkout id was ignored silently; it is now stored `FAILED`, logged and answered 500.
+- L2, fixed: a second delivery answered 200 while the first had failed; it now answers 500 unless the event is finished.
+- L3, moved to TS-12b: show the admin the `FAILED` paid events that have no payment to return.
+- L4, fixed: one GCash reference could be saved in two tables at the same moment; the reference is now locked first.
+- L5, fixed: the refund dialog said to send GCash for a simulated payment; each payment is now marked simulated from its checkout id.
+- L6, fixed: double clicks on the simulated page could create many payments to return; one event id per checkout and outcome.
+- L7, fixed: the buyer sees every such payment with its own status, and "Refund in progress" beside the order status.
 
 ## Review
 

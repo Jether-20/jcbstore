@@ -27,6 +27,12 @@ class CannotApplyPayment extends Error {
   }
 }
 
+/**
+ * A paid event whose checkout id is on no order (US-41 post-merge review L1): money may have arrived,
+ * so it is stored FAILED, logged and answered 500, never ignored.
+ */
+class UnknownCheckout extends Error {}
+
 const isUniqueViolation = (err: unknown) =>
   typeof err === "object" && err !== null && "code" in err && (err as { code: unknown }).code === "P2002";
 
@@ -91,29 +97,33 @@ export async function handlePaymentWebhook(
     const outcome = await prisma.$transaction((tx) => processEvent(tx, event, now), { timeout: 15_000 });
     return { status: 200, result: outcome };
   } catch (err) {
-    // A second delivery of an event that is being stored right now: the first one wins.
-    if (isDuplicateEvent(err)) return { status: 200, result: "duplicate" };
-    const message = err instanceof CannotApplyPayment ? err.message : "Processing failed";
+    if (isDuplicateEvent(err)) return await answerDuplicate(event);
     console.error(`payment webhook: event ${event.id} failed`, err);
-    await storeFailed(event, message).catch((e) =>
-      console.error("payment webhook: could not store the failed event", e),
-    );
-    // US-41: money arrived for an order that cannot be completed: record it to be returned and
-    // cancel the order, so it can never be paid again. If that fails, answer 500 so the provider
-    // sends the event again (security review M2).
-    if (err instanceof CannotApplyPayment && event.type === "payment.paid") {
-      try {
-        await prisma.$transaction((tx) => recordUnapplied(tx, event, err.reason, err.message, now), {
-          timeout: 15_000,
-        });
-      } catch (e) {
-        console.error(`payment webhook: could not record the unapplied payment of event ${event.id}`, e);
-        return { status: 500, result: "failed" };
-      }
+    try {
+      const recorded = await prisma.$transaction((tx) => recordFailure(tx, event, err, now), { timeout: 15_000 });
+      if (!recorded) return { status: 200, result: "duplicate" };
+    } catch (e) {
+      // Nothing was saved: 500, so the provider sends the event again (US-41 security review M2).
+      console.error(`payment webhook: could not record the failure of event ${event.id}`, e);
+      return { status: 500, result: "failed" };
     }
     // A payment that cannot be applied will not work by retrying at once; anything else may.
     return { status: err instanceof CannotApplyPayment ? 200 : 500, result: "failed" };
   }
+}
+
+/**
+ * Another delivery stored this event at the same moment. Only a finished event is a duplicate; if
+ * the other delivery failed, answer 500 so the provider keeps sending it (US-41 post-merge review L2).
+ */
+async function answerDuplicate(event: PaymentEvent): Promise<WebhookResult> {
+  try {
+    const stored = await prisma.webhookEvent.findUnique({ where: { id: event.id }, select: { status: true } });
+    if (stored && stored.status !== "FAILED") return { status: 200, result: "duplicate" };
+  } catch (err) {
+    console.error(`payment webhook: could not read event ${event.id}`, err);
+  }
+  return { status: 500, result: "failed" };
 }
 
 async function processEvent(tx: Tx, event: PaymentEvent, now: Date): Promise<WebhookResult["result"]> {
@@ -154,7 +164,7 @@ async function confirmPaid(tx: Tx, event: PaymentEvent, now: Date): Promise<Outc
       },
     },
   });
-  if (!order) return "IGNORED";
+  if (!order) throw new UnknownCheckout("No order has this checkout id");
   // Only a PENDING order is paid. The update locks the order row, so two events cannot both pay it.
   const claimed = await tx.order.updateMany({
     where: { id: order.id, status: "PENDING" },
@@ -297,16 +307,20 @@ async function recordUnapplied(
 }
 
 /**
- * Stores an event that failed outside the transaction. Never overwrites an event that another delivery
- * already processed or ignored: only a new row is created, or a FAILED one gets the new error.
+ * Saves a failure after its transaction was undone, in one new transaction: the event FAILED with
+ * the error and, for a payment that cannot be applied, the money to return (`recordUnapplied`).
+ * The event row is locked first (event, then order, like `processEvent`). If another delivery of the
+ * same event succeeded meanwhile, nothing is saved and it returns false: a payment is never both
+ * applied and recorded as owed back (US-41 post-merge review M1).
  */
-async function storeFailed(event: PaymentEvent, error: string) {
-  try {
-    await prisma.webhookEvent.create({
-      data: { id: event.id, type: event.type, payload: event, status: "FAILED", error },
-    });
-  } catch (err) {
-    if (!isUniqueViolation(err)) throw err;
-    await prisma.webhookEvent.updateMany({ where: { id: event.id, status: "FAILED" }, data: { error } });
-  }
+async function recordFailure(tx: Tx, event: PaymentEvent, err: unknown, now: Date): Promise<boolean> {
+  const error = err instanceof CannotApplyPayment || err instanceof UnknownCheckout ? err.message : "Processing failed";
+  await tx.webhookEvent.createMany({
+    data: [{ id: event.id, type: event.type, payload: event, status: "FAILED", error }],
+    skipDuplicates: true,
+  });
+  const locked = await tx.webhookEvent.updateMany({ where: { id: event.id, status: "FAILED" }, data: { error } });
+  if (locked.count === 0) return false;
+  if (err instanceof CannotApplyPayment) await recordUnapplied(tx, event, err.reason, err.message, now);
+  return true;
 }

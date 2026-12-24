@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // transaction runs its callback with the same mocked client.
 const mocks = vi.hoisted(() => ({
   queryRaw: vi.fn(),
+  executeRaw: vi.fn(),
   order: { update: vi.fn(), findUnique: vi.fn(), findFirst: vi.fn() },
   unappliedPayment: { findFirst: vi.fn() },
   payout: { findFirst: vi.fn() },
@@ -18,6 +19,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => {
   const client = {
     $queryRaw: mocks.queryRaw,
+    $executeRaw: mocks.executeRaw,
     order: mocks.order,
     payout: mocks.payout,
     unappliedPayment: mocks.unappliedPayment,

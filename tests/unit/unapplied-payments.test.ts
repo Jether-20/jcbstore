@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // database, session and cache mocked. The transaction runs its callback with the same mocked client.
 const mocks = vi.hoisted(() => ({
   queryRaw: vi.fn(),
+  executeRaw: vi.fn(),
   unappliedPayment: { update: vi.fn(), findUnique: vi.fn(), findFirst: vi.fn() },
   payout: { findFirst: vi.fn() },
   order: { findFirst: vi.fn() },
@@ -14,6 +15,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => {
   const client = {
     $queryRaw: mocks.queryRaw,
+    $executeRaw: mocks.executeRaw,
     unappliedPayment: mocks.unappliedPayment,
     payout: mocks.payout,
     order: mocks.order,
@@ -30,6 +32,7 @@ const ID = "019b1d2e-3f40-7a00-8000-0000000000aa";
 const NUMBER = "JCB-20261223-0001";
 const NOW = new Date("2026-12-23T03:00:00Z");
 const BY = { adminId: "admin-1", reference: "REF1234567" };
+const SIMULATED = { paymongoCheckoutId: "sim_019b1d2e-3f40-7a5b-8c6d-7e8f90a1b2c3" };
 const sqlOf = (call: unknown[]) => (call[0] as TemplateStringsArray).join("?");
 const form = (fields: Record<string, string>) => {
   const fd = new FormData();
@@ -87,9 +90,19 @@ describe("recordUnappliedRefund (US-41)", () => {
     expect(await recordUnappliedRefund(ID, BY, NOW)).toEqual({ ok: false, reason: "DUPLICATE_REFERENCE" });
   });
 
+  it("locks the reference before looking for it, so two tables cannot both take it (L4)", async () => {
+    await recordUnappliedRefund(ID, BY, NOW);
+    expect(sqlOf(mocks.executeRaw.mock.calls[0])).toContain("pg_advisory_xact_lock");
+    expect(mocks.executeRaw.mock.calls[0][1]).toBe("REF1234567");
+    const lockedAt = mocks.executeRaw.mock.invocationCallOrder[0];
+    for (const table of [mocks.payout, mocks.order, mocks.unappliedPayment]) {
+      expect(lockedAt).toBeLessThan(table.findFirst.mock.invocationCallOrder[0]);
+    }
+  });
+
   it("checks read-only whether the payment still waits", async () => {
-    mocks.unappliedPayment.findUnique.mockResolvedValue({ amountCentavos: 5_000, refundedAt: null });
-    expect(await checkUnappliedRefund(ID)).toEqual({ ok: true, amountCentavos: 5_000 });
+    mocks.unappliedPayment.findUnique.mockResolvedValue({ amountCentavos: 5_000, refundedAt: null, order: SIMULATED });
+    expect(await checkUnappliedRefund(ID)).toEqual({ ok: true, amountCentavos: 5_000, simulated: true });
     mocks.unappliedPayment.findUnique.mockResolvedValue({ amountCentavos: 5_000, refundedAt: NOW });
     expect(await checkUnappliedRefund(ID)).toEqual({ ok: false, reason: "ALREADY_REFUNDED" });
     mocks.unappliedPayment.findUnique.mockResolvedValue(null);
@@ -100,8 +113,12 @@ describe("recordUnappliedRefund (US-41)", () => {
 
 describe("unapplied payment actions (US-41)", () => {
   it("the check action is for admins and gives the amount to send", async () => {
-    mocks.unappliedPayment.findUnique.mockResolvedValue({ amountCentavos: 5_000, refundedAt: null });
-    expect(await checkUnappliedRefundAction(ID)).toEqual({ ready: true, amount: "₱50.00" });
+    mocks.unappliedPayment.findUnique.mockResolvedValue({ amountCentavos: 5_000, refundedAt: null, order: SIMULATED });
+    expect(await checkUnappliedRefundAction(ID)).toEqual({ ready: true, amount: "₱50.00", simulated: true });
+    // A payment from a real gateway: the admin is told to send the money.
+    const real = { amountCentavos: 5_000, refundedAt: null, order: { paymongoCheckoutId: "cs_live_1" } };
+    mocks.unappliedPayment.findUnique.mockResolvedValue(real);
+    expect(await checkUnappliedRefundAction(ID)).toEqual({ ready: true, amount: "₱50.00", simulated: false });
     expect(await checkUnappliedRefundAction("x' OR 1=1")).toMatchObject({ ready: false });
     mocks.requireAdmin.mockRejectedValue(new Error("REDIRECT"));
     await expect(checkUnappliedRefundAction(ID)).rejects.toThrow("REDIRECT");

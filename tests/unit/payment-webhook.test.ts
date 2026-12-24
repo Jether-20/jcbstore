@@ -4,14 +4,13 @@ import { signPayload } from "@/server/payments/signature";
 // handlePaymentWebhook (US-16): the checks before the database. The database part runs in the e2e test.
 const mocks = vi.hoisted(() => ({
   transaction: vi.fn(),
-  create: vi.fn(),
-  updateMany: vi.fn(),
+  findUnique: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({
   prisma: {
     $transaction: mocks.transaction,
-    webhookEvent: { create: mocks.create, updateMany: mocks.updateMany },
+    webhookEvent: { findUnique: mocks.findUnique },
   },
 }));
 const { handlePaymentWebhook } = await import("@/server/services/payment-webhook");
@@ -25,6 +24,22 @@ const event = {
   createdAt: NOW.toISOString(),
 };
 const body = JSON.stringify(event);
+const send = () => handlePaymentWebhook(body, signPayload(body, SECRET, NOW), NOW);
+
+/** The client of the transaction that saves a failure. `stillFailed: false`: another delivery processed the event. */
+const recordTx = (status = "PENDING", stillFailed = true) => ({
+  webhookEvent: {
+    createMany: vi.fn().mockResolvedValue({ count: stillFailed ? 1 : 0 }),
+    updateMany: vi.fn().mockResolvedValue({ count: stillFailed ? 1 : 0 }),
+  },
+  $queryRaw: vi.fn().mockResolvedValue([{ id: "o-1", status }]),
+  unappliedPayment: { createMany: vi.fn().mockResolvedValue({ count: 1 }) },
+  order: { update: vi.fn().mockResolvedValue({}) },
+  merchantOrder: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
+});
+/** The first transaction fails with `err`; the second saves the failure through `tx`. */
+const failThenRecord = (err: unknown, tx: ReturnType<typeof recordTx>) =>
+  mocks.transaction.mockRejectedValueOnce(err).mockImplementationOnce((fn: (t: unknown) => unknown) => fn(tx));
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -32,8 +47,7 @@ beforeEach(() => {
   vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
   mocks.transaction.mockResolvedValue("processed");
-  mocks.create.mockResolvedValue({});
-  mocks.updateMany.mockResolvedValue({ count: 1 });
+  mocks.findUnique.mockResolvedValue({ status: "PROCESSED" });
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -88,40 +102,59 @@ describe("handlePaymentWebhook", () => {
       status: 200,
       result: "duplicate",
     });
+    // The other delivery failed, or cannot be read: 500, so the provider keeps sending it (L2).
+    mocks.findUnique.mockResolvedValue({ status: "FAILED" });
+    expect(await send()).toEqual({ status: 500, result: "failed" });
+    mocks.findUnique.mockRejectedValue(new Error("db down"));
+    expect(await send()).toEqual({ status: 500, result: "failed" });
   });
 
   it("stores any other unique clash as FAILED so it is retried (US-24 security review)", async () => {
-    mocks.transaction.mockRejectedValue(
+    const record = recordTx();
+    failThenRecord(
       Object.assign(new Error("unique"), { code: "P2002", meta: { modelName: "MerchantEarning" } }),
+      record,
     );
-    expect(await handlePaymentWebhook(body, signPayload(body, SECRET, NOW), NOW)).toEqual({
-      status: 500,
-      result: "failed",
-    });
-    expect(mocks.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({ id: event.id, status: "FAILED", error: "Processing failed" }),
+    expect(await send()).toEqual({ status: 500, result: "failed" });
+    expect(record.webhookEvent.createMany).toHaveBeenCalledWith({
+      data: [expect.objectContaining({ id: event.id, status: "FAILED", error: "Processing failed" })],
+      skipDuplicates: true,
     });
   });
 
-  it("stores a failed event so it can be retried", async () => {
-    mocks.transaction.mockRejectedValue(new Error("db down"));
-    expect(await handlePaymentWebhook(body, signPayload(body, SECRET, NOW), NOW)).toEqual({
-      status: 500,
-      result: "failed",
-    });
-    expect(mocks.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({ id: event.id, status: "FAILED", error: "Processing failed" }),
-    });
+  it("stores a failed event so it can be retried, and records no payment to return", async () => {
+    const record = recordTx();
+    failThenRecord(new Error("db down"), record);
+    expect(await send()).toEqual({ status: 500, result: "failed" });
+    expect(record.webhookEvent.createMany).toHaveBeenCalled();
+    expect(record.unappliedPayment.createMany).not.toHaveBeenCalled();
   });
 
   it("never overwrites an event another delivery already processed", async () => {
-    mocks.transaction.mockRejectedValue(new Error("timeout"));
-    mocks.create.mockRejectedValue(Object.assign(new Error("unique"), { code: "P2002" }));
-    await handlePaymentWebhook(body, signPayload(body, SECRET, NOW), NOW);
-    expect(mocks.updateMany).toHaveBeenCalledWith({
+    const record = recordTx("PAID", false);
+    failThenRecord(new Error("timeout"), record);
+    expect(await send()).toEqual({ status: 200, result: "duplicate" });
+    expect(record.webhookEvent.updateMany).toHaveBeenCalledWith({
       where: { id: event.id, status: "FAILED" },
       data: { error: "Processing failed" },
     });
+  });
+
+  it("stores a paid event for an unknown checkout FAILED instead of ignoring it (L1)", async () => {
+    const record = recordTx();
+    const unknown = {
+      webhookEvent: { findUnique: vi.fn().mockResolvedValue(null), create: vi.fn().mockResolvedValue({}) },
+      order: { findUnique: vi.fn().mockResolvedValue(null) },
+    };
+    mocks.transaction
+      .mockImplementationOnce((fn: (t: unknown) => unknown) => fn(unknown))
+      .mockImplementationOnce((fn: (t: unknown) => unknown) => fn(record));
+    expect(await send()).toEqual({ status: 500, result: "failed" });
+    expect(record.webhookEvent.createMany).toHaveBeenCalledWith({
+      data: [expect.objectContaining({ status: "FAILED", error: "No order has this checkout id" })],
+      skipDuplicates: true,
+    });
+    expect(console.error).toHaveBeenCalled();
   });
 
   it("does not retry a FAILED event that another retry already took", async () => {
@@ -142,13 +175,6 @@ describe("handlePaymentWebhook", () => {
 });
 
 describe("unapplied payments (US-41, FR-ORD-11, security review H1, M1, M2)", () => {
-  /** The order row recordUnapplied locks, and the client its own transaction uses. */
-  const recordTx = (status = "PENDING") => ({
-    $queryRaw: vi.fn().mockResolvedValue([{ id: "o-1", status }]),
-    unappliedPayment: { createMany: vi.fn().mockResolvedValue({ count: 1 }) },
-    order: { update: vi.fn().mockResolvedValue({}) },
-    merchantOrder: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
-  });
   /** The first transaction reaches confirmPaid for a PENDING order whose amount is wrong. */
   const wrongAmountTx = () => ({
     webhookEvent: { findUnique: vi.fn().mockResolvedValue(null), create: vi.fn().mockResolvedValue({}) },
@@ -220,10 +246,14 @@ describe("unapplied payments (US-41, FR-ORD-11, security review H1, M1, M2)", ()
     });
   });
 
-  it("does not record on an unexpected error (it is retried)", async () => {
-    mocks.transaction.mockRejectedValue(new Error("db down"));
-    await handlePaymentWebhook(body, signPayload(body, SECRET, NOW), NOW);
-    expect(mocks.transaction).toHaveBeenCalledTimes(1);
+  it("records nothing when another delivery applied the same event meanwhile (post-merge review M1)", async () => {
+    const record = recordTx("PAID", false);
+    mocks.transaction
+      .mockImplementationOnce((fn: (t: unknown) => unknown) => fn(wrongAmountTx()))
+      .mockImplementationOnce((fn: (t: unknown) => unknown) => fn(record));
+    expect(await send()).toEqual({ status: 200, result: "duplicate" });
+    expect(record.unappliedPayment.createMany).not.toHaveBeenCalled();
+    expect(record.order.update).not.toHaveBeenCalled();
   });
 
   it("records a payment for an order no longer waiting for payment (M1)", async () => {

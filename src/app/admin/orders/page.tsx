@@ -64,16 +64,17 @@ export default async function AdminOrdersPage(props: PageProps<"/admin/orders">)
           <p className="text-sm">
             Payments received that could not be applied (stock ran out, product no longer on sale, a different amount,
             or the order was no longer waiting for payment). Return each one in GCash, then record the refund on the
-            order.
+            order. For a simulated payment no real money was received: do not send GCash.
           </p>
           <ul className="space-y-2">
             {needingRefund.map((p) => (
               <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
                 <span className="tabular-nums">
-                  <Link href={detailHref(p.order.orderNumber)} className="font-medium underline">
-                    {p.order.orderNumber}
+                  <Link href={detailHref(p.orderNumber)} className="font-medium underline">
+                    {p.orderNumber}
                   </Link>{" "}
                   · {formatPeso(p.amountCentavos)} to return · received {formatDateTime(p.receivedAt)}
+                  {p.simulated && " · simulated, no real money"}
                 </span>
               </li>
             ))}

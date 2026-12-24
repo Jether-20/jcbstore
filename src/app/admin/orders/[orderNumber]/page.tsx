@@ -11,7 +11,7 @@ import { isReturnWindowClosed, refundEffect, returnWindowEnd, type RefundItem } 
 import { getAdminOrder } from "@/server/services/admin-orders";
 import { StatusBadge } from "@/components/StatusBadge";
 import { MarkDeliveredButton } from "./MarkDeliveredButton";
-import { isSimulatedPayments } from "@/server/payments/provider";
+import { isSimulatedCheckoutId } from "@/server/payments/simulated";
 import { RecordRefundButton } from "./RecordRefundButton";
 import { RefundOrderButton } from "./RefundOrderButton";
 
@@ -49,7 +49,7 @@ export default async function AdminOrderPage(props: PageProps<"/admin/orders/[or
 
   // US-41: payments received that could not be applied; open ones wait to be returned.
   const openPayments = order.unappliedPayments.filter((p) => p.refundedAt === null);
-  const simulated = isSimulatedPayments();
+  const simulated = isSimulatedCheckoutId(order.paymongoCheckoutId ?? "");
 
   const payoutItems = order.merchantOrders.flatMap((mo) =>
     [mo.earning, mo.commission].filter((item): item is RefundItem => item !== null),
@@ -106,10 +106,10 @@ export default async function AdminOrderPage(props: PageProps<"/admin/orders/[or
             Payments to return
           </h2>
           <p className="text-sm text-neutral-600">
-            These payments arrived but could not be applied to the order, so nothing was sold for them. Return each one
-            to the customer in GCash, then record the refund.
-            {simulated &&
-              " Payments are simulated: no real money was received, so record a test reference and do not send GCash."}
+            These payments arrived but could not be applied to the order, so nothing was sold for them.{" "}
+            {simulated
+              ? "They are simulated: no real money was received, so do not send GCash. Record each refund with a test reference."
+              : "Return each one to the customer in GCash, then record the refund."}
           </p>
           <ul className="divide-y divide-neutral-200">
             {order.unappliedPayments.map((p) => (
@@ -126,7 +126,9 @@ export default async function AdminOrderPage(props: PageProps<"/admin/orders/[or
                     </p>
                   )}
                 </div>
-                {!p.refundedAt && <RecordRefundButton paymentId={p.id} amount={formatPeso(p.amountCentavos)} />}
+                {!p.refundedAt && (
+                  <RecordRefundButton paymentId={p.id} amount={formatPeso(p.amountCentavos)} simulated={simulated} />
+                )}
               </li>
             ))}
           </ul>

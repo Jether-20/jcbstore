@@ -225,6 +225,40 @@ test("the same event delivered twice at the same moment is processed once", asyn
   expect(await productStock(productId)).toBe(before - 1);
 });
 
+test("the same event that cannot apply, delivered twice at once, is recorded once", async ({ browser, request }) => {
+  const { page } = await register(browser, "pay.racefail");
+  const before = await productStock(productId);
+  const { orderNumber, checkoutId } = await checkoutToPaymentPage(page, 1);
+
+  // Wrong amount. US-41 post-merge review M1, L2: whichever delivery wins, one row and no 200 before it is saved.
+  const now = new Date();
+  const amountCentavos = PRODUCT.priceCentavos - 1;
+  const body = JSON.stringify({
+    id: `evt_${randomUUID()}`,
+    type: "payment.paid",
+    data: { checkoutId, amountCentavos, currency: "PHP" },
+    createdAt: now.toISOString(),
+  });
+  const headers = {
+    "content-type": "application/json",
+    "x-payment-signature": signPayload(body, process.env.PAYMENT_WEBHOOK_SECRET!, now),
+  };
+  const post = () => request.post("/api/webhooks/payment", { data: body, headers });
+  await Promise.all([post(), post()]);
+  expect((await post()).status()).toBe(200);
+  expect(await unappliedPayments(orderNumber)).toEqual([
+    { reason: "WRONG_AMOUNT", amount_centavos: amountCentavos, refunded: false },
+  ]);
+  expect((await paymentState(orderNumber))[0].status).toBe("CANCELLED");
+  expect(await productStock(productId)).toBe(before);
+});
+
+test("a paid event for an unknown checkout is stored as failed, not ignored", async ({ request }) => {
+  const checkoutId = `sim_${randomUUID()}`;
+  expect(await postPaid(request, checkoutId, 5_000)).toEqual({ status: 500, result: "failed" });
+  expect(await webhookEvents(checkoutId)).toEqual([expect.objectContaining({ status: "FAILED" })]);
+});
+
 /** A signed paid event for this checkout, posted to the webhook route. */
 async function postPaid(
   request: import("@playwright/test").APIRequestContext,
@@ -304,7 +338,11 @@ test("a product taken off sale before payment is not sold", async ({ browser, re
     // The dialog checks first, then the admin enters the GCash reference of the money returned.
     await admin.page.getByRole("button", { name: "Record refund of ₱50.00" }).click();
     const dialog = admin.page.getByRole("dialog");
-    await expect(dialog.getByText("Ready to refund: send ₱50.00 to the customer in GCash.")).toBeVisible();
+    await expect(
+      dialog.getByText(
+        "Ready to record: this ₱50.00 payment was simulated. Do not send GCash; enter a test reference.",
+      ),
+    ).toBeVisible();
     const reference = `RN-${RUN}`.toUpperCase();
     await dialog.getByLabel("GCash reference number").fill(reference);
     await dialog.getByRole("button", { name: "Record refund" }).click();

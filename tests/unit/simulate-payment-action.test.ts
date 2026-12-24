@@ -61,6 +61,15 @@ describe("simulatePaymentAction", () => {
     expect(verifySignature(paidBody, paidSig, "s".repeat(64), new Date()).ok).toBe(true);
   });
 
+  it("uses one event id per checkout and outcome, so a double click is a duplicate (US-41 L6)", async () => {
+    const { paymentEventSchema } = await import("@/server/payments/events");
+    for (const outcome of ["paid", "paid", "failed"] as const) {
+      await expect(simulatePaymentAction(ID, outcome)).rejects.toThrow("REDIRECT");
+    }
+    const ids = mocks.handle.mock.calls.map(([body]) => paymentEventSchema.parse(JSON.parse(body)).id);
+    expect(ids).toEqual([`evt_${ID}_paid`, `evt_${ID}_paid`, `evt_${ID}_failed`]);
+  });
+
   it("does nothing when simulated GCash is not the payment provider", async () => {
     mocks.provider.name = "paymongo";
     await expect(simulatePaymentAction(ID, "paid")).rejects.toThrow("REDIRECT:/");

@@ -42,6 +42,8 @@ export function getAdminOrder(orderNumber: string) {
       // US-43: who refunded the order and the GCash reference (empty before US-43).
       refundReference: true,
       refundedBy: { select: { name: true, email: true } },
+      // Tells whether its payments were simulated (no real money).
+      paymongoCheckoutId: true,
       // US-41: payments received for this order that could not be applied.
       unappliedPayments: {
         orderBy: { receivedAt: "asc" },

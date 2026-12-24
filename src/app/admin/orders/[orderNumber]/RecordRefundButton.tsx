@@ -57,7 +57,9 @@ function CheckThenRecord({ paymentId, onDone }: { paymentId: string; onDone: () 
     <div className="space-y-4">
       <p role="status" className="flex items-start gap-2 rounded-xl bg-success-50 px-4 py-3 text-sm text-success-800">
         <CircleCheck className="mt-0.5 size-4 shrink-0" aria-hidden />
-        Ready to refund: send {check.amount} to the customer in GCash.
+        {check.simulated
+          ? `Ready to record: this ${check.amount} payment was simulated. Do not send GCash; enter a test reference.`
+          : `Ready to refund: send ${check.amount} to the customer in GCash.`}
       </p>
       <RefundForm
         hidden={{ paymentId }}
@@ -71,9 +73,17 @@ function CheckThenRecord({ paymentId, onDone }: { paymentId: string; onDone: () 
 
 /**
  * US-41 (FR-ORD-11): a payment for this order arrived but could not be applied. The admin returns
- * it in GCash, then records it here with the reference.
+ * it in GCash, then records it here with the reference. A simulated payment has no money to send.
  */
-export function RecordRefundButton({ paymentId, amount }: { paymentId: string; amount: string }) {
+export function RecordRefundButton({
+  paymentId,
+  amount,
+  simulated,
+}: {
+  paymentId: string;
+  amount: string;
+  simulated: boolean;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -86,7 +96,9 @@ export function RecordRefundButton({ paymentId, amount }: { paymentId: string; a
           <DialogHeader>
             <DialogTitle>Record the refund of {amount}?</DialogTitle>
             <DialogDescription>
-              {`Return ${amount} to the customer in GCash only after the check below says it is ready, then enter the reference number from the receipt. This cannot be undone.`}
+              {simulated
+                ? `This payment was simulated: no real money was received, so do not send GCash. Enter a test reference number. This cannot be undone.`
+                : `Return ${amount} to the customer in GCash only after the check below says it is ready, then enter the reference number from the receipt. This cannot be undone.`}
             </DialogDescription>
           </DialogHeader>
           {/* Mounted only while open, so the check runs again and the form starts fresh each time. */}

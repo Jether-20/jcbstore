@@ -27,11 +27,19 @@ export default async function CheckoutResultPage(props: PageProps<"/checkout/res
       orderNumber: true,
       status: true,
       totalCentavos: true,
-      unappliedPayments: { select: { id: true, amountCentavos: true, reason: true, refundedAt: true } },
+      unappliedPayments: {
+        orderBy: { receivedAt: "asc" },
+        select: { id: true, amountCentavos: true, reason: true, refundedAt: true },
+      },
     },
   });
   if (!order) notFound();
-  const unapplied = order.unappliedPayments[0];
+  // US-41: every payment received that could not be applied, each with its own refund status.
+  const unapplied = order.unappliedPayments.map((p) => (
+    <p key={p.id} className="text-neutral-600">
+      {unappliedPaymentNotice(p)}
+    </p>
+  ));
 
   return (
     <div className="mx-auto max-w-md space-y-6 rounded-xl bg-white p-6 text-center shadow-sm" aria-live="polite">
@@ -43,6 +51,7 @@ export default async function CheckoutResultPage(props: PageProps<"/checkout/res
             <h1 className="text-2xl font-semibold text-neutral-900">Payment received!</h1>
             <p className="font-medium whitespace-nowrap text-neutral-900 tabular-nums">Order {order.orderNumber}</p>
             <p className="text-neutral-600 tabular-nums">{formatPeso(order.totalCentavos)} paid with GCash.</p>
+            {unapplied}
           </div>
           <Button asChild>
             <Link href={`/account/orders/${encodeURIComponent(order.orderNumber)}`}>View order</Link>
@@ -50,20 +59,20 @@ export default async function CheckoutResultPage(props: PageProps<"/checkout/res
         </>
       )}
       {/* US-41: the payment arrived but could not be applied; the order was cancelled. */}
-      {order.status === "CANCELLED" && unapplied && (
+      {order.status === "CANCELLED" && unapplied.length > 0 && (
         <>
           <TriangleAlert className="mx-auto size-10 text-warning-600" aria-hidden />
           <div className="space-y-2">
             <h1 className="text-2xl font-semibold text-neutral-900">Order could not be completed</h1>
             <p className="font-medium whitespace-nowrap text-neutral-900 tabular-nums">Order {order.orderNumber}</p>
-            <p className="text-neutral-600">{unappliedPaymentNotice(unapplied)}</p>
+            {unapplied}
           </div>
           <Button asChild>
             <Link href="/cart">Back to cart</Link>
           </Button>
         </>
       )}
-      {order.status === "CANCELLED" && !unapplied && (
+      {order.status === "CANCELLED" && unapplied.length === 0 && (
         <>
           <CircleX className="mx-auto size-10 text-danger-600" aria-hidden />
           <div className="space-y-2">

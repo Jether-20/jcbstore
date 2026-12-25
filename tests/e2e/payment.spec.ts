@@ -3,7 +3,10 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import {
   createCategory,
   backdateDelivered,
+  backdateOrder,
   backdateShipped,
+  returnUnappliedPayments,
+  setFailedPaidEvent,
   createProduct,
   deactivateProduct,
   deactivateProducts,
@@ -254,10 +257,105 @@ test("the same event that cannot apply, delivered twice at once, is recorded onc
   expect(await productStock(productId)).toBe(before);
 });
 
-test("a paid event for an unknown checkout is stored as failed, not ignored", async ({ request }) => {
+test("an unpaid order is cancelled after 24 hours, not before (TS-12b)", async ({ browser, request }) => {
+  const { page } = await register(browser, "pay.expire");
+  const { orderNumber, checkoutId } = await checkoutToPaymentPage(page, 1);
+  // What Vercel sends on schedule. There the job is private; `next dev` serves it like any route.
+  const runJob = async () => {
+    const response = await request.post("/api/jobs/expire-orders", {
+      headers: {
+        "ce-specversion": "1.0",
+        "ce-type": "com.vercel.schedule.v1beta",
+        "ce-source": "e2e",
+        "ce-id": randomUUID(),
+        "ce-vssscheduledat": new Date().toISOString(),
+        "ce-vssscheduleid": "e2e",
+        "ce-vssschedulename": "expire-orders",
+        "ce-vssnamespace": "default",
+        "ce-vssschedulesource": "static",
+        "ce-vssexpression": "0 * * * *",
+      },
+    });
+    expect(response.status()).toBe(200);
+  };
+
+  await backdateOrder(orderNumber, 23);
+  await runJob();
+  expect((await paymentState(orderNumber))[0].status).toBe("PENDING");
+
+  // A paid event that failed: the money arrived, so the order waits for the next try (review L4).
+  await backdateOrder(orderNumber, 25);
+  await setFailedPaidEvent(checkoutId, true);
+  await runJob();
+  expect((await paymentState(orderNumber))[0].status).toBe("PENDING");
+  await setFailedPaidEvent(checkoutId, false);
+
+  await runJob();
+  expect((await paymentState(orderNumber))[0].status).toBe("CANCELLED");
+  await page.reload();
+  await expect(page.getByText("This payment is closed.")).toBeVisible();
+
+  // Money that still arrives is not lost: it is recorded to be returned (US-41).
+  expect(await postPaid(request, checkoutId, PRODUCT.priceCentavos)).toEqual({ status: 200, result: "ignored" });
+  expect(await unappliedPayments(orderNumber)).toEqual([
+    { reason: "ORDER_CLOSED", amount_centavos: PRODUCT.priceCentavos, refunded: false },
+  ]);
+
+  // Another admin records the return while this admin's page is open: the dialog stays and says so.
+  const admin = await register(browser, "admin.expire");
+  await setRole(admin.email, "ADMIN");
+  try {
+    await admin.page.goto(`/admin/orders/${orderNumber}`);
+    await expect(admin.page.getByRole("button", { name: "Record refund of ₱165.99" })).toBeVisible();
+    await returnUnappliedPayments(orderNumber, `EX-${RUN}`.toUpperCase());
+    await admin.page.getByRole("button", { name: "Record refund of ₱165.99" }).click();
+    await expect(admin.page.getByText(/^Returned .+ · GCash reference EX-/)).toBeVisible();
+    await expect(
+      admin.page
+        .getByRole("dialog")
+        .getByText("This payment was already returned by another admin. Do not send money."),
+    ).toBeVisible();
+  } finally {
+    await setRole(admin.email, "CUSTOMER");
+    await admin.page.context().close();
+  }
+});
+
+test("the webhook slows down an IP that keeps sending bad requests (TS-12b)", async ({ request }) => {
+  const post = (ip: string) =>
+    request.post("/api/webhooks/payment", { data: "{}", headers: { "x-forwarded-for": ip } }).then((r) => r.status());
+  const bad = `203.0.113.${Math.floor(Math.random() * 256)}`;
+  const statuses = await Promise.all(Array.from({ length: 20 }, () => post(bad)));
+  expect(new Set(statuses)).toEqual(new Set([401]));
+  expect(await post(bad)).toBe(429);
+  expect(await post("198.18.0.1")).toBe(401);
+});
+
+test("a paid event for an unknown checkout is stored as failed and shown to the admin", async ({
+  browser,
+  request,
+}) => {
   const checkoutId = `sim_${randomUUID()}`;
   expect(await postPaid(request, checkoutId, 5_000)).toEqual({ status: 500, result: "failed" });
   expect(await webhookEvents(checkoutId)).toEqual([expect.objectContaining({ status: "FAILED" })]);
+
+  const admin = await register(browser, "admin.failed");
+  await setRole(admin.email, "ADMIN");
+  try {
+    await admin.page.goto("/admin");
+    await admin.page.getByRole("link", { name: "Check them" }).click();
+    // The list shows the oldest 50; a shared dev database may hold more from earlier runs.
+    const failed = admin.page.locator("#failed-payments");
+    await expect(failed.getByRole("heading", { name: /^Payments to check \(\d+\)$/ })).toBeVisible();
+    if ((await failed.getByRole("listitem").count()) < 50) {
+      const row = failed.getByRole("listitem").filter({ hasText: checkoutId });
+      await expect(row).toContainText("₱50.00");
+      await expect(row).toContainText("No order has this checkout id");
+    }
+  } finally {
+    await setRole(admin.email, "CUSTOMER");
+    await admin.page.context().close();
+  }
 });
 
 /** A signed paid event for this checkout, posted to the webhook route. */

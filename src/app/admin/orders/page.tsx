@@ -7,7 +7,7 @@ import { requireAdmin } from "@/server/auth/session";
 import { formatPeso } from "@/server/domain/money";
 import { resolvePage, totalPages } from "@/server/domain/pagination";
 import { ADMIN_ORDERS_PER_PAGE, countAllOrders, listAllOrders } from "@/server/services/admin-orders";
-import { listOpenUnappliedPayments } from "@/server/services/unapplied-payments";
+import { listFailedPayments, listOpenUnappliedPayments } from "@/server/services/unapplied-payments";
 import { EmptyState } from "@/components/EmptyState";
 import { Pagination } from "@/components/Pagination";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -26,7 +26,11 @@ export default async function AdminOrdersPage(props: PageProps<"/admin/orders">)
   const pageCount = totalPages(count, ADMIN_ORDERS_PER_PAGE);
   const resolved = resolvePage(rawPage, pageCount);
   if ("redirectTo" in resolved) redirect(href(resolved.redirectTo));
-  const [orders, needingRefund] = await Promise.all([listAllOrders(resolved.page), listOpenUnappliedPayments()]);
+  const [orders, needingRefund, failed] = await Promise.all([
+    listAllOrders(resolved.page),
+    listOpenUnappliedPayments(),
+    listFailedPayments(),
+  ]);
 
   const rows = orders.map((o) => ({
     orderNumber: o.orderNumber,
@@ -76,6 +80,47 @@ export default async function AdminOrdersPage(props: PageProps<"/admin/orders">)
                   · {formatPeso(p.amountCentavos)} to return · received {formatDateTime(p.receivedAt)}
                   {p.simulated && " · simulated, no real money"}
                 </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {failed.total > 0 && (
+        <section
+          id="failed-payments"
+          aria-labelledby="failed-payments-heading"
+          className="space-y-3 rounded-xl bg-warning-50 p-4 text-warning-800"
+        >
+          <h2 id="failed-payments-heading" className="flex items-center gap-2 font-semibold">
+            <TriangleAlert className="size-4 shrink-0" aria-hidden />
+            Payments to check ({failed.total})
+          </h2>
+          <p className="text-sm">
+            These payments were reported as paid but could not be processed, and no refund is recorded for them. The
+            payment provider sends each one again, and it leaves this list once it works. If one stays, look it up with
+            the provider by its checkout id. A simulated payment is not sent again and needs nothing.
+            {failed.total > failed.payments.length && ` Showing the oldest ${failed.payments.length}.`}
+          </p>
+          <ul className="space-y-2">
+            {failed.payments.map((p) => (
+              <li key={p.eventId} className="text-sm">
+                <p className="tabular-nums">
+                  <span className="font-medium">{formatPeso(p.amountCentavos)}</span> · received{" "}
+                  {formatDateTime(p.receivedAt)} · {p.error}
+                  {p.orderNumber && (
+                    <>
+                      {" · "}
+                      <Link href={detailHref(p.orderNumber)} className="font-medium underline">
+                        {p.orderNumber}
+                      </Link>
+                    </>
+                  )}
+                  {p.simulated && " · simulated, no real money"}
+                </p>
+                <p className="text-xs break-all">
+                  Checkout {p.checkoutId} · event {p.eventId}
+                </p>
               </li>
             ))}
           </ul>

@@ -127,9 +127,13 @@ export default async function AdminOrderPage(props: PageProps<"/admin/orders/[or
                     </p>
                   )}
                 </div>
-                {!p.refundedAt && (
-                  <RecordRefundButton paymentId={p.id} amount={formatPeso(p.amountCentavos)} simulated={simulated} />
-                )}
+                {/* Always rendered, like RefundOrderButton: an open dialog must stay to show its reason. */}
+                <RecordRefundButton
+                  paymentId={p.id}
+                  amount={formatPeso(p.amountCentavos)}
+                  simulated={simulated}
+                  refundable={!p.refundedAt}
+                />
               </li>
             ))}
           </ul>

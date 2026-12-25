@@ -31,6 +31,49 @@ export function countOpenUnappliedPayments() {
   return prisma.unappliedPayment.count({ where: { refundedAt: null } });
 }
 
+/** The oldest failed payment events the admin orders page shows. */
+const MAX_FAILED_LISTED = 50;
+
+type FailedPaymentRow = {
+  id: string;
+  error: string | null;
+  received_at: Date;
+  amount: string | null;
+  checkout_id: string | null;
+  order_number: string | null;
+  total: number;
+};
+
+/**
+ * Paid events that failed and have no payment to return (US-41 review L3, TS-12b): the checkout is on
+ * no order, or processing broke. Money may have arrived, and nothing else shows it to the admin. The
+ * provider sends such an event again; once it succeeds it is no longer `FAILED` and leaves this list.
+ * Oldest first, with how many there are in all. Admin only: callers check requireAdmin.
+ */
+export async function listFailedPayments() {
+  const rows = await prisma.$queryRaw<FailedPaymentRow[]>`
+    SELECT e.id, e.error, e.received_at, e.payload->'data'->>'amountCentavos' AS amount,
+           e.payload->'data'->>'checkoutId' AS checkout_id, o.order_number, (count(*) OVER ())::int AS total
+    FROM webhook_events e
+    LEFT JOIN orders o ON o.paymongo_checkout_id = e.payload->'data'->>'checkoutId'
+    WHERE e.status = 'FAILED' AND e.type = 'payment.paid'
+      AND NOT EXISTS (SELECT 1 FROM unapplied_payments u WHERE u.event_id = e.id)
+    ORDER BY e.received_at, e.id
+    LIMIT ${MAX_FAILED_LISTED}`;
+  return {
+    total: rows[0]?.total ?? 0,
+    payments: rows.map((row) => ({
+      eventId: row.id,
+      error: row.error ?? "Processing failed",
+      receivedAt: row.received_at,
+      amountCentavos: Number(row.amount ?? 0),
+      checkoutId: row.checkout_id ?? "",
+      orderNumber: row.order_number,
+      simulated: isSimulatedCheckoutId(row.checkout_id ?? ""),
+    })),
+  };
+}
+
 export type UnappliedRefundResult =
   | { ok: true; orderNumber: string; amountCentavos: number }
   | { ok: false; reason: "NOT_FOUND" | "ALREADY_REFUNDED" | "DUPLICATE_REFERENCE" };

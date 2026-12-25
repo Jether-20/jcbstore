@@ -3,7 +3,7 @@ import Link from "next/link";
 import { requireAdmin } from "@/server/auth/session";
 import { formatPeso } from "@/server/domain/money";
 import { getAdminStats } from "@/server/services/admin-dashboard";
-import { countOpenUnappliedPayments } from "@/server/services/unapplied-payments";
+import { countOpenUnappliedPayments, listFailedPayments } from "@/server/services/unapplied-payments";
 import { TriangleAlert } from "lucide-react";
 import { StatCard } from "@/components/StatCard";
 
@@ -18,7 +18,11 @@ const count = (n: number) => n.toLocaleString("en-US");
  */
 export default async function AdminDashboardPage() {
   await requireAdmin();
-  const [stats, needingRefund] = await Promise.all([getAdminStats(), countOpenUnappliedPayments()]);
+  const [stats, needingRefund, { total: failedPayments }] = await Promise.all([
+    getAdminStats(),
+    countOpenUnappliedPayments(),
+    listFailedPayments(),
+  ]);
 
   return (
     <div className="space-y-8">
@@ -32,6 +36,18 @@ export default async function AdminDashboardPage() {
             could not be applied to its order.{" "}
             <Link href="/admin/orders#needs-refund" className="font-medium underline">
               See orders
+            </Link>
+          </span>
+        </p>
+      )}
+
+      {failedPayments > 0 && (
+        <p role="status" className="flex items-start gap-2 rounded-xl bg-warning-50 p-4 text-sm text-warning-800">
+          <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+          <span>
+            {failedPayments === 1 ? "1 payment" : `${failedPayments} payments`} could not be processed.{" "}
+            <Link href="/admin/orders#failed-payments" className="font-medium underline">
+              Check them
             </Link>
           </span>
         </p>

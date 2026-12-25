@@ -202,6 +202,38 @@ export async function orderMoney(orderNumber: string) {
   return rows[0];
 }
 
+/** Pretend an order was placed `hours` ago (TS-12b: unpaid orders are cancelled after 24 hours). */
+export async function backdateOrder(orderNumber: string, hours: number) {
+  await db().query(
+    `UPDATE orders SET created_at = now() - make_interval(hours => $2) WHERE order_number = $1 AND status = 'PENDING'`,
+    [orderNumber, hours],
+  );
+}
+
+/** Store a paid event of this checkout that failed to process, or remove it again (TS-12b). */
+export async function setFailedPaidEvent(checkoutId: string, present: boolean) {
+  const id = `evt_e2e_${checkoutId}`;
+  if (!present) {
+    await db().query(`DELETE FROM webhook_events WHERE id = $1`, [id]);
+    return;
+  }
+  const payload = { id, type: "payment.paid", data: { checkoutId, amountCentavos: 100, currency: "PHP" } };
+  await db().query(
+    `INSERT INTO webhook_events (id, type, payload, status, error)
+     VALUES ($1, 'payment.paid', $2, 'FAILED', 'Processing failed')`,
+    [id, JSON.stringify(payload)],
+  );
+}
+
+/** Save the return of an order's open payments, as another admin would (TS-12b). */
+export async function returnUnappliedPayments(orderNumber: string, reference: string) {
+  await db().query(
+    `UPDATE unapplied_payments SET refunded_at = now(), refund_reference = $2
+     WHERE refunded_at IS NULL AND order_id = (SELECT id FROM orders WHERE order_number = $1)`,
+    [orderNumber, reference],
+  );
+}
+
 /** Pretend an order's merchant orders were shipped `hours` ago (US-27: delivered needs 24 hours). */
 export async function backdateShipped(orderNumber: string, hours: number) {
   await db().query(

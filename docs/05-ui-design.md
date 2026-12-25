@@ -188,6 +188,7 @@ Sizes: `sm` (32px), `md` (40px, default), `lg` (48px, checkout). Loading state s
 - Focus: primary 600 ring (2px)
 - Label above (`text-sm font-medium`), help text below (`text-sm` neutral 500), error below (`text-sm` danger 800) with danger 600 border
 - Money inputs show a `₱` prefix
+- Password fields (login, register) have an eye button inside the right edge (`PasswordInput`): 40px wide, `neutral-600` icon, "Show password" / "Hide password" for screen readers. Hidden by default and again on submit
 
 ### Product card
 
@@ -460,3 +461,4 @@ Checkout                                Payment result
 | 1.3     | Dec 17, 2026 | Search bar moved to its own row under the header on every screen size; the mobile search icon is removed                  | Product Owner request                                      |
 | 1.4     | Dec 17, 2026 | Search bar moved out of the header: under it on the page background, scrolls with the page                                | Product Owner request                                      |
 | 1.5     | Dec 17, 2026 | Home hero: six category photo tiles (`public/images/hero/`) instead of emoji tiles; each tile links to its category       | Product Owner request: show real products in the hero      |
+| 1.6     | Dec 25, 2026 | Eye button on password fields to show or hide the password                                                                | Product Owner request                                      |

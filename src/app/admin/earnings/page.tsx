@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CircleAlert, Wallet } from "lucide-react";
@@ -6,6 +7,7 @@ import { getSettings } from "@/lib/settings";
 import { requireAdmin } from "@/server/auth/session";
 import { FAST_DELIVERY_HOURS, formatReturnWindow, MAX_APPROVABLE_LISTED } from "@/server/domain/earnings";
 import { formatPeso } from "@/server/domain/money";
+import type { SelfReferralSignal } from "@/server/domain/referral";
 import { listApprovable, type ApprovableItem } from "@/server/services/earnings";
 import { EmptyState } from "@/components/EmptyState";
 import { ApproveAllButton, ApproveOneButton } from "./ApproveButtons";
@@ -15,12 +17,29 @@ export const metadata: Metadata = { title: "Earnings" };
 const orderHref = (orderNumber: string) => `/admin/orders/${encodeURIComponent(orderNumber)}`;
 const KIND_LABEL = { EARNING: "Merchant earning", COMMISSION: "Commission" } as const;
 
-function FastFlag() {
+const SIGNAL_LABEL: Record<SelfReferralSignal, string> = {
+  PHONE: "same phone number",
+  ADDRESS: "same address",
+  DEVICE: "same device and network",
+};
+
+function Flag({ children }: { children: ReactNode }) {
   return (
     <span className="inline-flex items-center gap-1 rounded-full bg-warning-50 px-2 py-0.5 text-xs font-medium text-warning-800">
       <CircleAlert className="size-3.5" aria-hidden />
-      Fast delivery
+      {children}
     </span>
+  );
+}
+
+function SelfReferralFlag({ signals }: { signals: SelfReferralSignal[] }) {
+  return (
+    <div className="space-y-1">
+      <Flag>Possible self-referral</Flag>
+      <p className="text-xs text-neutral-600">
+        Buyer and affiliate: {signals.map((signal) => SIGNAL_LABEL[signal]).join(", ")}
+      </p>
+    </div>
   );
 }
 
@@ -30,15 +49,16 @@ function approveLabel(item: ApprovableItem) {
 
 /**
  * Pending earnings and commissions past the return window, oldest delivery first (US-29,
- * FR-ADM-07). Fast deliveries are flagged for a closer look (US-27 security review).
+ * FR-ADM-07). Fast deliveries (US-27 security review) and commissions whose buyer looks like the
+ * affiliate (TS-12b) are flagged for a closer look.
  */
 export default async function AdminEarningsPage() {
   await requireAdmin("/admin/earnings");
   const [items, { returnWindowDays }] = await Promise.all([listApprovable(), getSettings()]);
 
   const totalCentavos = items.reduce((sum, item) => sum + item.amountCentavos, 0);
-  // Flagged fast deliveries are approved one by one, after a closer look (US-29 security review).
-  const bulk = items.filter((item) => !item.fastDelivery);
+  // Flagged items are approved one by one, after a closer look (US-29 security review).
+  const bulk = items.filter((item) => !item.fastDelivery && item.selfReferral.length === 0);
   const rows = items.map((item) => ({
     ...item,
     key: `${item.kind}-${item.id}`,
@@ -79,6 +99,8 @@ export default async function AdminEarningsPage() {
             {rows.length === MAX_APPROVABLE_LISTED && " · showing the oldest 100; approve these to see more"}
             {rows.some((r) => r.fastDelivery) &&
               ` · Fast delivery: marked delivered within ${FAST_DELIVERY_HOURS} hours of shipping, check and approve these one by one`}
+            {rows.some((r) => r.selfReferral.length > 0) &&
+              " · Possible self-referral: the buyer may be the affiliate with another account, check and approve these one by one"}
           </p>
 
           <div className="hidden overflow-hidden rounded-xl bg-white shadow-sm md:block">
@@ -114,6 +136,7 @@ export default async function AdminEarningsPage() {
                         {row.kindLabel}
                         {row.kind === "COMMISSION" && ` · ${row.storeName}`}
                       </p>
+                      {row.selfReferral.length > 0 && <SelfReferralFlag signals={row.selfReferral} />}
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap tabular-nums">
                       <Link href={orderHref(row.orderNumber)} className="text-primary-700 hover:underline">
@@ -124,7 +147,7 @@ export default async function AdminEarningsPage() {
                     <td className="px-4 py-3 text-neutral-600">
                       <div className="space-y-1">
                         <p>{row.delivered}</p>
-                        {row.fastDelivery && <FastFlag />}
+                        {row.fastDelivery && <Flag>Fast delivery</Flag>}
                       </div>
                     </td>
                     <td className="px-4 py-3 text-right font-medium text-neutral-900 tabular-nums">{row.amount}</td>
@@ -158,8 +181,9 @@ export default async function AdminEarningsPage() {
                 <p className="text-sm text-neutral-600">
                   Shipped {row.shipped} · Delivered {row.delivered}
                 </p>
+                {row.selfReferral.length > 0 && <SelfReferralFlag signals={row.selfReferral} />}
                 <div className="flex items-center justify-between gap-3">
-                  {row.fastDelivery ? <FastFlag /> : <span />}
+                  {row.fastDelivery ? <Flag>Fast delivery</Flag> : <span />}
                   <ApproveOneButton kind={row.kind} id={row.id} label={approveLabel(row)} />
                 </div>
               </li>

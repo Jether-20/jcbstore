@@ -1,6 +1,6 @@
 // Referral click rules (US-23, docs/04 4.2). Pure functions: no database, no request.
 
-/** The cookie that remembers the last valid referral code. */
+/** The cookie that remembers the last valid referral code and when it was clicked, signed. */
 export const REF_COOKIE = "jcb_ref";
 
 /** At most this many recorded clicks per visitor per Philippine day, across all affiliates (US-23). */
@@ -38,6 +38,46 @@ export function landingPath(raw: unknown): string {
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** A click time may be this far ahead of the server's clock (two servers may differ a little). */
+const CLOCK_SKEW_MS = 60 * 1000;
+
+/** Whether a click still counts for attribution (BR-04): at most `attributionDays` ago. */
+export function isWithinAttribution(clickedAt: Date, attributionDays: number, now: Date): boolean {
+  const age = now.getTime() - clickedAt.getTime();
+  return age >= -CLOCK_SKEW_MS && age <= attributionDays * DAY_MS;
+}
+
+/** One login of a user, as Better Auth stores it. */
+export type Device = { ipAddress: string | null; userAgent: string | null };
+export type SelfReferralSignal = "PHONE" | "ADDRESS" | "DEVICE";
+
+/** An address without case, punctuation and extra spaces, so small typing differences still match. */
+const addressKey = (address: string) =>
+  address
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+
+/**
+ * Signs that the buyer of a referred order is the affiliate with a second account (TS-12b). The
+ * same account is refused outright (BR-02); a second one cannot be proven, so these only flag the
+ * commission for the admin: a family member or a shared network can match too. A device matches
+ * only on both IP and browser.
+ */
+export function selfReferralSignals(
+  buyer: { phones: readonly string[]; address: string; devices: readonly Device[] },
+  affiliate: { phones: readonly string[]; addresses: readonly string[]; devices: readonly Device[] },
+): SelfReferralSignal[] {
+  const signals: SelfReferralSignal[] = [];
+  if (buyer.phones.some((phone) => affiliate.phones.includes(phone))) signals.push("PHONE");
+  const address = addressKey(buyer.address);
+  if (address && affiliate.addresses.some((a) => addressKey(a) === address)) signals.push("ADDRESS");
+  const deviceKey = (d: Device) => (d.ipAddress && d.userAgent ? JSON.stringify([d.ipAddress, d.userAgent]) : null);
+  const known = new Set(affiliate.devices.map(deviceKey));
+  if (buyer.devices.map(deviceKey).some((key) => key !== null && known.has(key))) signals.push("DEVICE");
+  return signals;
+}
 const MANILA_OFFSET_MS = 8 * 60 * 60 * 1000; // UTC+8, no daylight saving
 
 /** When the current Philippine day began (midnight in Manila), as a UTC instant. */

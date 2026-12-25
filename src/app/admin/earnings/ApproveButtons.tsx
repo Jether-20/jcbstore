@@ -50,7 +50,7 @@ export function ApproveOneButton({ kind, id, label }: { kind: "EARNING" | "COMMI
   );
 }
 
-/** US-29: approves every listed item except flagged fast deliveries at once, after a confirm. */
+/** US-29: approves every listed item except flagged ones at once, after a confirm. */
 export function ApproveAllButton({
   earningIds,
   commissionIds,
@@ -75,7 +75,7 @@ export function ApproveAllButton({
             <DialogDescription>
               {total} becomes available for payout requests. Approval cannot be undone.
               {flagged > 0 &&
-                ` ${flagged} flagged fast ${flagged === 1 ? "delivery is" : "deliveries are"} left out: approve ${flagged === 1 ? "it" : "them"} one by one.`}
+                ` ${flagged} flagged ${flagged === 1 ? "item is" : "items are"} left out: approve ${flagged === 1 ? "it" : "them"} one by one.`}
             </DialogDescription>
           </DialogHeader>
           <form action={formAction}>

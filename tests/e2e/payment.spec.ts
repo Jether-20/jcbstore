@@ -13,6 +13,7 @@ import {
   paymentState,
   productStock,
   setAffiliateCode,
+  setAffiliateGcash,
   setAffiliateStatus,
   setMerchantStatus,
   setRole,
@@ -390,7 +391,9 @@ async function approvedAffiliate(
 async function followLink(page: Page, code: string) {
   await page.goto(`/products/${PRODUCT.slug}?ref=${code.toLowerCase()}`);
   await expect(page).toHaveURL(`/products/${PRODUCT.slug}`);
-  await expect.poll(async () => (await page.context().cookies()).find((c) => c.name === "jcb_ref")?.value).toBe(code);
+  await expect
+    .poll(async () => (await page.context().cookies()).find((c) => c.name === "jcb_ref")?.value ?? "")
+    .toMatch(new RegExp(`^${code}\\.`));
 }
 
 test("a referred order earns the affiliate a pending commission", async ({ browser }) => {
@@ -584,6 +587,20 @@ test("an admin approves earnings and commissions after the return window (US-29)
     const commissionRow = table.getByRole("row").filter({ hasText: maria.code });
     await expect(commissionRow).toContainText("₱16.59");
     await expect(commissionRow).toContainText("Fast delivery");
+    await expect(commissionRow).not.toContainText("Possible self-referral");
+
+    // TS-12b: the buyer's phone is the affiliate's GCash number, so the commission alone is flagged
+    // and stays out of "Approve all", even when the delivery was not fast.
+    await setAffiliateGcash(maria.email, "09171234567");
+    await backdateDelivered(orderNumber, 8, 72);
+    await admin.page.reload();
+    await expect(commissionRow).toContainText("Possible self-referral");
+    await expect(commissionRow).toContainText("Buyer and affiliate: same phone number");
+    await expect(table.getByText("Possible self-referral", { exact: true })).toHaveCount(1);
+    await admin.page.getByRole("button", { name: "Approve all" }).click();
+    await expect(admin.page.getByRole("dialog")).toContainText(/\d+ flagged items? (is|are) left out/);
+    await admin.page.keyboard.press("Escape");
+    await expect(admin.page.getByRole("dialog")).toBeHidden();
 
     await admin.page
       .getByRole("button", { name: `Approve commission of ${maria.code} for order ${orderNumber}` })

@@ -156,16 +156,20 @@ function CheckThenRefund({ orderNumber, total, paidOut, onDone }: Props & { onDo
 
 /**
  * US-32: the admin refunds a full paid order. US-43: the dialog checks the order first; the admin
- * then returns the money in GCash and enters the reference, saved with their name.
+ * then returns the money in GCash and enters the reference, saved with their name. When the order is
+ * not `refundable` only the button is hidden: the check renews the session cookie, which refreshes the
+ * page, and a dialog already open must keep showing the reason.
  */
-export function RefundOrderButton({ orderNumber, total, paidOut }: Props) {
+export function RefundOrderButton({ orderNumber, total, paidOut, refundable }: Props & { refundable: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button size="sm" className={DANGER} onClick={() => setOpen(true)}>
-        <Undo2 aria-hidden />
-        Refund order
-      </Button>
+      {refundable && (
+        <Button size="sm" className={DANGER} onClick={() => setOpen(true)}>
+          <Undo2 aria-hidden />
+          Refund order
+        </Button>
+      )}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogHeader>

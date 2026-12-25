@@ -7,28 +7,26 @@
 
 Items one at a time, in build order (the Product Owner asked to finish the sprint in one go, starting with TS-07):
 
-| Item                                                  | Title                                                            | Pts | Security review before merge |
-| ----------------------------------------------------- | ---------------------------------------------------------------- | --- | ---------------------------- |
-| TS-07                                                 | E2E test: register, buy from two merchants, GCash test payment   | 3   | —                            |
-| TS-12a                                                | CI runs Prettier and e2e tests (Sprint 4 retro)                  | —   | —                            |
-| US-42                                                 | Admin cancels a stuck payout request (Should)                    | 2   | Yes (money)                  |
-| US-43                                                 | Refund records the admin and the GCash refund reference (Should) | 2   | Yes (money)                  |
-| US-41                                                 | Flag paid orders with no stock for refund (Should)               | 2   | Yes (money)                  |
-| US-45                                                 | Buyer confirms receipt to start the return window (Could)        | 3   | Yes (money)                  |
-| TS-12b                                                | Rest of the bug-fix buffer (TS-12 is 5 points with TS-12a)       | 5   | Yes (auth, referrals)        |
-| TS-09                                                 | Security review: auth, ownership, webhook, input validation      | 3   | —                            |
-| TS-08                                                 | E2E test: referral link, order, commission (fill the gaps)       | 3   | —                            |
-| TS-13                                                 | Demo activity seed through the real services                     | 3   | —                            |
-| US-40                                                 | Affiliate filters stats by date range (Could)                    | 2   | —                            |
-| TS-10                                                 | Lighthouse 90+ and accessibility on store pages                  | 3   | —                            |
-| TS-11                                                 | README, screenshots, demo accounts, portfolio entry              | 2   | —                            |
-| **Committed points:** 33 (22 Must, 6 Should, 5 Could) |
+| Item                                         | Title                                                            | Pts | Security review before merge |
+| -------------------------------------------- | ---------------------------------------------------------------- | --- | ---------------------------- |
+| TS-07                                        | E2E test: register, buy from two merchants, GCash test payment   | 3   | —                            |
+| TS-12a                                       | CI runs Prettier and e2e tests (Sprint 4 retro)                  | —   | —                            |
+| US-42                                        | Admin cancels a stuck payout request (Should)                    | 2   | Yes (money)                  |
+| US-43                                        | Refund records the admin and the GCash refund reference (Should) | 2   | Yes (money)                  |
+| US-41                                        | Flag paid orders with no stock for refund (Should)               | 2   | Yes (money)                  |
+| TS-12b                                       | Rest of the bug-fix buffer (TS-12 is 5 points with TS-12a)       | 5   | Yes (auth, referrals)        |
+| TS-09                                        | Security review: auth, ownership, webhook, input validation      | 3   | —                            |
+| TS-08                                        | E2E test: referral link, order, commission (fill the gaps)       | 3   | —                            |
+| TS-13                                        | Demo activity seed through the real services                     | 3   | —                            |
+| TS-10                                        | Lighthouse 90+ and accessibility on store pages                  | 3   | —                            |
+| TS-11                                        | README, screenshots, demo accounts, portfolio entry              | 2   | —                            |
+| **Committed points:** 28 (22 Must, 6 Should) |
 
-If the sprint runs late, the Could stories (US-40, US-45) move out first, then the Should stories.
+The Could stories US-40 (2 pts) and US-45 (3 pts) moved to Future on Dec 25 (Product Owner decision), to leave time for the Must items.
 
 ### Open decisions (asked of the Product Owner; each is settled before its story starts)
 
-- US-45: when the buyer never confirms receipt, the order counts as confirmed 7 days after the merchant marks it delivered (recommended); each merchant order gets its own confirmation
+- US-45 (moved to Future, still open): when the buyer never confirms receipt, the order counts as confirmed 7 days after the merchant marks it delivered (recommended); each merchant order gets its own confirmation
 - US-41: decided Dec 23: flag + record (the order is flagged; the admin returns the money in GCash and records the refund with the reference)
 - Unpaid `PENDING` orders expire after 24 hours and give the stock back (recommended)
 - TS-08: only the gaps that `payment.spec.ts` does not cover
@@ -78,6 +76,13 @@ If the sprint runs late, the Could stories (US-40, US-45) move out first, then t
 - L5, fixed: the refund dialog said to send GCash for a simulated payment; each payment is now marked simulated from its checkout id.
 - L6, fixed: double clicks on the simulated page could create many payments to return; one event id per checkout and outcome.
 - L7, fixed: the buyer sees every such payment with its own status, and "Refund in progress" beside the order status.
+
+- Done: US-41 review fixes (PR #93), production deployed. CI on `master` then failed on one e2e test, `refund.spec.ts` (US-44, return window), which had been flaky since US-43.
+
+### Dec 25
+
+- The flaky test showed a real bug, fixed on `fix/flaky-refund-e2e`: the refund dialog's check renews the session cookie, so Next.js refreshes the order page behind it. When the return window had ended, the refreshed page removed the refund button together with its open dialog, and the admin could miss the reason. Now only the button is hidden and the dialog stays open. The test waits for the refresh first, so it always covers this case.
+- US-40 and US-45 moved to Future.
 
 ## Review
 

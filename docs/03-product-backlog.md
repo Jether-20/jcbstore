@@ -511,11 +511,9 @@
 | TS-11 | README, screenshots, demo accounts, portfolio entry                                    | NFR-MAINT-05                 | M   | 2   |
 | TS-12 | Bug-fix buffer from Sprint 1–4 reviews                                                 | —                            | M   | 5   |
 | TS-13 | Demo activity seed: orders, clicks, earnings, commissions, payouts (via real services) | NFR-DATA-04                  | M   | 3   |
-| US-40 | Affiliate filters stats by date range                                                  | FR-AFF-10                    | C   | 2   |
 | US-41 | Flag paid orders with no stock for refund                                              | FR-ORD-11                    | S   | 2   |
 | US-42 | Admin cancels a stuck payout request                                                   | FR-ADM-08                    | S   | 2   |
 | US-43 | Refund records the admin and the GCash refund reference                                | FR-ADM-06                    | S   | 2   |
-| US-45 | Buyer confirms receipt to start the return window                                      | BR-11                        | C   | 3   |
 
 **US-42** (from the US-31 security review): a payout that cannot be paid (payee suspended, items changed) stays `REQUESTED`, which blocks a new request and, under the US-32 rule, refunds of its orders. The admin cancels it after a confirm: in one transaction lock the payout, release its `APPROVED` items (`payoutId = null`) and cancel the request, with an audit log line. The admin gives a reason (5–200 characters), which the payee sees on their Payouts page; the payee can then ask again.
 
@@ -525,8 +523,6 @@
 - `Order` gets `refundedById` (the admin) and `refundReference`, saved in the refund transaction; the reference is unique, so one transfer cannot settle two refunds
 - The admin order page shows who refunded the order, when, and the reference
 - Orders refunded before US-43 keep both fields empty
-
-**US-45** (from the US-44 security review, Product Owner decision Dec 22): today only the merchant (or an admin) marks an order delivered, which starts the 24-hour return window, so a merchant can close the window on goods never sent, and on an order with several merchants the first delivery closes it for the whole order. The buyer confirms receipt on their order page, and that starts the window; how a merchant's "delivered" is handled when the buyer never confirms is decided at planning.
 
 ---
 
@@ -556,6 +552,10 @@ If a sprint runs late, drop its **Should** and **Could** stories first and move 
 - Discount codes and promotions
 - Buyer–merchant chat
 - Merchant analytics charts
+- US-40 Affiliate filters stats by date range (FR-AFF-10, 2 pts; moved from Sprint 5)
+- US-45 Buyer confirms receipt to start the return window (BR-11, 3 pts; moved from Sprint 5)
+
+**US-45** (from the US-44 security review, Product Owner decision Dec 22): today only the merchant (or an admin) marks an order delivered, which starts the 24-hour return window, so a merchant can close the window on goods never sent, and on an order with several merchants the first delivery closes it for the whole order. The buyer confirms receipt on their order page, and that starts the window; how a merchant's "delivered" is handled when the buyer never confirms is decided at planning.
 
 ---
 
@@ -588,3 +588,4 @@ If a sprint runs late, drop its **Should** and **Could** stories first and move 
 | 1.21    | Dec 22, 2026 | Added US-44 24-hour return window, no refund after it (Must, 2 pts) to Sprint 4                                                                                                                          | Product Owner decision: the merchant carries a refund                                |
 | 1.22    | Dec 22, 2026 | Added US-45 buyer confirms receipt to start the return window (Could, 3 pts) to Sprint 5                                                                                                                 | US-44 security review; Product Owner decision                                        |
 | 1.23    | Dec 22, 2026 | Sprint 5 starts Dec 22 (Sprint 4 finished three days early); build order in `docs/sprints/sprint-05.md`                                                                                                  | Product Owner decision                                                               |
+| 1.24    | Dec 25, 2026 | US-40 and US-45 (Could) moved from Sprint 5 to Future                                                                                                                                                    | Product Owner decision: time for the Must items                                      |

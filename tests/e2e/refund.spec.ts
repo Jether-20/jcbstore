@@ -173,12 +173,13 @@ test("no refund once the 24-hour return window has passed; the earnings stay (US
   // so before any money is sent, and offers no reference field (US-43 security review M1).
   await backdateDelivered(orderNumber, 2, 72);
   await admin.page.getByRole("button", { name: "Refund order" }).click();
+  // The check renews the session cookie, so the page refreshes behind the dialog. Wait for that: the
+  // dialog must still be open with the reason afterwards.
+  await expect(admin.page.getByText(/^Return window ended .+\. No refund\.$/)).toBeVisible();
   await expect(
     dialog.getByRole("alert").filter({ hasText: "The return window of this order has ended." }),
   ).toBeVisible();
   await expect(dialog.getByLabel("GCash reference number")).toHaveCount(0);
-  // The page may refresh under the dialog (the session cookie can be renewed by the check), so
-  // close it with Escape rather than a button that can be re-rendered.
   await admin.page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
 

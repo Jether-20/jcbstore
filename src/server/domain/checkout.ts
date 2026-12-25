@@ -1,5 +1,8 @@
 import type { Cart, CartProduct } from "./cart";
 
+/** An order not paid this long after it was placed is cancelled (TS-12b, Product Owner decision Dec 25). */
+export const UNPAID_ORDER_HOURS = 24;
+
 // ---------------------------------------------------------------- order number (docs/04 3.3)
 
 /** Today's date in the Philippines as YYYYMMDD, for order numbers. */

@@ -28,7 +28,7 @@ The Could stories US-40 (2 pts) and US-45 (3 pts) moved to Future on Dec 25 (Pro
 
 - US-45 (moved to Future, still open): when the buyer never confirms receipt, the order counts as confirmed 7 days after the merchant marks it delivered (recommended); each merchant order gets its own confirmation
 - US-41: decided Dec 23: flag + record (the order is flagged; the admin returns the money in GCash and records the refund with the reference)
-- Unpaid `PENDING` orders expire after 24 hours and give the stock back (recommended)
+- Unpaid `PENDING` orders expire after 24 hours: decided Dec 25 (they hold no stock, so none is given back)
 - TS-08: only the gaps that `payment.spec.ts` does not cover
 
 ### Carried over from Sprint 4
@@ -86,8 +86,10 @@ The Could stories US-40 (2 pts) and US-45 (3 pts) moved to Future on Dec 25 (Pro
 - Done: the refund dialog fix (PR #94), production deployed.
 - TS-12b is split in two branches. Done: part 1 (PR #95), production deployed (system design v1.47, no migration): signed `jcb_ref` cookie with the click time, "Possible self-referral" flag on commissions, `frame-ancestors`. `landingPath` needs nothing: no page shows it.
 - TS-12b part 1 security review (before merge): no Critical or High. M1 (logging out deletes the login row, so the device match can miss a second account in the same browser) documented as a known limit, fix in Future. Fixed: L1 (only paid orders of the affiliate are compared), L2 (device comparison bounded and linear), L3 in part (the buyer's own profile numbers are compared too; old payout numbers are not).
-- Eye button on the password fields of the login and register pages, on `feat/password-eye-icon` (Product Owner request; UI design v1.6).
-- TS-12b part 2, next: list of `FAILED` paid events with no payment to return (US-41 L3), the "Record refund" dialog that can close when the page refreshes, `error.tsx`, webhook rate limit, unpaid `PENDING` orders.
+- Done: eye button on the password fields of the login and register pages (PR #96) (Product Owner request; UI design v1.6).
+- In progress: TS-12b part 2 on `feat/ts-12b-payments-orders` (system design v1.48, no migration): unpaid orders cancelled after 24 hours by an hourly Vercel Schedule, "Payments to check" list for the admin (US-41 L3), the "Record refund" dialog stays open when the page refreshes, `error.tsx` and `global-error.tsx`, webhook rate limit.
+- TS-12b part 2 security review (before merge): no Critical, High or Medium. Fixed: L2 (signed requests never count for the rate limit), L3 (expiry waits longer than a slow payment), L4 (an order whose paid event failed is not cancelled), L5 (oldest failed payments first). L6 (indexes) left until the tables grow. L7: check after the deploy that the expiry job has no public URL.
+- Watch out: `npm install` on Windows removed the Linux packages from `package-lock.json` (npm bug 4828), which would break CI. Check the lockfile diff after adding a package.
 
 ## Review
 

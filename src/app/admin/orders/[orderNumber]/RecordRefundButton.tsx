@@ -79,18 +79,23 @@ export function RecordRefundButton({
   paymentId,
   amount,
   simulated,
+  refundable,
 }: {
   paymentId: string;
   amount: string;
   simulated: boolean;
+  /** False once returned: hides the button only, so a dialog already open keeps showing the reason. */
+  refundable: boolean;
 }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button size="sm" onClick={() => setOpen(true)} aria-label={`Record refund of ${amount}`}>
-        <ReceiptText aria-hidden />
-        Record refund
-      </Button>
+      {refundable && (
+        <Button size="sm" onClick={() => setOpen(true)} aria-label={`Record refund of ${amount}`}>
+          <ReceiptText aria-hidden />
+          Record refund
+        </Button>
+      )}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogHeader>

@@ -90,13 +90,14 @@ export default async function AdminOrderPage(props: PageProps<"/admin/orders/[or
               {windowEnd ? `Return window ended ${formatDateTime(windowEnd)}.` : "Return window ended."} No refund.
             </p>
           )}
-          {order.status === "PAID" && !windowClosed && (
-            <RefundOrderButton
-              orderNumber={order.orderNumber}
-              total={formatPeso(order.totalCentavos)}
-              paidOut={paidOut}
-            />
-          )}
+          {/* Always rendered: the dialog's check can refresh this page, and an open dialog must stay to
+              show why the order cannot be refunded. */}
+          <RefundOrderButton
+            orderNumber={order.orderNumber}
+            total={formatPeso(order.totalCentavos)}
+            paidOut={paidOut}
+            refundable={order.status === "PAID" && !windowClosed}
+          />
         </div>
       </div>
 

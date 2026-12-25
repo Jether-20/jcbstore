@@ -33,6 +33,14 @@ async function fillLogin(page: Page, email: string) {
   await page.getByRole("button", { name: "Log in", exact: true }).click();
 }
 
+test("no other site can show the pages in a frame (TS-12b)", async ({ request }) => {
+  for (const path of ["/", "/login", "/api/search/suggest?q=mug"]) {
+    const headers = (await request.get(path)).headers();
+    expect(headers["content-security-policy"]).toBe("frame-ancestors 'self'");
+    expect(headers["x-frame-options"]).toBe("SAMEORIGIN");
+  }
+});
+
 test.describe("guests", () => {
   for (const path of ["/account", "/account/become-affiliate", "/merchant", "/affiliate/dashboard", "/admin"]) {
     test(`${path} sends a guest to login`, async ({ page }) => {

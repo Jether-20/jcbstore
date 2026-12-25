@@ -79,8 +79,8 @@ async function referredPaidOrder(browser: Browser, product: Product): Promise<st
   await page.goto(`/products/${product.slug}?ref=${affiliate.code.toLowerCase()}`);
   await expect(page).toHaveURL(`/products/${product.slug}`);
   await expect
-    .poll(async () => (await page.context().cookies()).find((c) => c.name === "jcb_ref")?.value)
-    .toBe(affiliate.code);
+    .poll(async () => (await page.context().cookies()).find((c) => c.name === "jcb_ref")?.value ?? "")
+    .toMatch(new RegExp(`^${affiliate.code}\\.`));
   await page.getByRole("button", { name: "Add to cart" }).click();
   await expect(page.getByText(/Added to cart/)).toBeVisible();
   await page.goto("/checkout");

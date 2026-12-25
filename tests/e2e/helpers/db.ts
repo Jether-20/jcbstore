@@ -54,6 +54,14 @@ export async function setAffiliateStatus(email: string, status: ProfileStatus) {
   );
 }
 
+/** Set an affiliate's GCash number, e.g. to the buyer's phone so the commission is flagged (TS-12b). */
+export async function setAffiliateGcash(email: string, gcashNumber: string) {
+  await db().query(`UPDATE affiliate_profiles SET gcash_number = $2 WHERE user_id = $1`, [
+    await userId(email),
+    gcashNumber,
+  ]);
+}
+
 /** Remove categories an e2e test created (by slug prefix). Only categories without products can go. */
 export async function deleteCategories(slugPrefix: string) {
   await db().query(

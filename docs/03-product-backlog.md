@@ -553,6 +553,7 @@ If a sprint runs late, drop its **Should** and **Could** stories first and move 
 - Buyer–merchant chat
 - Merchant analytics charts
 - US-40 Affiliate filters stats by date range (FR-AFF-10, 2 pts; moved from Sprint 5)
+- Keep a history of login devices (keyed hash of IP and browser, about 90 days) so the self-referral flag still works after a logout (TS-12b security review M1; needs a migration)
 - US-45 Buyer confirms receipt to start the return window (BR-11, 3 pts; moved from Sprint 5)
 
 **US-45** (from the US-44 security review, Product Owner decision Dec 22): today only the merchant (or an admin) marks an order delivered, which starts the 24-hour return window, so a merchant can close the window on goods never sent, and on an order with several merchants the first delivery closes it for the whole order. The buyer confirms receipt on their order page, and that starts the window; how a merchant's "delivered" is handled when the buyer never confirms is decided at planning.

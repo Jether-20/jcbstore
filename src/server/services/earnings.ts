@@ -3,6 +3,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
 import { isFastDelivery, MAX_APPROVABLE_LISTED, returnWindowCutoff } from "@/server/domain/earnings";
+import { selfReferralSignals, type SelfReferralSignal } from "@/server/domain/referral";
 
 /**
  * An earning or commission the admin may approve (US-29, docs/04 Approval): still PENDING, its
@@ -29,6 +30,88 @@ const merchantOrderSelect = {
   order: { select: { orderNumber: true } },
 } satisfies Prisma.MerchantOrderSelect;
 
+/** A user's newest logins; capped, so an account with very many cannot slow the page down. */
+const deviceSelect = {
+  orderBy: { createdAt: "desc" },
+  take: 100,
+  select: { ipAddress: true, userAgent: true },
+} satisfies Prisma.User$sessionsArgs;
+
+/** The affiliate's own paid orders compared with the referred one, newest first. */
+const OWN_ORDERS_COMPARED = 50;
+
+/** What selfReferralSignals compares. Read on the server only: the page gets just the signals. */
+const commissionSelect = {
+  id: true,
+  amountCentavos: true,
+  affiliate: {
+    select: {
+      code: true,
+      gcashNumber: true,
+      user: {
+        select: {
+          merchantProfile: { select: { contactNumber: true, gcashNumber: true } },
+          orders: {
+            // Paid only: unpaid orders are free to make and could push the real ones off the list.
+            where: { paidAt: { not: null } },
+            orderBy: { createdAt: "desc" },
+            take: OWN_ORDERS_COMPARED,
+            select: { shippingPhone: true, shippingAddress: true },
+          },
+          sessions: deviceSelect,
+        },
+      },
+    },
+  },
+  merchantOrder: {
+    select: {
+      ...merchantOrderSelect,
+      order: {
+        select: {
+          orderNumber: true,
+          shippingPhone: true,
+          shippingAddress: true,
+          customer: {
+            select: {
+              merchantProfile: { select: { contactNumber: true, gcashNumber: true } },
+              affiliateProfile: { select: { gcashNumber: true } },
+              sessions: deviceSelect,
+            },
+          },
+        },
+      },
+    },
+  },
+} satisfies Prisma.CommissionSelect;
+
+function commissionSignals({
+  affiliate,
+  merchantOrder: { order },
+}: Prisma.CommissionGetPayload<{ select: typeof commissionSelect }>): SelfReferralSignal[] {
+  const { merchantProfile, orders, sessions } = affiliate.user;
+  const buyer = order.customer;
+  return selfReferralSignals(
+    {
+      phones: [
+        order.shippingPhone,
+        ...(buyer.merchantProfile ? [buyer.merchantProfile.contactNumber, buyer.merchantProfile.gcashNumber] : []),
+        ...(buyer.affiliateProfile ? [buyer.affiliateProfile.gcashNumber] : []),
+      ],
+      address: order.shippingAddress,
+      devices: buyer.sessions,
+    },
+    {
+      phones: [
+        affiliate.gcashNumber,
+        ...(merchantProfile ? [merchantProfile.contactNumber, merchantProfile.gcashNumber] : []),
+        ...orders.map((o) => o.shippingPhone),
+      ],
+      addresses: orders.map((o) => o.shippingAddress),
+      devices: sessions,
+    },
+  );
+}
+
 export type ApprovableItem = {
   kind: "EARNING" | "COMMISSION";
   id: string;
@@ -40,6 +123,8 @@ export type ApprovableItem = {
   shippedAt: Date | null;
   deliveredAt: Date;
   fastDelivery: boolean;
+  /** Commissions only: signs that the buyer is the affiliate with a second account (TS-12b). */
+  selfReferral: SelfReferralSignal[];
 };
 
 /**
@@ -61,12 +146,7 @@ export async function listApprovable(now = new Date()): Promise<ApprovableItem[]
       where: approvableCommission(cutoff),
       orderBy: [...orderBy],
       take: MAX_APPROVABLE_LISTED,
-      select: {
-        id: true,
-        amountCentavos: true,
-        affiliate: { select: { code: true } },
-        merchantOrder: { select: merchantOrderSelect },
-      },
+      select: commissionSelect,
     }),
   ]);
 
@@ -74,6 +154,7 @@ export async function listApprovable(now = new Date()): Promise<ApprovableItem[]
     kind: ApprovableItem["kind"],
     payee: string,
     item: { id: string; amountCentavos: number; merchantOrder: (typeof earnings)[number]["merchantOrder"] },
+    selfReferral: SelfReferralSignal[] = [],
   ): ApprovableItem => {
     const { shippedAt, deliveredAt } = item.merchantOrder;
     return {
@@ -87,12 +168,13 @@ export async function listApprovable(now = new Date()): Promise<ApprovableItem[]
       // Never null here: the where clause requires a delivery date.
       deliveredAt: deliveredAt as Date,
       fastDelivery: isFastDelivery(shippedAt, deliveredAt),
+      selfReferral,
     };
   };
 
   return [
     ...earnings.map((e) => row("EARNING", e.merchantOrder.merchant.storeName, e)),
-    ...commissions.map((c) => row("COMMISSION", c.affiliate.code ?? "Affiliate", c)),
+    ...commissions.map((c) => row("COMMISSION", c.affiliate.code ?? "Affiliate", c, commissionSignals(c))),
   ]
     .sort((a, b) => a.deliveredAt.getTime() - b.deliveredAt.getTime() || a.id.localeCompare(b.id))
     .slice(0, MAX_APPROVABLE_LISTED);

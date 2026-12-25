@@ -83,6 +83,10 @@ The Could stories US-40 (2 pts) and US-45 (3 pts) moved to Future on Dec 25 (Pro
 
 - The flaky test showed a real bug, fixed on `fix/flaky-refund-e2e`: the refund dialog's check renews the session cookie, so Next.js refreshes the order page behind it. When the return window had ended, the refreshed page removed the refund button together with its open dialog, and the admin could miss the reason. Now only the button is hidden and the dialog stays open. The test waits for the refresh first, so it always covers this case.
 - US-40 and US-45 moved to Future.
+- Done: the refund dialog fix (PR #94), production deployed.
+- TS-12b is split in two branches. In progress: part 1 on `feat/ts-12b-referral-security` (system design v1.47, no migration): signed `jcb_ref` cookie with the click time, "Possible self-referral" flag on commissions, `frame-ancestors`. `landingPath` needs nothing: no page shows it.
+- TS-12b part 1 security review (before merge): no Critical or High. M1 (logging out deletes the login row, so the device match can miss a second account in the same browser) documented as a known limit, fix in Future. Fixed: L1 (only paid orders of the affiliate are compared), L2 (device comparison bounded and linear), L3 in part (the buyer's own profile numbers are compared too; old payout numbers are not).
+- TS-12b part 2, next: list of `FAILED` paid events with no payment to return (US-41 L3), the "Record refund" dialog that can close when the page refreshes, `error.tsx`, webhook rate limit, unpaid `PENDING` orders.
 
 ## Review
 

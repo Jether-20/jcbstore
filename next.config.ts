@@ -1,6 +1,19 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // No other site may show these pages in a frame (TS-12b): clickjacking, and referral cookies set
+  // from hidden frames. X-Frame-Options is for browsers without frame-ancestors.
+  async headers() {
+    return [
+      {
+        source: "/(.*)",
+        headers: [
+          { key: "Content-Security-Policy", value: "frame-ancestors 'self'" },
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+        ],
+      },
+    ];
+  },
   images: {
     // Product images (US-08) and profile pictures (US-03b): seeded files in /public, local uploads
     // in development, and our Vercel Blob store. Nothing else is optimized.

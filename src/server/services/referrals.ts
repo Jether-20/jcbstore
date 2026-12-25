@@ -1,7 +1,14 @@
 import "server-only";
-import { createHmac } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { prisma } from "@/lib/db";
-import { MAX_CLICKS_PER_IP_DAY, parseRefCode, philippineDayStart, shouldRecordClick } from "@/server/domain/referral";
+import { getSettings } from "@/lib/settings";
+import {
+  MAX_CLICKS_PER_IP_DAY,
+  isWithinAttribution,
+  parseRefCode,
+  philippineDayStart,
+  shouldRecordClick,
+} from "@/server/domain/referral";
 
 /** REFERRAL_HASH_SALT, at least 32 characters: a short salt would let stored hashes be reversed. */
 function salt(): string {
@@ -23,6 +30,25 @@ export function visitorHash(ip: string | null, userAgent: string | null): string
 /** The IP alone, hashed the same way (null when unknown), for the per-IP cap. */
 export function ipHash(ip: string | null): string | null {
   return ip ? createHmac("sha256", salt()).update(`ip:${ip}`).digest("hex") : null;
+}
+
+// The "ref-cookie:" prefix keeps these signatures apart from the visitor and IP hashes.
+const refSignature = (payload: string) => createHmac("sha256", salt()).update(`ref-cookie:${payload}`).digest();
+
+/** The jcb_ref cookie value (TS-12b): `CODE.<click time, unix seconds>.<HMAC-SHA256 hex>`. */
+export function signRefCookie(code: string, clickedAt: Date): string {
+  const payload = `${code}.${Math.floor(clickedAt.getTime() / 1000)}`;
+  return `${payload}.${refSignature(payload).toString("hex")}`;
+}
+
+/** The code and click time of a cookie this server signed, or null for anything else. */
+export function readRefCookie(value: string | undefined): { code: string; clickedAt: Date } | null {
+  const match = /^([A-Z0-9]{3,14})\.(\d{1,11})\.([0-9a-f]{64})$/.exec(value ?? "");
+  if (!match) return null;
+  const [, rawCode, seconds, signature] = match;
+  if (!timingSafeEqual(Buffer.from(signature, "hex"), refSignature(`${rawCode}.${seconds}`))) return null;
+  const code = parseRefCode(rawCode);
+  return code ? { code, clickedAt: new Date(Number(seconds) * 1000) } : null;
 }
 
 export type ClickResult =
@@ -91,14 +117,21 @@ export async function recordReferralClick(input: {
 }
 
 /**
- * The affiliate a checkout is referred by (US-24, docs/04 4.2): the jcb_ref cookie's code, if it is
- * an approved affiliate's and not the buyer's own. Checked again at payment (BR-10).
+ * The affiliate a checkout is referred by (US-24, docs/04 4.2): the jcb_ref cookie's code, if the
+ * cookie is signed by this server, was clicked within the current `attributionDays` (BR-04), and the
+ * code is an approved affiliate's and not the buyer's own. Checked again at payment (BR-10).
  */
-export async function referringAffiliateId(rawCode: string | undefined, buyerId: string): Promise<string | null> {
-  const code = parseRefCode(rawCode);
-  if (!code) return null;
+export async function referringAffiliateId(
+  cookie: string | undefined,
+  buyerId: string,
+  now = new Date(),
+): Promise<string | null> {
+  const click = readRefCookie(cookie);
+  if (!click) return null;
+  const { attributionDays } = await getSettings();
+  if (!isWithinAttribution(click.clickedAt, attributionDays, now)) return null;
   const affiliate = await prisma.affiliateProfile.findFirst({
-    where: { code, status: "APPROVED" },
+    where: { code: click.code, status: "APPROVED" },
     select: { id: true, userId: true },
   });
   return affiliate && affiliate.userId !== buyerId ? affiliate.id : null;

@@ -2,9 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   MAX_CLICKS_PER_IP_DAY,
   MAX_CLICKS_PER_VISITOR_DAY,
+  isWithinAttribution,
   landingPath,
   parseRefCode,
   philippineDayStart,
+  selfReferralSignals,
   shouldRecordClick,
 } from "@/server/domain/referral";
 
@@ -16,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   count: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/settings", () => ({ getSettings: async () => ({ attributionDays: 30 }) }));
 vi.mock("@/lib/db", () => {
   const tx = {
     $queryRaw: mocks.queryRaw,
@@ -28,7 +31,8 @@ vi.mock("@/lib/db", () => {
     },
   };
 });
-const { ipHash, recordReferralClick, referringAffiliateId, visitorHash } = await import("@/server/services/referrals");
+const { ipHash, readRefCookie, recordReferralClick, referringAffiliateId, signRefCookie, visitorHash } =
+  await import("@/server/services/referrals");
 
 describe("parseRefCode (US-23)", () => {
   it("accepts a code and uppercases it", () => {
@@ -227,23 +231,102 @@ describe("shouldRecordClick (US-26)", () => {
   });
 });
 
+describe("jcb_ref cookie (TS-12b)", () => {
+  const clickedAt = new Date("2026-12-18T05:00:00Z");
+  beforeEach(() => vi.stubEnv("REFERRAL_HASH_SALT", "s".repeat(64)));
+
+  it("gives back the code and click time it signed", () => {
+    const value = signRefCookie("MARIA01", clickedAt);
+    expect(value).toMatch(/^MARIA01\.1797570000\.[0-9a-f]{64}$/);
+    expect(readRefCookie(value)).toEqual({ code: "MARIA01", clickedAt });
+  });
+
+  it("refuses a changed code, time or signature, an unsigned code, and another secret", () => {
+    const value = signRefCookie("MARIA01", clickedAt);
+    const [code, time, signature] = value.split(".");
+    for (const bad of [
+      undefined,
+      "",
+      "MARIA01",
+      `PEDRO01.${time}.${signature}`,
+      `${code}.${Number(time) + 1}.${signature}`,
+      `${code}.${time}.${"0".repeat(64)}`,
+      `${code}.${time}.${signature.slice(0, 62)}`,
+      `${value}.x`,
+    ]) {
+      expect(readRefCookie(bad)).toBeNull();
+    }
+    vi.stubEnv("REFERRAL_HASH_SALT", "t".repeat(64));
+    expect(readRefCookie(value)).toBeNull();
+  });
+
+  it("counts a click up to the attribution window, and never one from the future", () => {
+    const after = (ms: number) => new Date(clickedAt.getTime() + ms);
+    const window = 30 * 24 * 60 * 60 * 1000;
+    expect(isWithinAttribution(clickedAt, 30, after(0))).toBe(true);
+    expect(isWithinAttribution(clickedAt, 30, after(window))).toBe(true);
+    expect(isWithinAttribution(clickedAt, 30, after(window + 1))).toBe(false);
+    expect(isWithinAttribution(clickedAt, 7, after(8 * 24 * 60 * 60 * 1000))).toBe(false);
+    expect(isWithinAttribution(clickedAt, 30, after(-30_000))).toBe(true);
+    expect(isWithinAttribution(clickedAt, 30, after(-120_000))).toBe(false);
+  });
+});
+
+describe("selfReferralSignals (TS-12b)", () => {
+  const device = { ipAddress: "203.0.113.5", userAgent: "Firefox" };
+  const buyer = { phones: ["09171234567"], address: "123 Rizal St., Lahug,  Cebu City", devices: [device] };
+  const other = { phones: ["09170000000"], addresses: ["9 Mabini St., Cebu City"], devices: [] };
+
+  it("gives nothing for unrelated people", () => {
+    expect(selfReferralSignals(buyer, other)).toEqual([]);
+    expect(selfReferralSignals({ ...buyer, address: " . " }, { ...other, addresses: ["-"] })).toEqual([]);
+  });
+
+  it("matches phone, address (ignoring case and punctuation) and device", () => {
+    expect(selfReferralSignals(buyer, { ...other, phones: ["09170000000", "09171234567"] })).toEqual(["PHONE"]);
+    expect(selfReferralSignals(buyer, { ...other, addresses: ["123 RIZAL ST LAHUG CEBU CITY"] })).toEqual(["ADDRESS"]);
+    expect(selfReferralSignals(buyer, { ...other, devices: [device] })).toEqual(["DEVICE"]);
+  });
+
+  it("needs both the IP and the browser for a device", () => {
+    for (const near of [
+      { ...device, userAgent: "Chrome" },
+      { ...device, ipAddress: "203.0.113.6" },
+    ]) {
+      expect(selfReferralSignals(buyer, { ...other, devices: [near] })).toEqual([]);
+    }
+    const unknown = { ipAddress: null, userAgent: "Firefox" };
+    expect(selfReferralSignals({ ...buyer, devices: [unknown] }, { ...other, devices: [unknown] })).toEqual([]);
+  });
+});
+
 describe("referringAffiliateId (US-24)", () => {
+  const now = new Date("2026-12-18T05:00:00Z");
+  const cookie = (code: string, daysAgo = 0) => signRefCookie(code, new Date(now.getTime() - daysAgo * 86_400_000));
+  beforeEach(() => vi.stubEnv("REFERRAL_HASH_SALT", "s".repeat(64)));
+
+  it("gives nobody once the click is older than the attribution window (TS-12b)", async () => {
+    mocks.findFirst.mockResolvedValue({ id: "aff-1", userId: "maria" });
+    expect(await referringAffiliateId(cookie("MARIA01", 30), "juan", now)).toBe("aff-1");
+    expect(await referringAffiliateId(cookie("MARIA01", 31), "juan", now)).toBeNull();
+  });
+
   it("gives the approved affiliate of the cookie's code", async () => {
     mocks.findFirst.mockResolvedValue({ id: "aff-1", userId: "maria" });
-    expect(await referringAffiliateId("maria01", "juan")).toBe("aff-1");
+    expect(await referringAffiliateId(cookie("MARIA01"), "juan", now)).toBe("aff-1");
     expect(mocks.findFirst).toHaveBeenLastCalledWith(
       expect.objectContaining({ where: { code: "MARIA01", status: "APPROVED" } }),
     );
   });
 
-  it("gives null without a cookie, for a bad or unknown code, and for the buyer's own code", async () => {
+  it("gives null without a cookie, for an unsigned or unknown code, and for the buyer's own code", async () => {
     mocks.findFirst.mockClear();
-    expect(await referringAffiliateId(undefined, "juan")).toBeNull();
-    expect(await referringAffiliateId("not a code", "juan")).toBeNull();
+    expect(await referringAffiliateId(undefined, "juan", now)).toBeNull();
+    expect(await referringAffiliateId("MARIA01", "juan", now)).toBeNull();
     expect(mocks.findFirst).not.toHaveBeenCalled();
     mocks.findFirst.mockResolvedValue(null);
-    expect(await referringAffiliateId("NOPE01", "juan")).toBeNull();
+    expect(await referringAffiliateId(cookie("NOPE01"), "juan", now)).toBeNull();
     mocks.findFirst.mockResolvedValue({ id: "aff-1", userId: "maria" });
-    expect(await referringAffiliateId("MARIA01", "maria")).toBeNull();
+    expect(await referringAffiliateId(cookie("MARIA01"), "maria", now)).toBeNull();
   });
 });

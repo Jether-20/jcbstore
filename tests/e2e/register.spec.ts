@@ -23,6 +23,21 @@ test("form has only email, password and confirm password", async ({ page }) => {
   await expect(page.getByLabel("Confirm password")).toBeVisible();
 });
 
+test("the eye button shows and hides each password on its own", async ({ page }) => {
+  await page.goto("/register");
+  const password = page.getByLabel("Password", { exact: true });
+  const confirm = page.getByLabel("Confirm password");
+  await password.fill("secret123");
+  await page.getByRole("button", { name: "Show password", exact: true }).click();
+  await expect(password).toHaveAttribute("type", "text");
+  await expect(password).toHaveValue("secret123");
+  await expect(confirm).toHaveAttribute("type", "password");
+  await page.getByRole("button", { name: "Hide password", exact: true }).click();
+  await expect(password).toHaveAttribute("type", "password");
+  await page.getByRole("button", { name: "Show password confirmation" }).click();
+  await expect(confirm).toHaveAttribute("type", "text");
+});
+
 test("registers, names the user from the email and logs them in", async ({ page }) => {
   await fillRegister(page, unique("john.doe"), "secret123");
 

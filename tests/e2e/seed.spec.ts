@@ -18,7 +18,7 @@ async function login(page: Page, email: string) {
   await page.goto("/login");
   await expect(page.getByRole("button", { name: "Log in", exact: true })).toBeEnabled();
   await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Log in", exact: true }).click();
   await expect(page).toHaveURL("/");
 }

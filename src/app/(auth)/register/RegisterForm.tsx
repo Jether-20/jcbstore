@@ -7,18 +7,23 @@ import type { RegisterField } from "@/lib/validation/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PasswordInput } from "@/components/PasswordInput";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
-const FIELDS: { name: RegisterField; label: string; type: string; autoComplete: string; help?: string }[] = [
-  { name: "email", label: "Email", type: "email", autoComplete: "email" },
+const FIELDS: { name: RegisterField; label: string; autoComplete: string; help?: string; toggleLabel?: string }[] = [
+  { name: "email", label: "Email", autoComplete: "email" },
   {
     name: "password",
     label: "Password",
-    type: "password",
     autoComplete: "new-password",
     help: "At least 8 characters.",
   },
-  { name: "confirmPassword", label: "Confirm password", type: "password", autoComplete: "new-password" },
+  {
+    name: "confirmPassword",
+    label: "Confirm password",
+    autoComplete: "new-password",
+    toggleLabel: "password confirmation",
+  },
 ];
 
 export function RegisterForm({ next }: { next: string }) {
@@ -32,22 +37,24 @@ export function RegisterForm({ next }: { next: string }) {
         const helpId = `${field.name}-help`;
         const errorId = `${field.name}-error`;
         const describedBy = error ? errorId : field.help ? helpId : undefined;
+        const inputProps = {
+          id: field.name,
+          name: field.name,
+          autoComplete: field.autoComplete,
+          required: true,
+          "aria-invalid": error ? true : undefined,
+          "aria-describedby": describedBy,
+          className: "h-10 rounded-md",
+        };
         return (
           <div key={field.name} className="space-y-2">
             <Label htmlFor={field.name}>{field.label}</Label>
-            <Input
-              id={field.name}
-              name={field.name}
-              type={field.type}
-              autoComplete={field.autoComplete}
-              required
+            {field.name === "email" ? (
               // Keep the typed email after an error; React resets uncontrolled forms after an action.
-              defaultValue={field.name === "email" ? state?.email : undefined}
-              key={field.name === "email" ? `email-${state?.email ?? ""}` : field.name}
-              aria-invalid={error ? true : undefined}
-              aria-describedby={describedBy}
-              className="h-10 rounded-md"
-            />
+              <Input key={`email-${state?.email ?? ""}`} type="email" defaultValue={state?.email} {...inputProps} />
+            ) : (
+              <PasswordInput toggleLabel={field.toggleLabel} {...inputProps} />
+            )}
             {field.help && !error && (
               <p id={helpId} className="text-sm text-muted-foreground">
                 {field.help}

@@ -66,8 +66,10 @@ jobs:
       - run: npm run db:seed
       - run: npx playwright test
       - uses: actions/upload-artifact@v5
-        if: failure()
+        # Also when the run passes: a flaky test leaves the trace of its failed attempt.
+        if: ${{ !cancelled() }}
         with:
           name: playwright-results
           path: test-results/
+          if-no-files-found: ignore
           retention-days: 7

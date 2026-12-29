@@ -13,7 +13,8 @@ export default defineConfig({
   expect: { timeout: 15_000 },
   use: {
     baseURL,
-    trace: "on-first-retry",
+    // Of the attempt that failed: a flaky test passes on retry, so the retry's trace shows nothing.
+    trace: "retain-on-first-failure",
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {

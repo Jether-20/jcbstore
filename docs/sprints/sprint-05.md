@@ -87,9 +87,19 @@ The Could stories US-40 (2 pts) and US-45 (3 pts) moved to Future on Dec 25 (Pro
 - TS-12b is split in two branches. Done: part 1 (PR #95), production deployed (system design v1.47, no migration): signed `jcb_ref` cookie with the click time, "Possible self-referral" flag on commissions, `frame-ancestors`. `landingPath` needs nothing: no page shows it.
 - TS-12b part 1 security review (before merge): no Critical or High. M1 (logging out deletes the login row, so the device match can miss a second account in the same browser) documented as a known limit, fix in Future. Fixed: L1 (only paid orders of the affiliate are compared), L2 (device comparison bounded and linear), L3 in part (the buyer's own profile numbers are compared too; old payout numbers are not).
 - Done: eye button on the password fields of the login and register pages (PR #96) (Product Owner request; UI design v1.6).
-- In progress: TS-12b part 2 on `feat/ts-12b-payments-orders` (system design v1.48, no migration): unpaid orders cancelled after 24 hours by an hourly Vercel Schedule, "Payments to check" list for the admin (US-41 L3), the "Record refund" dialog stays open when the page refreshes, `error.tsx` and `global-error.tsx`, webhook rate limit.
+- Done: TS-12b part 2 (PR #97), production deployed, on `feat/ts-12b-payments-orders` (system design v1.48, no migration): unpaid orders cancelled after 24 hours by an hourly Vercel Schedule, "Payments to check" list for the admin (US-41 L3), the "Record refund" dialog stays open when the page refreshes, `error.tsx` and `global-error.tsx`, webhook rate limit.
 - TS-12b part 2 security review (before merge): no Critical, High or Medium. Fixed: L2 (signed requests never count for the rate limit), L3 (expiry waits longer than a slow payment), L4 (an order whose paid event failed is not cancelled), L5 (oldest failed payments first). L6 (indexes) left until the tables grow. L7: check after the deploy that the expiry job has no public URL.
 - Watch out: `npm install` on Windows removed the Linux packages from `package-lock.json` (npm bug 4828), which would break CI. Check the lockfile diff after adding a package.
+
+### Dec 29
+
+- Flaky e2e tests (`fix/flaky-e2e-forms`): the CI run for PR #97 passed, but five tests passed only on retry. Four causes found, three of them the same kind: the test used the page before React had hydrated it.
+  - `admin-products`: the click on "Activate" was lost, so the dialog never opened. The test now waits for the button (`tests/e2e/helpers/hydration.ts`).
+  - `store-profile`: React resets a `<textarea>` when it hydrates, so the typed text was lost or joined to the old text. The test now waits for the field. A customer or merchant who types very early on a slow connection can see this too; not fixed in the app.
+  - `login`: the first HTML has the plain `/login` link until the one with `next` replaces it. The test now waits for that link.
+  - `merchant-products`: products made in the UI were not cleaned up, so their category stayed, and creating it again in the same worker failed. The cleanup now also deletes by category.
+  - `admin-categories` (rename): not reproduced, cause still unknown. The test now checks the typed name before saving.
+- CI now keeps the trace of a failed first attempt, also when the retry passes, so the next flaky test can be explained.
 
 ## Review
 

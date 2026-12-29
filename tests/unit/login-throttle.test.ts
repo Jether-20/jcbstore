@@ -5,7 +5,9 @@ import {
   minutesUntil,
   recordFailure,
   refundAttempt,
+  REGISTER_RULE,
   reserveAttempt,
+  reserveRegistration,
   type ThrottleState,
 } from "@/server/domain/login-throttle";
 
@@ -87,5 +89,36 @@ describe("login throttle (US-02)", () => {
     expect(minutesUntil(at(14 * MIN + 1), t0)).toBe(15);
     expect(minutesUntil(at(10), t0)).toBe(1);
     expect(minutesUntil(t0, t0)).toBe(1);
+  });
+});
+
+describe("sign-up limit (TS-09)", () => {
+  /** Create `n` accounts at `now`, all allowed, and return the counter. */
+  const create = (n: number, now: Date, state: ThrottleState | null = null) => {
+    for (let i = 0; i < n; i++) {
+      const r = reserveRegistration(state, now);
+      if (!r.allowed) throw new Error("expected the account to be allowed");
+      state = r.state;
+    }
+    return state as ThrottleState;
+  };
+
+  it("allows 5 accounts per hour", () => {
+    expect(REGISTER_RULE).toEqual({ max: 5, windowMs: 60 * MIN });
+  });
+
+  it("refuses the sixth until the hour of the first one is over, and a refusal changes nothing", () => {
+    const full = create(5, t0);
+    expect(reserveRegistration(full, at(20 * MIN))).toEqual({ allowed: false, state: full, retryAt: at(60 * MIN) });
+    expect(reserveRegistration(full, at(60 * MIN - 1)).allowed).toBe(false);
+  });
+
+  it("starts a new count after the hour", () => {
+    const r = reserveRegistration(create(5, t0), at(60 * MIN));
+    expect(r).toEqual({ allowed: true, state: { attempts: 1, windowStart: at(60 * MIN), lockedUntil: null } });
+  });
+
+  it("gives a place back when no account was created", () => {
+    expect(reserveRegistration(refundAttempt(create(5, t0)), at(MIN)).allowed).toBe(true);
   });
 });

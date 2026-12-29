@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Do not tell visitors what the site runs on (TS-09).
+  poweredByHeader: false,
   // No other site may show these pages in a frame (TS-12b): clickjacking, and referral cookies set
   // from hidden frames. X-Frame-Options is for browsers without frame-ancestors.
   async headers() {
@@ -10,6 +12,10 @@ const nextConfig: NextConfig = {
         headers: [
           { key: "Content-Security-Policy", value: "frame-ancestors 'self'" },
           { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          // TS-09: browsers never guess a file's type, and other sites see only our domain, not the
+          // page (order numbers are in URLs).
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
         ],
       },
     ];

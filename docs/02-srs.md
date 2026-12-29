@@ -3,7 +3,7 @@
 |             |                                                              |
 | ----------- | ------------------------------------------------------------ |
 | **Project** | jcbstore — Multi-Merchant Marketplace with Affiliate Program |
-| **Version** | 1.5                                                          |
+| **Version** | 1.6                                                          |
 | **Date**    | December 8, 2026                                             |
 | **Author**  | Jether Bagor                                                 |
 | **Related** | `01-project-charter.md` (v1.1)                               |
@@ -231,6 +231,7 @@ A user account has a base role (`CUSTOMER` or `ADMIN`). Merchant and Affiliate a
 | NFR-SEC-07 | Referral click tracking is rate-limited per visitor; visitor IPs are stored only as a hash.                                                                                                      |
 | NFR-SEC-08 | Users can only see their own orders, earnings, commissions, and payouts. GCash payout numbers and personal information (date of birth, marital status) are visible only to the owner and admins. |
 | NFR-SEC-09 | Login is locked for 15 minutes after 3 failed attempts for one email, or 10 from one IP address. Emails and IPs are stored only as a hash.                                                       |
+| NFR-SEC-10 | One IP address can create at most 5 accounts per hour. The IP is stored only as a hash.                                                                                                          |
 
 ### 5.2 Performance (PERF)
 
@@ -309,3 +310,4 @@ Each user story in `03-product-backlog.md` must reference at least one FR or NFR
 | 1.3     | Dec 12, 2026 | Added FR-AUTH-08 personal information and FR-AUTH-09 profile picture; NFR-SEC-08 covers personal information                                                                       | Product Owner decision after US-03                                                                |
 | 1.4     | Dec 16, 2026 | FR-ORD-04/05, NFR-SEC-04/06 and external interfaces: simulated GCash instead of PayMongo test mode                                                                                 | Product Owner decision before US-15: an unactivated PayMongo account is deactivated after 30 days |
 | 1.5     | Dec 22, 2026 | Return window 24 hours instead of 7 days (BR-12, glossary); refunds only within it (BR-11, FR-ADM-06)                                                                              | Product Owner decision: the merchant, not the platform, carries a refund                          |
+| 1.6     | Dec 30, 2026 | Added NFR-SEC-10 sign-up limit                                                                                                                                                     | Product Owner decision during TS-09                                                               |

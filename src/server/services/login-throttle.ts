@@ -9,6 +9,7 @@ import {
   recordFailure,
   refundAttempt,
   reserveAttempt,
+  reserveRegistration,
 } from "@/server/domain/login-throttle";
 
 /** One counter to check: the hashed key and the rule that applies to it. */
@@ -122,4 +123,30 @@ export async function finishLogin(keys: ThrottleKey[], success: boolean, now = n
       }),
     ),
   );
+}
+
+// ---------------------------------------------------------------- registration (TS-09)
+
+export type SignUpGate = { allowed: true } | { allowed: false; retryAt: Date };
+
+const registerKey = (ip: string) => `register:${hmac(`register:${ip}`)}`;
+
+/**
+ * Count one new account for this IP before it is created, so many sign-ups sent at the same time
+ * cannot pass the limit together. With no IP there is nothing to count (never the case on Vercel).
+ */
+export async function reserveSignUp(ip: string | null, now = new Date()): Promise<SignUpGate> {
+  if (!ip) return { allowed: true };
+  return updateCounter<SignUpGate>(registerKey(ip), (state) => {
+    const r = reserveRegistration(state, now);
+    return r.allowed
+      ? { next: r.state, result: { allowed: true } }
+      : { next: "keep", result: { allowed: false, retryAt: r.retryAt } };
+  });
+}
+
+/** No account was created (email already used, or an error): give the place back. */
+export async function releaseSignUp(ip: string | null): Promise<void> {
+  if (!ip) return;
+  await updateCounter(registerKey(ip), (state) => ({ next: state ? refundAttempt(state) : "keep", result: null }));
 }

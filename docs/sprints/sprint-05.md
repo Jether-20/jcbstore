@@ -108,6 +108,12 @@ The Could stories US-40 (2 pts) and US-45 (3 pts) moved to Future on Dec 25 (Pro
   - Search box, two causes. The server streamed the `<Suspense>` fallback box first and then swapped it for the real one, so text typed in between was lost: the `<Suspense>` is removed (every page is dynamic, so it is not needed). After that, the typed text was in the box but not in the React state, so the next render wiped it: the box now takes it over when it mounts.
   - Text areas that already have text (for example the store description): React resets them when it hydrates. The seven forms now share one `Textarea` (`src/components/ui/textarea.tsx`) that puts the typed text back.
   - New tests hold the page's JavaScript while typing (`gotoBeforeHydration` in `tests/e2e/helpers/hydration.ts`); both failed before the fix.
+- Done: typing before hydration (PR #99). CI on the PR was green, including the payment, payout and refund tests that timed out locally.
+- TS-09 security review of the whole app on `feat/ts-09-security-review` (system design v1.49, no migration). No Critical or High findings. Checked: every protected page and server action has its guard, ownership comes from the session, webhook signature and idempotency, Zod on every form, locks in the refund and payout transactions, no secrets in git. Tried against the local app: a forged cookie, a customer opening admin and merchant pages, unsigned webhooks, signing up as `ADMIN`.
+  - M1, fixed: no limit on new accounts. Now 5 per IP per hour (Product Owner decision, NFR-SEC-10).
+  - M2, fixed: the unused `/api/auth` HTTP API was open. With a stolen session, `change-password` let someone guess the password without the login lock. The route is removed.
+  - L1, fixed: `nosniff` and `Referrer-Policy` headers added, `X-Powered-By` removed.
+  - Moved to Future: L2 `npm audit` reports 8 high findings, all inside `prisma` and `@vercel/blob`, none found reachable by visitors; L3 an order or a payout above about ₱21.4 million does not fit the database integer and fails with a general message; L4 no limit on image uploads; L5 no limit on unpaid orders per customer.
 
 ## Review
 

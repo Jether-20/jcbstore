@@ -4,6 +4,13 @@ import { expect, test, type Page } from "@playwright/test";
 // accounts with a unique e2e+<timestamp> email, so no cleanup is needed between runs.
 const unique = (local: string) => `${local}+e2e${Date.now()}${Math.floor(Math.random() * 1000)}@jcbstore.test`;
 
+// One IP may create 5 accounts an hour (TS-09), so each test comes from its own.
+const randomIp = () => `198.51.${Math.floor(Math.random() * 256)}.${Math.floor(Math.random() * 256)}`;
+
+test.beforeEach(async ({ page }) => {
+  await page.setExtraHTTPHeaders({ "x-forwarded-for": randomIp() });
+});
+
 async function fillRegister(page: Page, email: string, password: string, confirm = password, path = "/register") {
   await page.goto(path);
   await page.getByLabel("Email").fill(email);
@@ -83,6 +90,19 @@ test("duplicate email shows an error, ignoring case and spaces", async ({ page, 
   // The typed email is kept after the error.
   await expect(other.getByLabel("Email")).toHaveValue(email.toUpperCase());
   await other.close();
+});
+
+test("one network can create 5 accounts an hour, not a sixth", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const extraHTTPHeaders = { "x-forwarded-for": randomIp() };
+  for (let i = 1; i <= 6; i++) {
+    const context = await browser.newContext({ extraHTTPHeaders });
+    const page = await context.newPage();
+    await fillRegister(page, unique(`limit${i}`), "secret123");
+    if (i <= 5) await expect(page).toHaveURL("/");
+    else await expect(page.getByText(/^Too many new accounts from your network\./)).toBeVisible();
+    await context.close();
+  }
 });
 
 test("an off-site next value is ignored after registering", async ({ page }) => {

@@ -10,7 +10,15 @@ import { formFields } from "@/lib/validation/form-data";
 import { fullName, namesFromEmail } from "@/server/domain/names";
 import { REF_COOKIE } from "@/server/domain/referral";
 import { minutesUntil } from "@/server/domain/login-throttle";
-import { clientIp, finishLogin, reserveLogin, throttleKeys, type LoginGate } from "@/server/services/login-throttle";
+import {
+  clientIp,
+  finishLogin,
+  releaseSignUp,
+  reserveLogin,
+  reserveSignUp,
+  throttleKeys,
+  type LoginGate,
+} from "@/server/services/login-throttle";
 
 export type RegisterState =
   | {
@@ -36,7 +44,15 @@ async function keepGuestCart(userId: string | undefined) {
   }
 }
 
+/** "12 minutes", "1 minute": the wait shown when a limit is reached. */
+function waitText(retryAt: Date): string {
+  const minutes = minutesUntil(retryAt, new Date());
+  return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+}
+
 // ---------------------------------------------------------------- register (US-01)
+
+const REGISTER_FAILED = "Could not create your account. Please try again.";
 
 export async function registerAction(_prev: RegisterState, formData: FormData): Promise<RegisterState> {
   const parsed = registerSchema.safeParse(formFields(formData));
@@ -49,21 +65,41 @@ export async function registerAction(_prev: RegisterState, formData: FormData): 
       if (issue.code === "unrecognized_keys") unknownField = true;
       else fieldErrors[issue.path[0] as RegisterField] ??= issue.message;
     }
-    if (unknownField) return { formError: "Could not create your account. Please try again.", email: typedEmail };
+    if (unknownField) return { formError: REGISTER_FAILED, email: typedEmail };
     return { fieldErrors, email: typedEmail };
   }
 
   const { email, password, next } = parsed.data;
+  const requestHeaders = await headers();
+
+  // At most 5 new accounts per IP per hour (TS-09). Better Auth's own rate limit only covers its
+  // HTTP routes, which this app does not expose.
+  const ip = clientIp(requestHeaders);
+  try {
+    const gate = await reserveSignUp(ip);
+    if (!gate.allowed) {
+      return {
+        formError: `Too many new accounts from your network. Please try again in ${waitText(gate.retryAt)}.`,
+        email: typedEmail,
+      };
+    }
+  } catch (err) {
+    console.error("registerAction: throttle check failed", err);
+    return { formError: REGISTER_FAILED, email: typedEmail };
+  }
+
+  let userId: string | undefined;
   try {
     // Names, role (CUSTOMER) and the final `name` are set on the server by the user.create hook in
     // src/lib/auth.ts; `name` is passed only because Better Auth requires it.
     // autoSignIn is on, so this also starts the session (nextCookies() sets the cookie).
     const result = await auth.api.signUpEmail({
       body: { name: fullName(namesFromEmail(email)), email, password },
-      headers: await headers(),
+      headers: requestHeaders,
     });
-    await keepGuestCart(result?.user?.id);
+    userId = result?.user?.id;
   } catch (err) {
+    await releaseSignUp(ip).catch((e) => console.error("registerAction: throttle update failed", e));
     // Accepted risk: this tells the visitor the email is registered. US-01 requires the message.
     if (err instanceof APIError && err.body?.code === "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL") {
       return { fieldErrors: { email: "An account with this email already exists." }, email: typedEmail };
@@ -72,10 +108,11 @@ export async function registerAction(_prev: RegisterState, formData: FormData): 
       // Server log only (no user data): the Better Auth error code, for debugging. Swap for the
       // project logger if one is added.
       console.error("registerAction: sign-up rejected", err.body?.code ?? err.message);
-      return { formError: "Could not create your account. Please try again.", email: typedEmail };
+      return { formError: REGISTER_FAILED, email: typedEmail };
     }
     throw err;
   }
+  await keepGuestCart(userId);
   redirect(next);
 }
 
@@ -107,7 +144,6 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
   const requestHeaders = await headers();
 
   // Brute-force guard: 3 failed attempts per email (10 per IP) lock logins for 15 minutes.
-  // Better Auth's own rate limit only covers its HTTP routes, not this server-side call.
   let gate: LoginGate;
   try {
     gate = await reserveLogin(throttleKeys(email, clientIp(requestHeaders)));
@@ -116,9 +152,7 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
     return { error: LOGIN_FAILED, ...kept };
   }
   if (!gate.allowed) {
-    const minutes = minutesUntil(gate.retryAt, new Date());
-    const unit = minutes === 1 ? "minute" : "minutes";
-    return { error: `Too many failed attempts. Please try again in ${minutes} ${unit}.`, ...kept };
+    return { error: `Too many failed attempts. Please try again in ${waitText(gate.retryAt)}.`, ...kept };
   }
 
   let signInError: unknown = null;

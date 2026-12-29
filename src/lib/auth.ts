@@ -18,11 +18,11 @@ const trustedOrigins = [VERCEL_URL, VERCEL_BRANCH_URL]
 export const auth = betterAuth({
   baseURL,
   trustedOrigins,
-  // The login form signs in through loginAction, which adds the brute-force lock (US-02).
-  // Closing the HTTP route stops anyone from skipping that lock with a direct POST.
-  // Server-side auth.api.signInEmail calls are not affected.
-  // /update-user is closed too: it would let a user set any URL as their picture (US-03b) or a name
-  // that skips the profile checks (US-03). Names and pictures change only through server actions.
+  // The app has no /api/auth route (TS-09): every auth call is a server action using auth.api, with
+  // its own checks and limits (login lock, sign-up limit). Do not add the route back without closing
+  // what those actions protect: a direct POST to sign-up or change-password would skip the limits.
+  // These two stay closed even then: sign-in would skip the login lock (US-02), and update-user would
+  // accept any picture URL (US-03b) or a name that skips the profile checks (US-03).
   disabledPaths: ["/sign-in/email", "/update-user"],
   database: prismaAdapter(prisma, { provider: "postgresql" }),
   emailAndPassword: {
@@ -44,8 +44,7 @@ export const auth = betterAuth({
   databaseHooks: {
     user: {
       create: {
-        // FR-AUTH-02: names come from the email on the server, for every sign-up path
-        // (register form or a direct POST to /api/auth/sign-up/email).
+        // FR-AUTH-02: names come from the email on the server, for every sign-up path.
         before: async (user) => {
           const names = namesFromEmail(user.email);
           // image: null — the sign-up API accepts any string here; pictures are set only by

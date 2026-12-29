@@ -56,6 +56,22 @@ export function reserveAttempt(state: ThrottleState | null, now: Date, rule: Thr
   return { allowed: true, state: { ...state, attempts: state.attempts + 1 } };
 }
 
+/** One IP address may create this many accounts per hour (TS-09, Product Owner decision). */
+export const REGISTER_RULE = { max: 5, windowMs: 60 * MINUTE };
+
+/**
+ * Count one new account, or refuse it until the hour that began with the first one is over. A
+ * refusal changes nothing, so asking again never makes the wait longer.
+ */
+export function reserveRegistration(state: ThrottleState | null, now: Date): Reservation {
+  const windowEnd = state && new Date(state.windowStart.getTime() + REGISTER_RULE.windowMs);
+  if (!state || !windowEnd || windowEnd <= now) {
+    return { allowed: true, state: { attempts: 1, windowStart: now, lockedUntil: null } };
+  }
+  if (state.attempts >= REGISTER_RULE.max) return { allowed: false, state, retryAt: windowEnd };
+  return { allowed: true, state: { ...state, attempts: state.attempts + 1 } };
+}
+
 /** After a wrong password: lock the key once it has used all its attempts. */
 export function recordFailure(state: ThrottleState, now: Date, rule: ThrottleRule): ThrottleState {
   if (state.attempts < rule.max || isLocked(state, now)) return state;

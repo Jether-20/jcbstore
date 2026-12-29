@@ -163,9 +163,13 @@ test("forgot password shows a coming soon page", async ({ page }) => {
   await expect(page).toHaveURL("/login");
 });
 
-test("the sign-in API route is closed, so the lock cannot be skipped", async ({ request }) => {
-  const res = await request.post("/api/auth/sign-in/email", {
-    data: { email: "someone@jcbstore.test", password: PASSWORD },
-  });
-  expect(res.status()).toBe(404);
+test("there is no auth API, so the login lock and the sign-up limit cannot be skipped (TS-09)", async ({ request }) => {
+  expect((await request.get("/api/auth/get-session")).status()).toBe(404);
+  const data = { name: "x", email: unique("api.signup"), password: PASSWORD };
+  for (const path of ["sign-in/email", "sign-up/email", "change-password", "update-user"]) {
+    // Next.js answers a POST to an unknown path with its not-found page, not always with a 404.
+    const res = await request.post(`/api/auth/${path}`, { data });
+    expect(res.headers()["content-type"] ?? "", path).not.toContain("json");
+    expect(res.headers()["set-cookie"] ?? "", path).not.toContain("session");
+  }
 });

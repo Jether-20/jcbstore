@@ -94,7 +94,10 @@ test("the header Log in link returns to the current page", async ({ page }) => {
   await logout(page, "Header Link");
 
   await page.goto("/products?page=1");
-  await page.getByRole("link", { name: "Log in" }).click();
+  // The first HTML can hold the plain /login link (Suspense fallback) until the real one replaces it.
+  const link = page.getByRole("link", { name: "Log in" });
+  await expect(link).toHaveAttribute("href", "/login?next=%2Fproducts%3Fpage%3D1");
+  await link.click();
   await expect(page).toHaveURL("/login?next=%2Fproducts%3Fpage%3D1");
   await login(page, email, PASSWORD, "");
   await expect(page).toHaveURL("/products?page=1");

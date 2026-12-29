@@ -112,10 +112,15 @@ export async function createProduct(
   return id;
 }
 
-/** Remove products an e2e test created (by slug prefix), unless an order points at them. */
+/**
+ * Deletes a run's products: by their own slug, or by the slug of their category (a product made in
+ * the UI gets its slug from its name, so it does not start with the run tag). Ordered ones stay.
+ */
 export async function deleteProducts(slugPrefix: string) {
   await db().query(
-    `DELETE FROM products p WHERE p.slug LIKE $1 || '%' AND NOT EXISTS (SELECT 1 FROM order_items oi WHERE oi.product_id = p.id)`,
+    `DELETE FROM products p
+     WHERE (p.slug LIKE $1 || '%' OR p.category_id IN (SELECT id FROM categories WHERE slug LIKE $1 || '%'))
+       AND NOT EXISTS (SELECT 1 FROM order_items oi WHERE oi.product_id = p.id)`,
     [slugPrefix],
   );
 }

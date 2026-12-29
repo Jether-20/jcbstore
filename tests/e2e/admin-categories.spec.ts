@@ -87,6 +87,7 @@ test("an admin renames a category and the slug follows the name", async ({ page 
 
     // An invalid name keeps the dialog open with the error.
     await dialog.getByLabel("Name").fill("<b>bold</b>");
+    await expect(dialog.getByLabel("Name")).toHaveValue("<b>bold</b>");
     await dialog.getByRole("button", { name: "Save" }).click();
     await expect(dialog.getByText("Start with a letter.", { exact: false })).toBeVisible();
 

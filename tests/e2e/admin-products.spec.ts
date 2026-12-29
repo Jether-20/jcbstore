@@ -8,6 +8,7 @@ import {
   setMerchantStatus,
   setRole,
 } from "./helpers/db";
+import { hydrated } from "./helpers/hydration";
 
 // US-34 An admin sees every product, searches by name, deactivates a bad listing (the merchant
 // cannot show it again) and activates it again. Each run makes its own merchant and product.
@@ -62,6 +63,8 @@ async function findRow(page: Page, name = PRODUCT.name) {
   await expect(page).toHaveURL(/\/admin\/products\?q=/);
   const rows = page.locator("tbody tr");
   await expect(rows).toHaveCount(1);
+  // The search loads a new page: a click before it hydrates would not open the dialog.
+  await hydrated(rows.first().getByRole("button"));
   return rows.first();
 }
 

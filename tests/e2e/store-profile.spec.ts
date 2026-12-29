@@ -7,7 +7,7 @@ import {
   setRole,
   storeProfileOf,
 } from "./helpers/db";
-import { hydrated } from "./helpers/hydration";
+import { gotoBeforeHydration, hydrated } from "./helpers/hydration";
 
 // US-38 A merchant edits their store description, contact number and GCash number. The store name
 // and link stay; an open payout request keeps the GCash number it was sent with.
@@ -39,6 +39,15 @@ test.afterAll(async () => {
   await disconnect();
 });
 
+test("keeps a description typed before the page's JavaScript has loaded", async () => {
+  const loadScripts = await gotoBeforeHydration(page, "/merchant/store");
+  const description = page.getByLabel("Store description");
+  await description.fill(DESCRIPTION);
+  loadScripts();
+  await hydrated(description);
+  await expect(description).toHaveValue(DESCRIPTION);
+});
+
 test("a merchant edits the store profile; an open payout keeps its GCash number", async () => {
   const before = await storeProfileOf(email);
   const payoutId = await createOpenMerchantPayout(email);
@@ -50,8 +59,6 @@ test("a merchant edits the store profile; an open payout keeps its GCash number"
   await expect(page.getByLabel("Contact number")).toHaveValue(before.contact_number);
 
   // Errors show under their fields and nothing is saved.
-  // React resets a textarea when it hydrates, so text typed before that is lost.
-  await hydrated(page.getByLabel("Store description"));
   await page.getByLabel("Store description").fill("Too short");
   await page.getByLabel("GCash payout number").fill("12345");
   await page.getByRole("button", { name: "Save" }).click();

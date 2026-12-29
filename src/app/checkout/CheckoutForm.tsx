@@ -8,6 +8,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 
 function Field({
   name,
@@ -95,7 +96,7 @@ export function CheckoutForm({
           error={errors.shippingAddress}
         >
           {(aria) => (
-            <textarea
+            <Textarea
               id="shippingAddress"
               name="shippingAddress"
               autoComplete="street-address"
@@ -103,7 +104,6 @@ export function CheckoutForm({
               rows={3}
               maxLength={ADDRESS_MAX}
               defaultValue={values.shippingAddress}
-              className="w-full rounded-md border border-input bg-transparent px-3 py-2 text-base shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm"
               {...aria}
             />
           )}

@@ -1,4 +1,4 @@
-import { expect, type Locator } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 /**
  * Waits until React has hydrated this element. The server's HTML shows a button or a field before
@@ -12,4 +12,20 @@ export async function hydrated(locator: Locator): Promise<Locator> {
     })
     .toBe(true);
   return locator;
+}
+
+/**
+ * Opens a page but holds its JavaScript, like a slow connection: the server's HTML can be used and
+ * React has not hydrated it. Call the returned function to let the JavaScript load.
+ */
+export async function gotoBeforeHydration(page: Page, path: string): Promise<() => void> {
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\/_next\/static\/.*\.js/, async (route) => {
+    await released;
+    await route.continue();
+  });
+  // "commit": the load event would wait for the held scripts.
+  await page.goto(path, { waitUntil: "commit" });
+  return release;
 }

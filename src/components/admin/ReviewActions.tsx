@@ -12,6 +12,7 @@ import { reviewActionsFor, type MerchantReviewAction, type ProfileStatus } from 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
   DialogClose,
@@ -146,7 +147,7 @@ function ReviewForm({ target, action, onDone }: { target: Target; action: Mercha
       {copy.reason && (
         <div className="space-y-2">
           <Label htmlFor="reason">Reason</Label>
-          <textarea
+          <Textarea
             id="reason"
             name="reason"
             rows={4}
@@ -154,7 +155,6 @@ function ReviewForm({ target, action, onDone }: { target: Target; action: Mercha
             defaultValue={state?.reason}
             aria-invalid={state?.reasonError ? true : undefined}
             aria-describedby={state?.reasonError ? "reason-error" : "reason-help"}
-            className="w-full rounded-md border border-input bg-transparent px-3 py-2 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm"
           />
           {state?.reasonError ? (
             <p id="reason-error" className="text-sm text-danger-800">

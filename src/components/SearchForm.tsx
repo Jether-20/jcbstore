@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import Form from "next/form";
 import Image from "next/image";
 import Link from "next/link";
@@ -33,10 +33,21 @@ function Fields({ id, value }: { id: string; value: string }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const boxRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   const q = clean(text);
   const enough = [...q].length >= MIN_SUGGEST_LENGTH;
   const listId = `${id}-suggestions`;
+
+  // Text typed before React hydrated the page is in the box but not in the state, and the next
+  // render would wipe it. Take it over once.
+  useEffect(() => {
+    const input = inputRef.current;
+    if (!input || input.value === value) return;
+    setText(input.value);
+    setOpen(document.activeElement === input);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only on mount; a new `value` remounts
+  }, []);
 
   useEffect(() => {
     if (!enough) return;
@@ -104,6 +115,7 @@ function Fields({ id, value }: { id: string; value: string }) {
         aria-hidden
       />
       <Input
+        ref={inputRef}
         id={id}
         name="q"
         type="search"
@@ -212,13 +224,15 @@ function CurrentFields({ id }: { id: string }) {
 /**
  * Product search (US-11, docs/05 Store layout). Submits to /products?q=… with client-side
  * navigation; a new search covers all categories, so only `q` is sent.
+ *
+ * No <Suspense> here: its fallback box was streamed first and then swapped for the real one, and
+ * text typed in between was lost. `useSearchParams` does not need it, because the root layout reads
+ * the session, so no page is prerendered.
  */
 export function SearchForm({ id, className }: { id: string; className?: string }) {
   return (
     <Form action="/products" role="search" className={cn("relative", className)}>
-      <Suspense fallback={<Fields id={id} value="" />}>
-        <CurrentFields id={id} />
-      </Suspense>
+      <CurrentFields id={id} />
     </Form>
   );
 }

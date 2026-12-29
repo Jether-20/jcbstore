@@ -7,6 +7,7 @@ import { cancelPayoutAction, type CancelPayoutState } from "./actions";
 import { CANCEL_REASON_MAX, CANCEL_REASON_MIN } from "@/server/domain/payout";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
   DialogClose,
@@ -39,7 +40,7 @@ function CancelForm({ payoutId, onDone }: { payoutId: string; onDone: () => void
       <input type="hidden" name="payoutId" value={payoutId} />
       <div className="space-y-2">
         <Label htmlFor="cancel-reason">Reason</Label>
-        <textarea
+        <Textarea
           id="cancel-reason"
           name="reason"
           required
@@ -47,7 +48,6 @@ function CancelForm({ payoutId, onDone }: { payoutId: string; onDone: () => void
           defaultValue={state?.reason}
           aria-invalid={state?.reasonError ? true : undefined}
           aria-describedby={state?.reasonError ? "cancel-reason-error" : "cancel-reason-help"}
-          className="w-full rounded-md border border-input bg-transparent px-3 py-2 text-base shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm"
         />
         {state?.reasonError ? (
           <p id="cancel-reason-error" className="text-sm text-danger-800">

@@ -101,6 +101,14 @@ The Could stories US-40 (2 pts) and US-45 (3 pts) moved to Future on Dec 25 (Pro
   - `admin-categories` (rename): not reproduced, cause still unknown. The test now checks the typed name before saving.
 - CI now keeps the trace of a failed first attempt, also when the retry passes, so the next flaky test can be explained.
 
+### Dec 30
+
+- The sprint is not extended (Product Owner decision); work continues on the items left, starting with this fix and then TS-09.
+- Text typed before React hydrates a page is now kept (`fix/typing-before-hydration`). This was a real bug on slow connections, and the cause of the flaky `search.spec.ts` in the CI run of PR #98.
+  - Search box, two causes. The server streamed the `<Suspense>` fallback box first and then swapped it for the real one, so text typed in between was lost: the `<Suspense>` is removed (every page is dynamic, so it is not needed). After that, the typed text was in the box but not in the React state, so the next render wiped it: the box now takes it over when it mounts.
+  - Text areas that already have text (for example the store description): React resets them when it hydrates. The seven forms now share one `Textarea` (`src/components/ui/textarea.tsx`) that puts the typed text back.
+  - New tests hold the page's JavaScript while typing (`gotoBeforeHydration` in `tests/e2e/helpers/hydration.ts`); both failed before the fix.
+
 ## Review
 
 ## Retrospective

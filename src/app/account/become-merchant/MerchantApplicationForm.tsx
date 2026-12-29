@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
 function Field({
@@ -105,15 +106,7 @@ export function MerchantApplicationForm({
         error={errors.description}
       >
         {(aria) => (
-          <textarea
-            id="description"
-            name="description"
-            required
-            rows={4}
-            defaultValue={values.description}
-            className="w-full rounded-md border border-input bg-transparent px-3 py-2 text-base shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm"
-            {...aria}
-          />
+          <Textarea id="description" name="description" required rows={4} defaultValue={values.description} {...aria} />
         )}
       </Field>
 

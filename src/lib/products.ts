@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { prisma, type Product as ProductRow } from "@/lib/db";
 import { Prisma } from "@/generated/prisma/client";
 import { escapeLike, type ProductSort } from "@/server/domain/product-list";
@@ -260,10 +261,10 @@ export async function findCategoryBySlug(slug: string): Promise<CategoryLink | u
   return (await prisma.category.findUnique({ where: { slug }, select: { name: true, slug: true } })) ?? undefined;
 }
 
-/** A visible product, or undefined (the page then shows 404). */
-export async function getProductBySlug(slug: string): Promise<Product | undefined> {
+/** A visible product, or undefined (the page then shows 404). Read once per request (page and title). */
+export const getProductBySlug = cache(async (slug: string): Promise<Product | undefined> => {
   return (await prisma.product.findFirst({ where: { slug, ...visibleProduct }, include: withRelations })) ?? undefined;
-}
+});
 
 /** Visible products with these ids; hidden ones are left out (cart, checkout). */
 export function getProductsByIds(ids: string[]): Promise<Product[]> {

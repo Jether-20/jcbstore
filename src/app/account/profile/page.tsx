@@ -19,7 +19,9 @@ export default async function ProfilePage() {
   return (
     <Card className="mx-auto max-w-md">
       <CardHeader>
-        <CardTitle className="text-xl">Personal information</CardTitle>
+        <CardTitle className="text-xl">
+          <h1>Personal information</h1>
+        </CardTitle>
         <CardDescription>Only you and JCBSTORE admins can see this.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">

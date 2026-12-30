@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ShoppingCart } from "lucide-react";
 import { getCurrentUser } from "@/server/auth/session";
 import { getCartCount } from "@/lib/cart";
-import { AccountMenu } from "@/components/AccountMenu";
+import { AccountMenu } from "@/components/LazyAccountMenu";
 import { LoginLink } from "@/components/LoginLink";
 import { SearchForm } from "@/components/SearchForm";
 import { Button } from "@/components/ui/button";
@@ -23,7 +23,10 @@ export async function Header() {
               <Link href="/products">Shop</Link>
             </Button>
             <Button variant="ghost" asChild>
-              <Link href="/account/become-affiliate">Affiliate program</Link>
+              {/* No prefetch: guests are sent to the login page, so it is wasted. */}
+              <Link href="/account/become-affiliate" prefetch={false}>
+                Affiliate program
+              </Link>
             </Button>
             {user?.role === "ADMIN" && (
               <Button variant="ghost" asChild>

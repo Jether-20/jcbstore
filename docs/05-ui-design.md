@@ -70,6 +70,15 @@ Used sparingly: affiliate features, referral badges, "New" tags.
 | --------- | --------- | --------- | --------- | --------- |
 | `#F5F1FA` | `#E8DEF5` | `#6D4C9F` | `#573C80` | `#422D61` |
 
+### 2.3b Brand — Emerald
+
+The JCBSTORE wordmark, the "Become an affiliate" button and small affiliate labels. Contrast is checked by `tests/e2e/accessibility.spec.ts` (TS-10).
+
+| Token         | Color     | Use                                                                  |
+| ------------- | --------- | -------------------------------------------------------------------- |
+| `brand`       | `#007F54` | Text on white (5.1:1 ✓); button background with light text (4.9:1 ✓) |
+| `brand-light` | `#00BC7D` | Text on the dark primary color only (7.3:1 ✓); not readable on white |
+
 ### 2.4 Semantic
 
 | Purpose | 50 (bg)   | 600 (icon/border) | 800 (text) |
@@ -434,6 +443,7 @@ Checkout                                Payment result
 ## 9. Accessibility
 
 - WCAG 2.1 AA contrast; all color pairs in this document already meet it for their stated use
+- Every page has one `h1`, also when its title is in a card (`<CardTitle><h1>…</h1></CardTitle>`)
 - Every input has a visible label; errors are linked with `aria-describedby`
 - Visible focus ring (primary 600) on every interactive element
 - Full keyboard navigation; dialogs trap focus and close with Esc

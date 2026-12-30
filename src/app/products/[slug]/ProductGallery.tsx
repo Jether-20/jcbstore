@@ -18,7 +18,8 @@ export function ProductGallery({ name, images, soldOut }: { name: string; images
             src={main}
             alt={name}
             fill
-            priority
+            preload
+            fetchPriority="high"
             sizes="(min-width: 768px) 50vw, 100vw"
             className={cn("object-cover", soldOut && "opacity-60")}
           />

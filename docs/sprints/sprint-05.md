@@ -124,6 +124,13 @@ The Could stories US-40 (2 pts) and US-45 (3 pts) moved to Future on Dec 25 (Pro
   - `createPendingOrder`, `requestPayout` and `recordReferralClick` save the date they are given; the site never passes one, so nothing changes for users.
   - No demo admin account: an admin with a shared password would be a risk on the live site.
   - `demo:reset-passwords` now covers the 3 new accounts too.
+- Done: TS-13 (PR #102). The production store has no demo activity until `npm run demo:activity:production` is run.
+- TS-10 on `feat/ts-10-performance-accessibility`.
+  - Before, on the live site (Lighthouse phone, one run): Performance 87 home, 79 product list, 85 product; Accessibility 96, Best Practices 100, SEO 100.
+  - Accessibility: the brand green was 3.7:1 on white, now 5.1:1. Log in, Create account, Forgot password and Profile had no `h1`. New `tests/e2e/accessibility.spec.ts` checks 9 public pages at 375, 768 and 1280 px with axe, sideways scroll, and buying with the keyboard alone.
+  - Speed: the first product images were lazy; guests downloaded the account menu code (about 38 KB); the mono font was preloaded on every page; links that only send guests to the login page were prefetched three times each.
+  - Old and new builds replayed in turn on one computer (scores per run): home 83, 89 → 92, 95; product list 80, 83, 74 → 84, 86, 87; product 77, 83 → 83, 82. That computer is slower than Lighthouse expects, so the 90+ target is checked on the live site after the merge.
+  - Tried and not kept: `inlineCss` with AVIF images (no gain).
 
 ## Review
 

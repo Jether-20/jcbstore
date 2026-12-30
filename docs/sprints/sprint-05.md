@@ -114,6 +114,10 @@ The Could stories US-40 (2 pts) and US-45 (3 pts) moved to Future on Dec 25 (Pro
   - M2, fixed: the unused `/api/auth` HTTP API was open. With a stolen session, `change-password` let someone guess the password without the login lock. The route is removed.
   - L1, fixed: `nosniff` and `Referrer-Policy` headers added, `X-Powered-By` removed.
   - Moved to Future: L2 `npm audit` reports 8 high findings, all inside `prisma` and `@vercel/blob`, none found reachable by visitors; L3 an order or a payout above about ₱21.4 million does not fit the database integer and fails with a general message; L4 no limit on image uploads; L5 no limit on unpaid orders per customer.
+- Done: TS-09 (PR #100), production deployed.
+- TS-08 on `test/ts-08-e2e-referral`: `tests/e2e/referral-journey.spec.ts`, only what `payment.spec.ts` does not cover (there the affiliates are made in the database).
+  - The whole referral through the pages: a customer applies, an admin approves, the code is made from their name, a guest opens the product link and then the store link (one click counted), registers and buys from two stores, and each store's sale earns a commission shown on the affiliate's dashboard and list.
+  - The last valid link wins; an unknown code and the code of an affiliate not yet approved change nothing.
 
 ## Review
 

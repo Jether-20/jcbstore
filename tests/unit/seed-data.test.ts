@@ -20,7 +20,8 @@ const percent = (text: string) => Number(text.replace("%", ""));
 
 /** The table rows of one "### Store — `slug`" section of the doc. */
 function docProducts(merchantSlug: string) {
-  const section = doc.split("\n### ").find((s) => s.split("\n")[0].includes(`\`${merchantSlug}\``)) ?? "";
+  const stores = doc.split("\n## 6.")[0];
+  const section = stores.split("\n### ").find((s) => s.split("\n")[0].includes(`\`${merchantSlug}\``)) ?? "";
   return section
     .split("\n")
     .filter((l) => l.startsWith("| ") && !l.startsWith("| Product") && !l.startsWith("| ---"))

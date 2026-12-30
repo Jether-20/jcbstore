@@ -14,14 +14,16 @@ const isUniqueViolation = (err: unknown) =>
  * (US-14, FR-ORD-03), all in one transaction. `affiliateId` is the referring affiliate, if any (US-24). Stock is not touched: it is reduced only when the payment
  * webhook confirms the order (US-16). The order number is the next one of the day; if two checkouts
  * take the same number at once, the unique index refuses one and it tries again with the next number.
+ * `now` is the order date and gives the day in the number; only the demo activity seed (TS-13) sets it.
  */
 export async function createPendingOrder(
   customerId: string,
   shipping: Shipping,
   draft: OrderDraft,
   affiliateId: string | null = null,
+  now = new Date(),
 ) {
-  const datePart = orderDatePart(new Date());
+  const datePart = orderDatePart(now);
   const prefix = orderNumberPrefix(datePart);
   for (let attempt = 1; ; attempt++) {
     try {
@@ -36,6 +38,7 @@ export async function createPendingOrder(
             orderNumber: nextOrderNumber(datePart, last?.orderNumber ?? null),
             customerId,
             affiliateId,
+            createdAt: now,
             status: "PENDING",
             totalCentavos: draft.totalCentavos,
             ...shipping,

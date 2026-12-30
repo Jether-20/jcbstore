@@ -1,5 +1,5 @@
 /**
- * Gives the seeded merchant owner accounts a new password (all six use the same one), for when the
+ * Gives the seeded demo accounts a new password (all nine use the same one), for when the
  * password the seed ran with is lost. It never touches any other account.
  *
  *   npm run demo:reset-passwords                 development (.env.local)
@@ -22,7 +22,7 @@ async function main() {
     throw new Error(`Set SEED_DEMO_PASSWORD (at least ${min} characters${production ? " in production" : ""}).`);
   }
   const host = new URL(process.env.DATABASE_URL ?? "postgres://unknown").hostname;
-  await confirmHost(host, "sets a new password on the 6 demo merchant accounts");
+  await confirmHost(host, "sets a new password on the 9 demo accounts");
 
   // Imported after the env files are loaded: the client reads DATABASE_URL when it is created.
   const { prisma } = await import("@/lib/db");

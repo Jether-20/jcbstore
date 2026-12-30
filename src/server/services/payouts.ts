@@ -102,14 +102,24 @@ const isUniqueViolation = (err: unknown) =>
  *    page they saw), nothing is saved and they are asked to refresh.
  * 4. Refuse a sum below the minimum payout (US-35), read from the settings in the same transaction.
  */
-export async function requestPayout(payee: Payee, expectedCentavos: number): Promise<RequestPayoutResult> {
+export async function requestPayout(
+  payee: Payee,
+  expectedCentavos: number,
+  now = new Date(),
+): Promise<RequestPayoutResult> {
   try {
     return await prisma.$transaction(async (tx) => {
       const profile = await profileOf(tx, payee);
       if (!profile || profile.status !== "APPROVED") throw new Refused("NOT_ALLOWED");
 
       const payout = await tx.payout.create({
-        data: { payeeType: payee.type, ...ownerOf(payee), amountCentavos: 0, gcashNumber: profile.gcashNumber },
+        data: {
+          payeeType: payee.type,
+          ...ownerOf(payee),
+          amountCentavos: 0,
+          gcashNumber: profile.gcashNumber,
+          requestedAt: now,
+        },
         select: { id: true },
       });
       const data = { payoutId: payout.id };

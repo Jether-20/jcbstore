@@ -512,17 +512,17 @@ Admin dashboard (US-36, FR-ADM-10) at `/admin` (sidebar Dashboard), admin only: 
 
 ## 7. Environment Variables
 
-| Name                     | Used for                                                                | Where                                         |
-| ------------------------ | ----------------------------------------------------------------------- | --------------------------------------------- |
-| `DATABASE_URL`           | Pooled DB connection (app)                                              | Vercel (Neon)                                 |
-| `DATABASE_URL_UNPOOLED`  | Direct DB connection (migrations)                                       | Vercel (Neon)                                 |
-| `BETTER_AUTH_SECRET`     | Session signing                                                         | Vercel                                        |
-| `BETTER_AUTH_URL`        | App base URL                                                            | Vercel (per environment)                      |
-| `PAYMENT_PROVIDER`       | `simulated` (default); room for `paymongo` later                        | Vercel (optional)                             |
-| `PAYMENT_WEBHOOK_SECRET` | Sign and verify payment webhook events (32+ random characters)          | Vercel, `.env.local` (from US-16)             |
-| `REFERRAL_HASH_SALT`     | Hash visitor IPs                                                        | Vercel                                        |
-| `SEED_DEMO_PASSWORD`     | Password of the seeded merchant accounts (16+ characters in production) | Local; passed by hand when seeding production |
-| `BLOB_READ_WRITE_TOKEN`  | Product image uploads (Vercel Blob)                                     | Vercel (Blob store)                           |
+| Name                     | Used for                                                            | Where                                         |
+| ------------------------ | ------------------------------------------------------------------- | --------------------------------------------- |
+| `DATABASE_URL`           | Pooled DB connection (app)                                          | Vercel (Neon)                                 |
+| `DATABASE_URL_UNPOOLED`  | Direct DB connection (migrations)                                   | Vercel (Neon)                                 |
+| `BETTER_AUTH_SECRET`     | Session signing                                                     | Vercel                                        |
+| `BETTER_AUTH_URL`        | App base URL                                                        | Vercel (per environment)                      |
+| `PAYMENT_PROVIDER`       | `simulated` (default); room for `paymongo` later                    | Vercel (optional)                             |
+| `PAYMENT_WEBHOOK_SECRET` | Sign and verify payment webhook events (32+ random characters)      | Vercel, `.env.local` (from US-16)             |
+| `REFERRAL_HASH_SALT`     | Hash visitor IPs                                                    | Vercel                                        |
+| `SEED_DEMO_PASSWORD`     | Password of the seeded demo accounts (16+ characters in production) | Local; passed by hand when seeding production |
+| `BLOB_READ_WRITE_TOKEN`  | Product image uploads (Vercel Blob)                                 | Vercel (Blob store)                           |
 
 All names (without values) are listed in `.env.example`.
 
@@ -596,3 +596,4 @@ CI (`.github/workflows/ci.yml`, on every pull request and on `master`): the `che
 | 1.47    | Dec 25, 2026 | Signed referral cookie with the click time; possible self-referrals flagged at approval; `frame-ancestors` header                                                                                                                                                               | TS-12b (Sprint 3 security review)                                                                 |
 | 1.48    | Dec 25, 2026 | Unpaid orders cancelled after 24 hours by a Vercel Schedule; webhook rate limit; failed payments listed for the admin; error pages                                                                                                                                              | TS-12b part 2; Product Owner decision                                                             |
 | 1.49    | Dec 30, 2026 | Sign-up limit of 5 accounts per IP per hour; `/api/auth` HTTP route removed; `nosniff` and `Referrer-Policy` headers                                                                                                                                                            | TS-09 security review                                                                             |
+| 1.50    | Dec 30, 2026 | Demo activity seed (TS-13): `npm run demo:activity` plays 30 days through the services; checkout, payout request and click recording accept the date (only the seed passes it)                                                                                                  |

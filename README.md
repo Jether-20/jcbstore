@@ -38,13 +38,15 @@ Requires Node.js 22 or newer and a Postgres database (for example Neon).
 | `npm run db:deploy`                | Production: apply pending migrations without prompts                                                                                                             |
 | `npm run db:seed`                  | Add the demo store from `docs/seed-data.md`: settings, categories, 6 merchants and 45 products (needs `SEED_DEMO_PASSWORD`; safe to re-run)                      |
 | `npm run db:seed:production`       | The same seed for production: needs a 16+ character `SEED_DEMO_PASSWORD` and asks you to type the database host first                                            |
+| `npm run demo:activity`            | After `db:seed`: add demo customer and affiliates with 30 days of orders, clicks, approvals and payouts (safe to re-run)                                         |
+| `npm run demo:activity:production` | The same for production: asks you to type the database host first (see `docs/runbooks/demo-accounts.md`)                                                         |
 | `npm run admin:promote -- <email>` | Make an existing account an admin (used once for production; see below)                                                                                          |
 | `npm run db:studio`                | Browse the database in Prisma Studio                                                                                                                             |
 | `npm run auth:generate`            | Write Better Auth's expected models to `prisma/better-auth-reference.prisma` to compare with `prisma/schema.prisma` after changing Better Auth config or plugins |
 
 ### Demo merchants
 
-The seed creates only the merchant owner accounts, all with the password in `SEED_DEMO_PASSWORD`
+`npm run db:seed` creates only the merchant owner accounts, all with the password in `SEED_DEMO_PASSWORD`
 (set it in `.env.local`; never commit it). It never creates an admin and never touches other
 accounts: make your own account an admin with `npm run admin:promote` (see below).
 
@@ -60,6 +62,9 @@ accounts: make your own account an admin with `npm run admin:promote` (see below
 The seed only creates what is missing, so running it again changes nothing and keeps edits made
 during a demo. An existing `.test` account that `SEED_DEMO_PASSWORD` does not log in is skipped
 (someone else registered it), and so is a store name or product slug another merchant already uses.
+
+`npm run demo:activity` adds `customer@`, `maria@` (affiliate `MARIA01`) and `juan@` (pending affiliate), all
+`@jcbstore.test` with the same password, and their activity (`docs/seed-data.md` section 6).
 
 ### Seeding production
 

@@ -20,41 +20,41 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-const { DEMO_OWNER_EMAILS, resetDemoPasswords } = await import("../../scripts/demo-passwords-lib");
+const { DEMO_EMAILS, resetDemoPasswords } = await import("../../scripts/demo-passwords-lib");
 
 beforeEach(() => {
   vi.clearAllMocks();
 });
 
 describe("resetDemoPasswords", () => {
-  it("only targets the six seeded @jcbstore.test owners", () => {
-    expect(DEMO_OWNER_EMAILS).toHaveLength(6);
-    for (const email of DEMO_OWNER_EMAILS) expect(email).toMatch(/@jcbstore\.test$/);
+  it("only targets the nine seeded @jcbstore.test accounts", () => {
+    expect(DEMO_EMAILS).toHaveLength(9);
+    for (const email of DEMO_EMAILS) expect(email).toMatch(/@jcbstore\.test$/);
   });
 
-  it("sets the hashed password and ends the sessions of each owner", async () => {
+  it("sets the hashed password and ends the sessions of each account", async () => {
     mocks.userFindUnique.mockImplementation(async ({ where }: { where: { email: string } }) => ({
       id: `user-${where.email}`,
       accounts: [{ id: `acc-${where.email}` }],
     }));
     const report = await resetDemoPasswords("a-new-long-password");
 
-    expect(report).toEqual({ reset: [...DEMO_OWNER_EMAILS], missing: [] });
-    const first = DEMO_OWNER_EMAILS[0];
+    expect(report).toEqual({ reset: [...DEMO_EMAILS], missing: [] });
+    const first = DEMO_EMAILS[0];
     expect(mocks.accountUpdate).toHaveBeenCalledWith({
       where: { id: `acc-${first}` },
       data: { password: "hash(a-new-long-password)" },
     });
     expect(mocks.sessionDeleteMany).toHaveBeenCalledWith({ where: { userId: `user-${first}` } });
-    expect(mocks.transaction).toHaveBeenCalledTimes(6);
+    expect(mocks.transaction).toHaveBeenCalledTimes(9);
   });
 
-  it("skips owners that do not exist or have no password login", async () => {
+  it("skips accounts that do not exist or have no password login", async () => {
     mocks.userFindUnique.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: "u", accounts: [] });
     mocks.userFindUnique.mockResolvedValue({ id: "u2", accounts: [{ id: "a2" }] });
     const report = await resetDemoPasswords("a-new-long-password");
 
-    expect(report.missing).toEqual(DEMO_OWNER_EMAILS.slice(0, 2));
-    expect(report.reset).toHaveLength(4);
+    expect(report.missing).toEqual(DEMO_EMAILS.slice(0, 2));
+    expect(report.reset).toHaveLength(7);
   });
 });

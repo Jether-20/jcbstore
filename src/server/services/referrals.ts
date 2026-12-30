@@ -103,7 +103,13 @@ export async function recordReferralClick(input: {
         )
           return false;
         await tx.referralClick.create({
-          data: { affiliateId: affiliate.id, visitorHash: input.visitor, ipHash: input.ip, landingPath: input.path },
+          data: {
+            affiliateId: affiliate.id,
+            visitorHash: input.visitor,
+            ipHash: input.ip,
+            landingPath: input.path,
+            createdAt: input.now,
+          },
         });
         return true;
       },

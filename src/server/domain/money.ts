@@ -1,9 +1,17 @@
 // Pure money helpers. Amounts are integer centavos (docs/04-system-design.md 3.1).
 
-const peso = new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" });
+let peso: Intl.NumberFormat | undefined;
 
-/** Formats an amount in centavos as Philippine pesos, e.g. 129900 -> "₱1,299.00". */
-export const formatPeso = (centavos: number) => peso.format(centavos / 100);
+/**
+ * Formats an amount in centavos as Philippine pesos, e.g. 129900 -> "₱1,299.00".
+ *
+ * The formatter is made on first use, then kept: making one is slow on a phone, and the search box
+ * brings this file to every page, where most visits never format a price in the browser (NFR-PERF-01).
+ */
+export function formatPeso(centavos: number): string {
+  peso ??= new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" });
+  return peso.format(centavos / 100);
+}
 
 export const MIN_PRICE_CENTAVOS = 100; // ₱1.00
 export const MAX_PRICE_CENTAVOS = 99_999_999; // ₱999,999.99

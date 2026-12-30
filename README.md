@@ -45,7 +45,7 @@ A multi-merchant marketplace with a single-tier affiliate program, for the Phili
 
 ## How the money works
 
-Each order item is split when the order is placed, and the rates are saved with it:
+Each order item is split when the payment is confirmed, and the rates of that moment are saved with it:
 
 ```
 merchant earning = item total - platform fee - affiliate commission

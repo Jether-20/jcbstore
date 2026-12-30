@@ -20,7 +20,9 @@ export default async function LoginPage(props: PageProps<"/login">) {
   return (
     <Card className="mx-auto max-w-sm">
       <CardHeader>
-        <CardTitle className="text-xl">Log in</CardTitle>
+        <CardTitle className="text-xl">
+          <h1>Log in</h1>
+        </CardTitle>
         <CardDescription>Welcome back to JCBSTORE.</CardDescription>
       </CardHeader>
       <CardContent>

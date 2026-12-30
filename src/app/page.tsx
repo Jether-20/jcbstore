@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { listProducts } from "@/lib/products";
+import { listProductPage } from "@/lib/products";
 import { ProductCard } from "@/components/ProductCard";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -22,13 +22,14 @@ const HERO_TILES = [
 ] as const;
 
 export default async function HomePage() {
-  const featured = (await listProducts()).slice(0, 4);
+  const featured = await listProductPage(1, 4);
 
   return (
     <div className="space-y-16">
+      {/* No prefetch on the two application links: guests are sent to the login page, so it is wasted. */}
       <section className="grid items-center gap-8 rounded-3xl bg-primary px-8 py-14 text-primary-foreground sm:grid-cols-2 sm:px-12">
         <div className="space-y-5">
-          <p className="text-sm font-medium tracking-widest text-brand uppercase">New season essentials</p>
+          <p className="text-sm font-medium tracking-widest text-brand-light uppercase">New season essentials</p>
           <h1 className="text-4xl leading-tight font-bold sm:text-5xl">Everyday gear, honestly priced.</h1>
           <p className="text-primary-foreground/70">
             Shop tech, bags, apparel and home goods. Love something? Share it and earn a commission on every sale you
@@ -39,10 +40,14 @@ export default async function HomePage() {
               <Link href="/products">Shop now</Link>
             </Button>
             <Button size="lg" variant="brand" asChild>
-              <Link href="/account/become-affiliate">Become an affiliate</Link>
+              <Link href="/account/become-affiliate" prefetch={false}>
+                Become an affiliate
+              </Link>
             </Button>
             <Button size="lg" variant="outline" className="border-primary-foreground/30 bg-transparent" asChild>
-              <Link href="/account/become-merchant">Sell with us</Link>
+              <Link href="/account/become-merchant" prefetch={false}>
+                Sell with us
+              </Link>
             </Button>
           </div>
         </div>

@@ -9,6 +9,7 @@
   --font-mono: var(--font-geist-mono);
   --font-heading: var(--font-geist-sans);
   --color-brand: var(--brand);
+  --color-brand-light: var(--brand-light);
   --color-brand-foreground: var(--brand-foreground);
   --color-success-50: var(--success-50);
   --color-success-600: var(--success-600);
@@ -101,8 +102,10 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
-  /* JCBSTORE brand (emerald) */
-  --brand: oklch(0.596 0.145 163.225);
+  /* JCBSTORE brand (emerald): 5.1:1 on white, 4.9:1 under brand-foreground (WCAG AA, TS-10).
+     brand-light is for text on the dark primary color: 7.3:1. */
+  --brand: oklch(0.52 0.127 163.225);
+  --brand-light: oklch(0.696 0.17 162.48);
   --brand-foreground: oklch(0.985 0 0);
   /* Semantic colors (docs/05-ui-design.md 2.4): 50 bg, 600 icon/border, 800 text */
   --success-50: #ecf8f0;

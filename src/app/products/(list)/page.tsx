@@ -4,7 +4,7 @@ import { PackageSearch, SearchX } from "lucide-react";
 import { countProducts, findCategoryBySlug, listCategories, listProductPage, type CategoryLink } from "@/lib/products";
 import { PRODUCTS_PER_PAGE, resolvePage, totalPages } from "@/server/domain/pagination";
 import { parseQuery, parseSort, productsHref, sortHrefs, type ProductSort } from "@/server/domain/product-list";
-import { ProductCard } from "@/components/ProductCard";
+import { cardImageLoad, ProductCard } from "@/components/ProductCard";
 import { EmptyState } from "@/components/EmptyState";
 import { Pagination } from "@/components/Pagination";
 import { Button } from "@/components/ui/button";
@@ -115,8 +115,8 @@ export default async function ProductsPage(props: PageProps<"/products">) {
           )
         ) : (
           <div className="grid grid-cols-2 gap-4 md:grid-cols-3 md:gap-6 xl:grid-cols-4">
-            {products.map((p) => (
-              <ProductCard key={p.id} product={p} />
+            {products.map((p, i) => (
+              <ProductCard key={p.id} product={p} load={cardImageLoad(i)} />
             ))}
           </div>
         )}

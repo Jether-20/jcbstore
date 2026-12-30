@@ -7,17 +7,28 @@ import { addToCartAction } from "@/lib/actions";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 
+/**
+ * When an image loads (NFR-PERF-01): `first` before the others, `eager` at once, `lazy` near the screen.
+ */
+export type ImageLoad = "first" | "eager" | "lazy";
+
+/**
+ * For the cards of a product list: the first 2 fill the first row on a phone, the first 4 on a wide
+ * screen; the rest wait until they are scrolled to.
+ */
+export const cardImageLoad = (index: number): ImageLoad => (index < 2 ? "first" : index < 4 ? "eager" : "lazy");
+
 /** A product's cover image (the first of its images), square, through next/image (NFR-PERF-02). */
 export function ProductImage({
   product,
   sizes,
   className,
-  priority = false,
+  load = "lazy",
 }: {
   product: Pick<Product, "name" | "imageUrls" | "stock">;
   sizes: string;
   className?: string;
-  priority?: boolean;
+  load?: ImageLoad;
 }) {
   const src = product.imageUrls[0];
   return (
@@ -28,7 +39,8 @@ export function ProductImage({
           alt={product.name}
           fill
           sizes={sizes}
-          priority={priority}
+          loading={load === "lazy" ? "lazy" : "eager"}
+          fetchPriority={load === "first" ? "high" : "auto"}
           className={cn(
             "object-cover transition-transform duration-200 group-hover/card:scale-[1.03]",
             product.stock === 0 && "opacity-60",
@@ -42,12 +54,12 @@ export function ProductImage({
 }
 
 /** Product card (docs/05): image, name, store, price, add to cart. */
-export function ProductCard({ product }: { product: Product }) {
+export function ProductCard({ product, load }: { product: Product; load?: ImageLoad }) {
   const soldOut = product.stock === 0;
   return (
     <article className="group/card flex flex-col gap-3 rounded-xl bg-white p-3 shadow-sm transition-shadow hover:shadow-md">
       <Link href={`/products/${product.slug}`} className="relative">
-        <ProductImage product={product} sizes="(min-width: 1024px) 25vw, (min-width: 640px) 33vw, 50vw" />
+        <ProductImage product={product} sizes="(min-width: 1152px) 270px, (min-width: 768px) 33vw, 50vw" load={load} />
         {soldOut && (
           <span className="absolute top-2 left-2 rounded-full bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
             Out of stock

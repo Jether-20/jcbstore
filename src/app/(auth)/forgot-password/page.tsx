@@ -10,7 +10,9 @@ export default function ForgotPasswordPage() {
   return (
     <Card className="mx-auto max-w-sm">
       <CardHeader>
-        <CardTitle className="text-xl">Forgot password</CardTitle>
+        <CardTitle className="text-xl">
+          <h1>Forgot password</h1>
+        </CardTitle>
         <CardDescription>Coming soon</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">

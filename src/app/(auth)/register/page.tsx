@@ -20,7 +20,9 @@ export default async function RegisterPage(props: PageProps<"/register">) {
   return (
     <Card className="mx-auto max-w-sm">
       <CardHeader>
-        <CardTitle className="text-xl">Create account</CardTitle>
+        <CardTitle className="text-xl">
+          <h1>Create account</h1>
+        </CardTitle>
         <CardDescription>Just your email and a password. You can edit your name later.</CardDescription>
       </CardHeader>
       <CardContent>

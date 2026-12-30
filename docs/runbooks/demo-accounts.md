@@ -1,21 +1,23 @@
-# Runbook: demo merchant accounts
+# Runbook: demo accounts and activity
 
-How to seed the demo store and how to set a new password on the demo merchant accounts, locally and in production. Written Dec 16, 2026, after the production password was lost.
+How to seed the demo store, add the demo activity and set a new password on the demo accounts, locally and in production. Written Dec 16, 2026, after the production password was lost; demo activity added Dec 30, 2026.
 
 ## Background
 
 - `npm run db:seed` creates the 6 merchant owner accounts from [seed-data.md](../seed-data.md), their stores and 45 products. All 6 use the password in `SEED_DEMO_PASSWORD`.
 - The accounts are `brewhaven@`, `sweetcrumbs@`, `habi@`, `lakad@`, `gadgetnook@` and `lolanena@`, all `@jcbstore.test`. Lola Nena's Kakanin is a pending merchant.
+- `npm run demo:activity` (TS-13) needs that seed. It adds `customer@`, `maria@` and `juan@`, with the same password, and 30 days of orders, clicks, approvals and payouts ([seed-data.md](../seed-data.md) section 6). Running it again adds only what is missing.
 - The database keeps only a hash of the password. A lost password cannot be recovered, only replaced.
 - The seed never changes an account that already exists. Running it again does not fix a lost password: use `npm run demo:reset-passwords`.
-- `demo:reset-passwords` sets `SEED_DEMO_PASSWORD` on those 6 accounts only and ends their sessions. It touches no other account.
+- `demo:reset-passwords` sets `SEED_DEMO_PASSWORD` on those 9 accounts only and ends their sessions. It touches no other account.
 - 3 failed logins on one email lock it for 15 minutes.
 
 ## Development (local)
 
 1. In `.env.local`, set `SEED_DEMO_PASSWORD` (at least 8 characters).
 2. New database: `npm run db:seed`.
-3. Lost password: `npm run demo:reset-passwords`, then type the host it shows and press Enter.
+3. Demo activity: `npm run demo:activity` (about 1.5 minutes).
+4. Lost password: `npm run demo:reset-passwords`, then type the host it shows and press Enter.
 
 The scripts read `.env.local` only when `DATABASE_URL` is not already set in the shell. Check that `$env:DATABASE_URL` prints nothing first.
 
@@ -57,13 +59,14 @@ Run every step in the same PowerShell window, from the project folder.
 5. Run one of these:
 
    - New database: `npm run db:seed:production`, then type the host it shows.
+   - Demo activity: `npm run demo:activity:production`, then type the host it shows. `SEED_DEMO_PASSWORD` must be the password the demo merchants use now. Do not start it in the last 3 minutes of an hour: on the hour a job cancels unpaid orders older than 24 hours, and each demo order is unpaid for a moment.
    - Lost password:
 
      ```powershell
      ([uri]$env:DATABASE_URL).Host | npm.cmd run demo:reset-passwords -- --production
      ```
 
-     It ends with `New password set: 6. Not found: 0.`
+     It ends with `New password set: 9. Not found: 0.` (6 and 3 before the demo activity was added)
 
 6. Remove the secrets from the window:
 

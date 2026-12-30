@@ -240,9 +240,13 @@ async function confirmPaid(tx: Tx, event: PaymentEvent, now: Date): Promise<Outc
     await tx.orderItem.update({ where: { id }, data: values });
   }
   // One per merchant order (unique merchantOrderId): a repeated event cannot add a second one.
-  await tx.merchantEarning.createMany({ data: split.earnings.map((e) => ({ ...e, status: "PENDING" as const })) });
+  await tx.merchantEarning.createMany({
+    data: split.earnings.map((e) => ({ ...e, status: "PENDING" as const, createdAt: now })),
+  });
   if (split.commissions.length > 0) {
-    await tx.commission.createMany({ data: split.commissions.map((c) => ({ ...c, status: "PENDING" as const })) });
+    await tx.commission.createMany({
+      data: split.commissions.map((c) => ({ ...c, status: "PENDING" as const, createdAt: now })),
+    });
   }
 
   await tx.merchantOrder.updateMany({ where: { orderId: order.id }, data: { status: "TO_SHIP" } });

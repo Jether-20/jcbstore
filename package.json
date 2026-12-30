@@ -15,6 +15,8 @@
     "db:seed": "prisma db seed",
     "db:seed:production": "tsx scripts/seed.ts --production",
     "db:studio": "prisma studio",
+    "demo:activity": "tsx --conditions=react-server scripts/seed-demo-activity.ts",
+    "demo:activity:production": "tsx --conditions=react-server scripts/seed-demo-activity.ts --production",
     "admin:promote": "tsx scripts/make-admin.ts",
     "demo:reset-passwords": "tsx scripts/reset-demo-passwords.ts",
     "auth:generate": "npx auth@latest generate --config src/lib/auth.ts --output prisma/better-auth-reference.prisma",

@@ -67,14 +67,21 @@ beforeEach(() => {
 
 describe("requestPayout (US-30)", () => {
   it("creates a REQUESTED payout with the GCash number, claims every approved item and saves the sum", async () => {
-    expect(await requestPayout(MERCHANT, 80_000)).toEqual({
+    const now = new Date("2026-12-20T02:00:00Z");
+    expect(await requestPayout(MERCHANT, 80_000, now)).toEqual({
       ok: true,
       payoutId: "p-1",
       amountCentavos: 80_000,
       items: 2,
     });
     expect(mocks.payout.create).toHaveBeenCalledWith({
-      data: { payeeType: "MERCHANT", merchantId: "m-1", amountCentavos: 0, gcashNumber: "09171234567" },
+      data: {
+        payeeType: "MERCHANT",
+        merchantId: "m-1",
+        amountCentavos: 0,
+        gcashNumber: "09171234567",
+        requestedAt: now,
+      },
       select: { id: true },
     });
     expect(mocks.merchantEarning.updateMany).toHaveBeenCalledWith({

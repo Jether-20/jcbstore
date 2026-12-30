@@ -118,6 +118,12 @@ The Could stories US-40 (2 pts) and US-45 (3 pts) moved to Future on Dec 25 (Pro
 - TS-08 on `test/ts-08-e2e-referral`: `tests/e2e/referral-journey.spec.ts`, only what `payment.spec.ts` does not cover (there the affiliates are made in the database).
   - The whole referral through the pages: a customer applies, an admin approves, the code is made from their name, a guest opens the product link and then the store link (one click counted), registers and buys from two stores, and each store's sale earns a commission shown on the affiliate's dashboard and list.
   - The last valid link wins; an unknown code and the code of an affiliate not yet approved change nothing.
+- Done: TS-08 (PR #101).
+- TS-13 on `feat/ts-13-demo-activity`: `npm run demo:activity` adds the demo activity of `docs/seed-data.md` section 6 through the real services.
+  - Its own command, not part of `db:seed`, so CI and new databases stay as they were. It is safe to run twice and finishes a run that stopped halfway.
+  - `createPendingOrder`, `requestPayout` and `recordReferralClick` save the date they are given; the site never passes one, so nothing changes for users.
+  - No demo admin account: an admin with a shared password would be a risk on the live site.
+  - `demo:reset-passwords` now covers the 3 new accounts too.
 
 ## Review
 

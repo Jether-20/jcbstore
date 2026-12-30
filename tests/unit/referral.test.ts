@@ -163,7 +163,13 @@ describe("recordReferralClick (US-23)", () => {
       select: { affiliateId: true },
     });
     expect(mocks.create).toHaveBeenCalledWith({
-      data: { affiliateId: "aff-1", visitorHash: input.visitor, ipHash: input.ip, landingPath: "/" },
+      data: {
+        affiliateId: "aff-1",
+        visitorHash: input.visitor,
+        ipHash: input.ip,
+        landingPath: "/",
+        createdAt: input.now,
+      },
     });
   });
 

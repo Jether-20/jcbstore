@@ -2,8 +2,8 @@
 
 |             |                                    |
 | ----------- | ---------------------------------- |
-| **Version** | 1.1                                |
-| **Date**    | December 14, 2026                  |
+| **Version** | 1.2                                |
+| **Date**    | December 30, 2026                  |
 | **Used by** | US-09 (Sprint 1), TS-13 (Sprint 5) |
 
 ---
@@ -14,7 +14,7 @@
 - All demo accounts use the password from the `SEED_DEMO_PASSWORD` environment variable. It is never hardcoded.
 - All emails use the reserved `.test` domain.
 - The seed is **idempotent**: it only creates what is missing (by email and slug), so running it twice creates no duplicates and never overwrites edits.
-- Only the merchant owner accounts below are seeded (v1.1). The admin is a real account promoted with `npm run admin:promote`; the customer and affiliate accounts in section 3 are created by TS-13 when it needs them.
+- The store seed creates only the merchant owner accounts below. The admin is a real account promoted with `npm run admin:promote`; the customer and affiliate accounts in section 3 are created by the demo activity (section 6).
 - Other accounts are never changed. An existing `.test` account that `SEED_DEMO_PASSWORD` does not log in is skipped.
 - Money in pesos below; store as centavos. Rates in percent below; store as basis points.
 - Images: `public/images/products/<merchant-slug>/<product-slug>.webp`
@@ -38,7 +38,7 @@
 
 | Name               | Email                       | Base role | Profile                                                      |
 | ------------------ | --------------------------- | --------- | ------------------------------------------------------------ |
-| Admin Jcb          | `admin@jcbstore.test`       | ADMIN     | —                                                            |
+| Admin Jcb          | Your own account            | ADMIN     | —                                                            |
 | Carla Reyes        | `customer@jcbstore.test`    | CUSTOMER  | —                                                            |
 | Brew Haven Owner   | `brewhaven@jcbstore.test`   | CUSTOMER  | Merchant: Brew Haven Coffee — **APPROVED**                   |
 | Sweet Crumbs Owner | `sweetcrumbs@jcbstore.test` | CUSTOMER  | Merchant: Sweet Crumbs Bakery — **APPROVED**                 |
@@ -162,10 +162,31 @@ _Traditional Filipino rice cakes made the old way._
 
 ## 6. Demo Activity (TS-13, Sprint 5)
 
-Created **through the real services** (checkout, payment confirmation, fulfillment), not by inserting rows, so all numbers follow the business rules:
+Added by its own command, `npm run demo:activity`, after the store seed (see the [runbook](runbooks/demo-accounts.md)). Created **through the real services** (referral clicks, checkout, signed payment event, fulfillment, approval, payouts), not by inserting rows, so all numbers follow the business rules. Only the three accounts and the two affiliate profiles are created directly.
 
-- ~15 paid orders from the demo customer across several merchants, spread over the past 30 days
-- ~6 of them referred by `MARIA01`
-- Mixed merchant order statuses: to ship, shipped, delivered (some past the 24-hour window)
-- Some earnings and commissions approved; one paid payout per role
-- ~120 referral clicks for `MARIA01`
+- Accounts: Carla (the buyer), Maria (`MARIA01`, approved) and Juan (pending application). No admin account
+- 15 paid orders from Carla, spread over the 30 days before the day of the first run, 6 of them referred by `MARIA01`
+- One paid payout per role: Brew Haven Coffee and `MARIA01`, requested on day 14 and paid on day 15
+- 120 referral clicks for `MARIA01`, 2 to 6 a day, each from its own visitor
+- Safe to run again: every step has a fixed date counted from the first run, so a second run adds only what is missing. The dates do not move forward later
+- Prices, rates and stock are the store's own at that moment. An order whose products are not on sale or short on stock is skipped and reported
+
+Day 1 is 30 days before the first run and day 30 is the day before it. Orders ship 1 day after payment, are delivered 3 days after and approved 5 days after.
+
+| Day | Referred | Items                                                                      | Reaches                  |
+| --- | -------- | -------------------------------------------------------------------------- | ------------------------ |
+| 1   | Yes      | `woven-abaca-bag` × 1, `leather-sandals` × 1                               | Approved, in the payouts |
+| 3   | Yes      | `benguet-arabica-beans` × 2, `cold-brew-1l` × 1                            | Approved, in the payouts |
+| 5   | No       | `ube-cheesecake` × 1, `butter-croissant` × 4                               | Approved, in the payouts |
+| 7   | No       | `caramel-macchiato` × 2, `americano` × 1, `ceramic-mug-set` × 1            | Approved, in the payouts |
+| 11  | Yes      | `abaca-table-runner` × 1, `scented-soy-candle` × 2                         | Approved                 |
+| 12  | No       | `wireless-earbuds` × 1                                                     | Approved                 |
+| 14  | No       | `ensaymada` × 1, `cinnamon-roll` × 3, `matcha-latte` × 2                   | Approved                 |
+| 16  | Yes      | `power-bank-10000mah` × 1, `usb-c-fast-charger` × 1                        | Approved                 |
+| 18  | No       | `canvas-tote-bag` × 1, `bucket-hat` × 1                                    | Approved                 |
+| 20  | No       | `iced-spanish-latte` × 2, `chocolate-chip-cookies` × 1                     | Approved                 |
+| 22  | Yes      | `linen-button-up-shirt` × 1, `terracotta-plant-pot` × 2                    | Approved                 |
+| 24  | No       | `led-desk-lamp` × 1                                                        | Delivered                |
+| 26  | Yes      | `woven-placemats` × 1, `strawberry-milk` × 2                               | Delivered                |
+| 28  | No       | `beaded-bracelet` × 2, `leche-flan` × 1                                    | Shipped                  |
+| 30  | No       | `iced-dark-chocolate` × 2, `banana-bread-loaf` × 1, `clear-phone-case` × 1 | To ship                  |
